@@ -40,7 +40,7 @@ O desenvolvimento do Cantare segue uma abordagem baseada em **validação antes 
 ---
 
 ### 3. Prova de Conceito do Acompanhamento de Letras
-**Status:** 🔄 **EM ANDAMENTO** (Iniciada em 14/12/2026)
+**Status:** 🔄 **EM ANDAMENTO — BLOQUEADA POR LIMITE DE PLATAFORMA** (Iniciada em 14/12/2026)
 
 #### 3.1 Preparação (Semana 1) — ✅ **CONCLUÍDA**
 - [x] **Dataset sintético criado:** 7 músicas teste com ground truth JSON (`poc/datasets/`)
@@ -59,18 +59,25 @@ O desenvolvimento do Cantare segue uma abordagem baseada em **validação antes 
   - Métricas automatizadas (`evaluation/metrics.py`, `test_runner.py`)
 - [x] **Pipeline de métricas implementado** — precisão, latência, recall, CPU/RAM
 - [x] **Downloader de modelos** — `download_models.py` para todos os modelos necessários
+- [x] **Pipeline estrutural completo** — Viterbi FA, Lexicon, AudioCapture, VAD, InferenceMode
+- [x] **Testes unitários** — 23/23 passando (pytest)
 
-#### 3.2 Testes Comparativos (Semana 2) — 🔄 **EM ANDAMENTO**
-- [x] **Experimento A implementado** — wav2vec2 CTC + Viterbi FA (`poc/experiments/wav2vec2_ctc/`)
-- [x] **Experimento B implementado** — Nemotron 3.5 Streaming (`poc/experiments/nemotron_streaming/`)
-- [x] **Experimento C implementado** — Híbrido DSP+DTW+FA (`poc/experiments/hybrid/`)
+#### 3.2 Testes Comparativos (Semana 2) — 🚫 **BLOQUEADA POR PLATAFORMA**
+- [x] **Experimento A implementado** — wav2vec2 CTC + Viterbi FA (`poc/experiments/wav2vec2_ctc/`) — **ESTRUTURA PRONTA**
+- [x] **Experimento B implementado** — Nemotron 3.5 Streaming (`poc/experiments/nemotron_streaming/`) — wrapper pronto
+- [x] **Experimento C implementado** — Híbrido DSP+DTW+FA (`poc/experiments/hybrid/`) — estrutura pronta
 - [x] **Runner automatizado** — `run_all_experiments.py` com métricas consistentes
 - [ ] **Baixar modelos reais** — `python download_models.py --all` (pendente)
+- [ ] **Exportar modelo wav2vec2 ONNX** — Requer máquina com torch (x86_64, Python 3.10/3.11)
 - [ ] **Executar inferência real** — ONNX/GGUF nos 7 datasets sintéticos
 - [ ] **Comparar métricas reais vs simuladas** — validar simulações atuais
 - [ ] **Testar robustez ruído** — adicionar backing track aos datasets
 
-#### 3.3 Validação Mobile (Semana 3) — ⏳ **PLANEJADA**
+> **⚠️ BLOQUEIO DE PLATAFORMA:** A plataforma atual (aarch64, Python 3.14) **não suporta** onnxruntime, torch, nem optimum. A exportação do modelo wav2vec2 para ONNX e a execução de inferência real **não são possíveis nesta plataforma**. Ver `docs/MODEL-CONVERSION-GUIDE.md` para instruções de conversão em máquina compatível.
+
+#### 3.3 Validação Mobile (Semana 3) — ⏳ **AGUARDANDO INFERÊNCIA REAL**
+- [ ] **Exportar modelo wav2vec2 ONNX** — Em máquina compatível (x86_64, Python 3.10/3.11)
+- [ ] **Copiar modelos para `poc/models/`** — wav2vec2 ONNX, vocab.json, Silero VAD ONNX
 - [ ] **Build Android JNI** — whisper.cpp + wav2vec2 ONNX Runtime + Silero VAD
 - [ ] **Teste em 3 devices** — low (Snapdragon 4xx), mid (7xx), high (8xx)
 - [ ] **Métricas mobile reais** — latência, bateria 1h, RAM, temperatura, estabilidade
@@ -183,15 +190,15 @@ O desenvolvimento do Cantare segue uma abordagem baseada em **validação antes 
 - Etapa 8 requer etapa 6 funcional (modo apresentação usável).
 - Etapa 9 requer etapa 8 concluída (validado em campo).
 - Qualquer mudança de escopo deve ser registrada em DECISOES.md e refletida aqui.
-- **Próximo marco crítico:** Conclusão PoC (Etapa 3) com decisão Go/No-Go até [3 semanas após 14/12/2026].
+- **Próximo marco crítico:** Exportação do modelo wav2vec2 ONNX em máquina compatível → Execução da inferência real na PoC → Decisão Go/No-Go.
 
 ---
 
-## Cronograma Estimado (Pós-Aprovação Pesquisa)
+## Cronograma Estimado (Pós-Exportação do Modelo)
 
 | Etapa | Duração | Início Estimado | Fim Estimado | Dependências |
 |-------|---------|-----------------|--------------|--------------|
-| 3. PoC | 3 semanas | 14/12/2026 | 04/01/2027 | Aprovação pesquisa ✅ |
+| 3. PoC (validação real) | 2 semanas | Pós-exportação modelo | +2 sem | Modelo ONNX em `poc/models/` |
 | 4. Dev App | 8–12 semanas | Pós-PoC Go | +11–15 sem | PoC Go |
 | 5. Importação | 4 semanas | Paralelo Et.4 | +15–19 sem | Et.4 base |
 | 6. Apresentação | 4 semanas | Paralelo Et.4 | +15–19 sem | Et.4 base |
