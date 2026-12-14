@@ -10,7 +10,7 @@ import time
 from aether_host.win32 import kernel32, INVALID_HANDLE_VALUE, GENERIC_READ, GENERIC_WRITE, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, ERROR_PIPE_BUSY, OVERLAPPED
 from aether_host.ipc_server import SecureNamedPipeServer, MessageType, VERSION, connect_named_pipe, PipeConnection, ERROR_PIPE_CONNECTED, ERROR_IO_PENDING, ERROR_OPERATION_ABORTED
 
-pipe_name = r"\\.\pipe\aether-test-" + uuid.uuid4().hex[:10]
+pipe_name = r"\.\pipe\aether-test-" + uuid.uuid4().hex[:10]
 
 server_ready = threading.Event()
 handler_started = threading.Event()

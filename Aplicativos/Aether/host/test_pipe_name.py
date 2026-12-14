@@ -1,6 +1,5 @@
-import sys
-sys.path.insert(0, '.')
 import uuid
-pipe_name = r"\\.\pipe\aether-test-" + uuid.uuid4().hex[:10]
-print(repr(pipe_name))
-print(pipe_name.startswith(r"\\.\pipe\"))
+# Correct way
+s1 = r'\\.\pipe\aether-test-' + uuid.uuid4().hex[:10]
+print('r string + concat:', repr(s1))
+print('startswith check:', s1.startswith(r'\\.\pipe\\'))
