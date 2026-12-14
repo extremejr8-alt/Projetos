@@ -1,0 +1,27 @@
+<resources>
+    <string name="app_name">Cantare</string>
+    <string name="add_song">Adicionar Música</string>
+    <string name="title">Título</string>
+    <string name="artist">Artista</string>
+    <string name="lyrics">Letra</string>
+    <string name="save">Salvar</string>
+    <string name="cancel">Cancelar</string>
+    <string name="delete">Excluir</string>
+    <string name="edit">Editar</string>
+    <string name="delete_confirmation">Tem certeza que deseja excluir esta música?</string>
+    <string name="microphone_permission_rationale">O Cantare precisa acessar o microfone para acompanhar sua voz durante a apresentação.</string>
+    <string name="permission_denied">Permissão de microfone negada. O acompanhamento vocal não funcionará.</string>
+    <string name="recognition_state_waiting">Aguardando áudio</string>
+    <string name="recognition_state_requesting_permission">Solicitando permissão</string>
+    <string name="recognition_state_capturing">Capturando áudio</string>
+    <string name="recognition_state_processing">Processando áudio</string>
+    <string name="recognition_state_recognizing">Reconhecendo</string>
+    <string name="recognition_state_active">Acompanhamento ativo</string>
+    <string name="recognition_state_model_unavailable">Modelo indisponível</string>
+    <string name="recognition_state_error">Erro de processamento</string>
+    <string name="no_songs">Nenhuma música cadastrada</string>
+    <string name="add_first_song">Toque no botão + para adicionar sua primeira música</string>
+    <string name="song_title_hint">Título da música</string>
+    <string name="song_artist_hint">Artista (opcional)</string>
+    <string name="lyrics_hint">Cole ou digite a letra aqui\u2026\nUse [verse], [chorus], [bridge] para marcar seções</string>
+</resources>
