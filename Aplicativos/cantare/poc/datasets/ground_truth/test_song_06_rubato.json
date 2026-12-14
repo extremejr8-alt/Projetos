@@ -1,0 +1,74 @@
+{
+  "song_id": "test_song_06_rubato",
+  "title": "Rubato Livre",
+  "structure": [
+    {"section": "verse", "index": 1, "lines": [
+      "Devagar, bem devagar",
+      "A música quer se mostrar",
+      "Acelera no refrão",
+      "Depois para no compasso"
+    ]},
+    {"section": "chorus", "index": 1, "lines": [
+      "Rubato, livre, sem relógio",
+      "O tempo dança no meu olhar",
+      "Vai e vem, acelera, freia",
+      "A melodia não tem lei"
+    ]},
+    {"section": "verse", "index": 2, "lines": [
+      "Outra vez, devagar",
+      "A voz quer se mostrar",
+      "Corre pro final feliz",
+      "Mas freia no que diz"
+    ]},
+    {"section": "chorus", "index": 2, "lines": [
+      "Rubato, livre, sem relógio",
+      "O tempo dança no meu olhar",
+      "Vai e vem, acelera, freia",
+      "A melodia não tem lei",
+      "Rubato, livre, sem relógio",
+      "O tempo dança no meu olhar"
+    ]}
+  ],
+  "ground_truth": [
+    {"inicio_ms": 0, "fim_ms": 4500, "linha_global": 0, "secao": "verse", "linha_secao": 0, "tipo": "rubato", "texto": "Devagar, bem devagar"},
+    {"inicio_ms": 4500, "fim_ms": 8200, "linha_global": 1, "secao": "verse", "linha_secao": 1, "tipo": "normal", "texto": "A música quer se mostrar"},
+    {"inicio_ms": 8200, "fim_ms": 11800, "linha_global": 2, "secao": "verse", "linha_secao": 2, "tipo": "rubato", "texto": "Acelera no refrão"},
+    {"inicio_ms": 11800, "fim_ms": 15500, "linha_global": 3, "secao": "verse", "linha_secao": 3, "tipo": "rubato", "texto": "Depois para no compasso"},
+    {"inicio_ms": 15500, "fim_ms": 19200, "linha_global": 4, "secao": "chorus", "linha_secao": 0, "tipo": "normal", "texto": "Rubato, livre, sem relógio"},
+    {"inicio_ms": 19200, "fim_ms": 22800, "linha_global": 5, "secao": "chorus", "linha_secao": 1, "tipo": "rubato", "texto": "O tempo dança no meu olhar"},
+    {"inicio_ms": 22800, "fim_ms": 26500, "linha_global": 6, "secao": "chorus", "linha_secao": 2, "tipo": "rubato", "texto": "Vai e vem, acelera, freia"},
+    {"inicio_ms": 26500, "fim_ms": 30200, "linha_global": 7, "secao": "chorus", "linha_secao": 3, "tipo": "rubato", "texto": "A melodia não tem lei"},
+    {"inicio_ms": 30200, "fim_ms": 33800, "linha_global": 8, "secao": "verse", "linha_secao": 0, "tipo": "rubato", "texto": "Outra vez, devagar"},
+    {"inicio_ms": 33800, "fim_ms": 37500, "linha_global": 9, "secao": "verse", "linha_secao": 1, "tipo": "normal", "texto": "A voz quer se mostrar"},
+    {"inicio_ms": 37500, "fim_ms": 41200, "linha_global": 10, "secao": "verse", "linha_secao": 2, "tipo": "rubato", "texto": "Corre pro final feliz"},
+    {"inicio_ms": 41200, "fim_ms": 44800, "linha_global": 11, "secao": "verse", "linha_secao": 3, "tipo": "rubato", "texto": "Mas freia no que diz"},
+    {"inicio_ms": 44800, "fim_ms": 48500, "linha_global": 12, "secao": "chorus", "linha_secao": 0, "tipo": "repeticao", "texto": "Rubato, livre, sem relógio"},
+    {"inicio_ms": 48500, "fim_ms": 52200, "linha_global": 13, "secao": "chorus", "linha_secao": 1, "tipo": "repeticao", "texto": "O tempo dança no meu olhar"},
+    {"inicio_ms": 52200, "fim_ms": 55800, "linha_global": 14, "secao": "chorus", "linha_secao": 2, "tipo": "repeticao", "texto": "Vai e vem, acelera, freia"},
+    {"inicio_ms": 55800, "fim_ms": 59500, "linha_global": 15, "secao": "chorus", "linha_secao": 3, "tipo": "repeticao", "texto": "A melodia não tem lei"},
+    {"inicio_ms": 59500, "fim_ms": 63200, "linha_global": 16, "secao": "chorus", "linha_secao": 4, "tipo": "repeticao", "texto": "Rubato, livre, sem relógio"},
+    {"inicio_ms": 63200, "fim_ms": 66800, "linha_global": 17, "secao": "chorus", "linha_secao": 5, "tipo": "repeticao", "texto": "O tempo dança no meu olhar"}
+  ],
+  "metadata": {
+    "duracao_total_ms": 70000,
+    "num_linhas": 18,
+    "num_secoes": 4,
+    "tem_repeticao": true,
+    "tem_retorno": false,
+    "tem_salto": false,
+    "tem_fermata": false,
+    "tem_rubato": true,
+    "tem_improviso": false,
+    "rubato_padroes": [
+      {"linha_global": 0, "tipo": "acelera", "fator_velocidade": 0.6},
+      {"linha_global": 2, "tipo": "acelera", "fator_velocidade": 1.4},
+      {"linha_global": 3, "tipo": "desacelera", "fator_velocidade": 0.5},
+      {"linha_global": 5, "tipo": "livre", "fator_velocidade": 1.0},
+      {"linha_global": 6, "tipo": "acelera_decelera", "fator_velocidade": 1.3},
+      {"linha_global": 7, "tipo": "desacelera", "fator_velocidade": 0.6},
+      {"linha_global": 8, "tipo": "desacelera", "fator_velocidade": 0.6},
+      {"linha_global": 10, "tipo": "acelera", "fator_velocidade": 1.3},
+      {"linha_global": 11, "tipo": "desacelera", "fator_velocidade": 0.5}
+    ]
+  }
+}

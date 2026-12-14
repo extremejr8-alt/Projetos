@@ -1,0 +1,11 @@
+[verse 1]
+Esta é uma linha de teste
+Para validar o pipeline
+O alinhamento funciona
+Com o modelo real
+
+[chorus]
+O sistema funciona bem
+O alinhamento é preciso
+As linhas são encontradas
+O tempo é correto

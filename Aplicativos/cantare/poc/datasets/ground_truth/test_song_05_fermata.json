@@ -1,0 +1,73 @@
+{
+  "song_id": "test_song_05_fermata",
+  "title": "Fermata no Final",
+  "structure": [
+    {"section": "verse", "index": 1, "lines": [
+      "Nota longa, segura o ar",
+      "O tempo para, vai demorar",
+      "Fermata no final da frase",
+      "A emoção não se disfarça"
+    ]},
+    {"section": "chorus", "index": 1, "lines": [
+      "Segura, segura, não solta",
+      "A nota flutua, não volta",
+      "O silêncio também é som",
+      "Na fermata mora o dom"
+    ]},
+    {"section": "verse", "index": 2, "lines": [
+      "Outra pausa, outro alongar",
+      "A voz segura sem parar",
+      "O público espera, respira",
+      "A música vive, não expira"
+    ]},
+    {"section": "chorus", "index": 2, "lines": [
+      "Segura, segura, não solta",
+      "A nota flutua, não volta",
+      "O silêncio também é som",
+      "Na fermata mora o dom",
+      "Segura, segura, não solta",
+      "A nota flutua, não volta",
+      "O silêncio também é som",
+      "Na fermata mora o dom"
+    ]}
+  ],
+  "ground_truth": [
+    {"inicio_ms": 0, "fim_ms": 4200, "linha_global": 0, "secao": "verse", "linha_secao": 0, "tipo": "normal", "texto": "Nota longa, segura o ar"},
+    {"inicio_ms": 4200, "fim_ms": 7800, "linha_global": 1, "secao": "verse", "linha_secao": 1, "tipo": "fermata", "texto": "O tempo para, vai demorar"},
+    {"inicio_ms": 7800, "fim_ms": 11500, "linha_global": 2, "secao": "verse", "linha_secao": 2, "tipo": "normal", "texto": "Fermata no final da frase"},
+    {"inicio_ms": 11500, "fim_ms": 15200, "linha_global": 3, "secao": "verse", "linha_secao": 3, "tipo": "normal", "texto": "A emoção não se disfarça"},
+    {"inicio_ms": 15200, "fim_ms": 18800, "linha_global": 4, "secao": "chorus", "linha_secao": 0, "tipo": "normal", "texto": "Segura, segura, não solta"},
+    {"inicio_ms": 18800, "fim_ms": 22500, "linha_global": 5, "secao": "chorus", "linha_secao": 1, "tipo": "fermata", "texto": "A nota flutua, não volta"},
+    {"inicio_ms": 22500, "fim_ms": 26200, "linha_global": 6, "secao": "chorus", "linha_secao": 2, "tipo": "normal", "texto": "O silêncio também é som"},
+    {"inicio_ms": 26200, "fim_ms": 29800, "linha_global": 7, "secao": "chorus", "linha_secao": 3, "tipo": "fermata", "texto": "Na fermata mora o dom"},
+    {"inicio_ms": 29800, "fim_ms": 33500, "linha_global": 8, "secao": "verse", "linha_secao": 0, "tipo": "normal", "texto": "Outra pausa, outro alongar"},
+    {"inicio_ms": 33500, "fim_ms": 37200, "linha_global": 9, "secao": "verse", "linha_secao": 1, "tipo": "fermata", "texto": "A voz segura sem parar"},
+    {"inicio_ms": 37200, "fim_ms": 40800, "linha_global": 10, "secao": "verse", "linha_secao": 2, "tipo": "normal", "texto": "O público espera, respira"},
+    {"inicio_ms": 40800, "fim_ms": 44500, "linha_global": 11, "secao": "verse", "linha_secao": 3, "tipo": "normal", "texto": "A música vive, não expira"},
+    {"inicio_ms": 44500, "fim_ms": 48200, "linha_global": 12, "secao": "chorus", "linha_secao": 0, "tipo": "repeticao", "texto": "Segura, segura, não solta"},
+    {"inicio_ms": 48200, "fim_ms": 51800, "linha_global": 13, "secao": "chorus", "linha_secao": 1, "tipo": "repeticao", "texto": "A nota flutua, não volta"},
+    {"inicio_ms": 51800, "fim_ms": 55500, "linha_global": 14, "secao": "chorus", "linha_secao": 2, "tipo": "repeticao", "texto": "O silêncio também é som"},
+    {"inicio_ms": 55500, "fim_ms": 59200, "linha_global": 15, "secao": "chorus", "linha_secao": 3, "tipo": "repeticao", "texto": "Na fermata mora o dom"},
+    {"inicio_ms": 59200, "fim_ms": 62800, "linha_global": 16, "secao": "chorus", "linha_secao": 4, "tipo": "repeticao", "texto": "Segura, segura, não solta"},
+    {"inicio_ms": 62800, "fim_ms": 66500, "linha_global": 17, "secao": "chorus", "linha_secao": 5, "tipo": "repeticao", "texto": "A nota flutua, não volta"},
+    {"inicio_ms": 66500, "fim_ms": 70200, "linha_global": 18, "secao": "chorus", "linha_secao": 6, "tipo": "repeticao", "texto": "O silêncio também é som"},
+    {"inicio_ms": 70200, "fim_ms": 73800, "linha_global": 19, "secao": "chorus", "linha_secao": 7, "tipo": "repeticao", "texto": "Na fermata mora o dom"}
+  ],
+  "metadata": {
+    "duracao_total_ms": 75000,
+    "num_linhas": 20,
+    "num_secoes": 4,
+    "tem_repeticao": true,
+    "tem_retorno": false,
+    "tem_salto": false,
+    "tem_fermata": true,
+    "tem_rubato": false,
+    "tem_improviso": false,
+    "fermatas_esperadas": [
+      {"linha_global": 1, "texto": "O tempo para, vai demorar", "duracao_extra_ms": 2000},
+      {"linha_global": 5, "texto": "A nota flutua, não volta", "duracao_extra_ms": 2500},
+      {"linha_global": 7, "texto": "Na fermata mora o dom", "duracao_extra_ms": 3000},
+      {"linha_global": 9, "texto": "A voz segura sem parar", "duracao_extra_ms": 2000}
+    ]
+  }
+}

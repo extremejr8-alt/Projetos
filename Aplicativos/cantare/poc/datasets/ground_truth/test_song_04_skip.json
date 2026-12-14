@@ -1,0 +1,87 @@
+{
+  "song_id": "test_song_04_skip",
+  "title": "Salto no Refão",
+  "structure": [
+    {"section": "verse", "index": 1, "lines": [
+      "Primeiro verso, começo a cantar",
+      "A melodia vai se formar",
+      "Palavras fluem, naturais",
+      "Sem pressa, sem finais"
+    ]},
+    {"section": "chorus", "index": 1, "lines": [
+      "Canta, canta, não pare",
+      "A música vai te levar",
+      "Pula o medo, pula a dor",
+      "Só o amor fica no coração"
+    ]},
+    {"section": "verse", "index": 2, "lines": [
+      "Segundo verso, outro tom",
+      "A história segue, não tem fim",
+      "Mas vou pular pro final",
+      "Pois o tempo é essencial"
+    ]},
+    {"section": "chorus", "index": 2, "lines": [
+      "Canta, canta, não pare",
+      "A música vai te levar",
+      "Pula o medo, pula a dor",
+      "Só o amor fica no coração"
+    ]},
+    {"section": "bridge", "index": 1, "lines": [
+      "Salto direto pro refrão",
+      "Sem verse três, sem extensão",
+      "A música decide assim",
+      "Curtir o fim, sem fim"
+    ]},
+    {"section": "chorus", "index": 3, "lines": [
+      "Canta, canta, não pare",
+      "A música vai te levar",
+      "Pula o medo, pula a dor",
+      "Só o amor fica no coração",
+      "Canta, canta, não pare",
+      "A música vai te levar"
+    ]}
+  ],
+  "ground_truth": [
+    {"inicio_ms": 0, "fim_ms": 3800, "linha_global": 0, "secao": "verse", "linha_secao": 0, "tipo": "normal", "texto": "Primeiro verso, começo a cantar"},
+    {"inicio_ms": 3800, "fim_ms": 7200, "linha_global": 1, "secao": "verse", "linha_secao": 1, "tipo": "normal", "texto": "A melodia vai se formar"},
+    {"inicio_ms": 7200, "fim_ms": 10500, "linha_global": 2, "secao": "verse", "linha_secao": 2, "tipo": "normal", "texto": "Palavras fluem, naturais"},
+    {"inicio_ms": 10500, "fim_ms": 13800, "linha_global": 3, "secao": "verse", "linha_secao": 3, "tipo": "normal", "texto": "Sem pressa, sem finais"},
+    {"inicio_ms": 13800, "fim_ms": 17200, "linha_global": 4, "secao": "chorus", "linha_secao": 0, "tipo": "normal", "texto": "Canta, canta, não pare"},
+    {"inicio_ms": 17200, "fim_ms": 20500, "linha_global": 5, "secao": "chorus", "linha_secao": 1, "tipo": "normal", "texto": "A música vai te levar"},
+    {"inicio_ms": 20500, "fim_ms": 23800, "linha_global": 6, "secao": "chorus", "linha_secao": 2, "tipo": "normal", "texto": "Pula o medo, pula a dor"},
+    {"inicio_ms": 23800, "fim_ms": 27200, "linha_global": 7, "secao": "chorus", "linha_secao": 3, "tipo": "normal", "texto": "Só o amor fica no coração"},
+    {"inicio_ms": 27200, "fim_ms": 30500, "linha_global": 8, "secao": "verse", "linha_secao": 0, "tipo": "normal", "texto": "Segundo verso, outro tom"},
+    {"inicio_ms": 30500, "fim_ms": 33800, "linha_global": 9, "secao": "verse", "linha_secao": 1, "tipo": "normal", "texto": "A história segue, não tem fim"},
+    {"inicio_ms": 33800, "fim_ms": 37200, "linha_global": 10, "secao": "verse", "linha_secao": 2, "tipo": "salto", "texto": "Mas vou pular pro final"},
+    {"inicio_ms": 37200, "fim_ms": 40500, "linha_global": 11, "secao": "verse", "linha_secao": 3, "tipo": "normal", "texto": "Pois o tempo é essencial"},
+    {"inicio_ms": 40500, "fim_ms": 43800, "linha_global": 12, "secao": "chorus", "linha_secao": 0, "tipo": "repeticao", "texto": "Canta, canta, não pare"},
+    {"inicio_ms": 43800, "fim_ms": 47200, "linha_global": 13, "secao": "chorus", "linha_secao": 1, "tipo": "repeticao", "texto": "A música vai te levar"},
+    {"inicio_ms": 47200, "fim_ms": 50500, "linha_global": 14, "secao": "chorus", "linha_secao": 2, "tipo": "repeticao", "texto": "Pula o medo, pula a dor"},
+    {"inicio_ms": 50500, "fim_ms": 53800, "linha_global": 15, "secao": "chorus", "linha_secao": 3, "tipo": "repeticao", "texto": "Só o amor fica no coração"},
+    {"inicio_ms": 53800, "fim_ms": 57200, "linha_global": 16, "secao": "bridge", "linha_secao": 0, "tipo": "normal", "texto": "Salto direto pro refrão"},
+    {"inicio_ms": 57200, "fim_ms": 60500, "linha_global": 17, "secao": "bridge", "linha_secao": 1, "tipo": "normal", "texto": "Sem verse três, sem extensão"},
+    {"inicio_ms": 60500, "fim_ms": 63800, "linha_global": 18, "secao": "bridge", "linha_secao": 2, "tipo": "salto", "texto": "A música decide assim"},
+    {"inicio_ms": 63800, "fim_ms": 67200, "linha_global": 19, "secao": "bridge", "linha_secao": 3, "tipo": "normal", "texto": "Curtir o fim, sem fim"},
+    {"inicio_ms": 67200, "fim_ms": 70500, "linha_global": 20, "secao": "chorus", "linha_secao": 0, "tipo": "repeticao", "texto": "Canta, canta, não pare"},
+    {"inicio_ms": 70500, "fim_ms": 73800, "linha_global": 21, "secao": "chorus", "linha_secao": 1, "tipo": "repeticao", "texto": "A música vai te levar"},
+    {"inicio_ms": 73800, "fim_ms": 77200, "linha_global": 22, "secao": "chorus", "linha_secao": 2, "tipo": "repeticao", "texto": "Pula o medo, pula a dor"},
+    {"inicio_ms": 77200, "fim_ms": 80500, "linha_global": 23, "secao": "chorus", "linha_secao": 3, "tipo": "repeticao", "texto": "Só o amor fica no coração"},
+    {"inicio_ms": 80500, "fim_ms": 83800, "linha_global": 24, "secao": "chorus", "linha_secao": 4, "tipo": "repeticao", "texto": "Canta, canta, não pare"},
+    {"inicio_ms": 83800, "fim_ms": 87200, "linha_global": 25, "secao": "chorus", "linha_secao": 5, "tipo": "repeticao", "texto": "A música vai te levar"}
+  ],
+  "metadata": {
+    "duracao_total_ms": 90000,
+    "num_linhas": 26,
+    "num_secoes": 6,
+    "tem_repeticao": true,
+    "tem_retorno": false,
+    "tem_salto": true,
+    "tem_fermata": false,
+    "tem_rubato": false,
+    "tem_improviso": false,
+    "saltos_esperados": [
+      {"de": "verse", "index": 2, "linha_secao": 2, "para": "chorus", "linha_global": 10},
+      {"de": "bridge", "index": 1, "linha_secao": 2, "para": "chorus", "linha_global": 18}
+    ]
+  }
+}

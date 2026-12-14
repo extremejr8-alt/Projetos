@@ -1,0 +1,75 @@
+{
+  "song_id": "test_song_02_repetition",
+  "title": "Volta Meu Coração",
+  "structure": [
+    {"section": "verse", "index": 1, "lines": [
+      "Caminho pela estrada longa",
+      "Passos firmes, alma forte",
+      "O sol me guia, a luz ressoa",
+      "Canto a vida, canto a sorte"
+    ]},
+    {"section": "chorus", "index": 1, "lines": [
+      "Volta, volta, meu coração",
+      "Bate forte na imensidão",
+      "Volta, volta, não tem fim",
+      "O amor mora dentro de mim",
+      "Volta, volta, meu coração",
+      "Bate forte na imensidão"
+    ]},
+    {"section": "verse", "index": 2, "lines": [
+      "A noite chega devagar",
+      "Estrelas brilham no céu",
+      "Meu canto vai se espalhar",
+      "Levo paz, levo o meu"
+    ]},
+    {"section": "chorus", "index": 2, "lines": [
+      "Volta, volta, meu coração",
+      "Bate forte na imensidão",
+      "Volta, volta, não tem fim",
+      "O amor mora dentro de mim",
+      "Volta, volta, meu coração",
+      "Bate forte na imensidão",
+      "Volta, volta, meu coração",
+      "Bate forte na imensidão"
+    ]}
+  ],
+  "ground_truth": [
+    {"inicio_ms": 0, "fim_ms": 4200, "linha_global": 0, "secao": "verse", "linha_secao": 0, "tipo": "normal", "texto": "Caminho pela estrada longa"},
+    {"inicio_ms": 4200, "fim_ms": 7800, "linha_global": 1, "secao": "verse", "linha_secao": 1, "tipo": "normal", "texto": "Passos firmes, alma forte"},
+    {"inicio_ms": 7800, "fim_ms": 11500, "linha_global": 2, "secao": "verse", "linha_secao": 2, "tipo": "normal", "texto": "O sol me guia, a luz ressoa"},
+    {"inicio_ms": 11500, "fim_ms": 15200, "linha_global": 3, "secao": "verse", "linha_secao": 3, "tipo": "normal", "texto": "Canto a vida, canto a sorte"},
+    {"inicio_ms": 15200, "fim_ms": 18800, "linha_global": 4, "secao": "chorus", "linha_secao": 0, "tipo": "normal", "texto": "Volta, volta, meu coração"},
+    {"inicio_ms": 18800, "fim_ms": 22500, "linha_global": 5, "secao": "chorus", "linha_secao": 1, "tipo": "normal", "texto": "Bate forte na imensidão"},
+    {"inicio_ms": 22500, "fim_ms": 26200, "linha_global": 6, "secao": "chorus", "linha_secao": 2, "tipo": "repeticao", "texto": "Volta, volta, não tem fim"},
+    {"inicio_ms": 26200, "fim_ms": 29800, "linha_global": 7, "secao": "chorus", "linha_secao": 3, "tipo": "normal", "texto": "O amor mora dentro de mim"},
+    {"inicio_ms": 29800, "fim_ms": 33500, "linha_global": 8, "secao": "chorus", "linha_secao": 4, "tipo": "repeticao", "texto": "Volta, volta, meu coração"},
+    {"inicio_ms": 33500, "fim_ms": 37200, "linha_global": 9, "secao": "chorus", "linha_secao": 5, "tipo": "repeticao", "texto": "Bate forte na imensidão"},
+    {"inicio_ms": 37200, "fim_ms": 40800, "linha_global": 10, "secao": "verse", "linha_secao": 0, "tipo": "normal", "texto": "A noite chega devagar"},
+    {"inicio_ms": 40800, "fim_ms": 44500, "linha_global": 11, "secao": "verse", "linha_secao": 1, "tipo": "normal", "texto": "Estrelas brilham no céu"},
+    {"inicio_ms": 44500, "fim_ms": 48200, "linha_global": 12, "secao": "verse", "linha_secao": 2, "tipo": "normal", "texto": "Meu canto vai se espalhar"},
+    {"inicio_ms": 48200, "fim_ms": 51800, "linha_global": 13, "secao": "verse", "linha_secao": 3, "tipo": "normal", "texto": "Levo paz, levo o meu"},
+    {"inicio_ms": 51800, "fim_ms": 55500, "linha_global": 14, "secao": "chorus", "linha_secao": 0, "tipo": "repeticao", "texto": "Volta, volta, meu coração"},
+    {"inicio_ms": 55500, "fim_ms": 59200, "linha_global": 15, "secao": "chorus", "linha_secao": 1, "tipo": "repeticao", "texto": "Bate forte na imensidão"},
+    {"inicio_ms": 59200, "fim_ms": 62800, "linha_global": 16, "secao": "chorus", "linha_secao": 2, "tipo": "repeticao", "texto": "Volta, volta, não tem fim"},
+    {"inicio_ms": 62800, "fim_ms": 66500, "linha_global": 17, "secao": "chorus", "linha_secao": 3, "tipo": "repeticao", "texto": "O amor mora dentro de mim"},
+    {"inicio_ms": 66500, "fim_ms": 70200, "linha_global": 18, "secao": "chorus", "linha_secao": 4, "tipo": "repeticao", "texto": "Volta, volta, meu coração"},
+    {"inicio_ms": 70200, "fim_ms": 73800, "linha_global": 19, "secao": "chorus", "linha_secao": 5, "tipo": "repeticao", "texto": "Bate forte na imensidão"},
+    {"inicio_ms": 73800, "fim_ms": 77500, "linha_global": 20, "secao": "chorus", "linha_secao": 6, "tipo": "repeticao", "texto": "Volta, volta, meu coração"},
+    {"inicio_ms": 77500, "fim_ms": 81200, "linha_global": 21, "secao": "chorus", "linha_secao": 7, "tipo": "repeticao", "texto": "Bate forte na imensidão"}
+  ],
+  "metadata": {
+    "duracao_total_ms": 85000,
+    "num_linhas": 22,
+    "num_secoes": 4,
+    "tem_repeticao": true,
+    "tem_retorno": false,
+    "tem_salto": false,
+    "tem_fermata": false,
+    "tem_rubato": false,
+    "tem_improviso": false,
+    "repeticoes_esperadas": [
+      {"secao": "chorus", "ocorrencia": 1, "linhas_repetidas": [0,1,4,5]},
+      {"secao": "chorus", "ocorrencia": 2, "linhas_repetidas": [0,1,2,3,4,5,6,7]}
+    ]
+  }
+}

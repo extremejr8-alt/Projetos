@@ -1,0 +1,73 @@
+{
+  "song_id": "test_song_07_improvisation",
+  "title": "Improviso Leve",
+  "structure": [
+    {"section": "verse", "index": 1, "lines": [
+      "Canto a melodia escrita",
+      "Seguo a partitura, a vida",
+      "Mas no meio do caminho",
+      "Invento um novo carinho"
+    ]},
+    {"section": "chorus", "index": 1, "lines": [
+      "Improviso, vou além",
+      "Crio notas, vou também",
+      "Não tem erro, não tem fim",
+      "Só a voz que está em mim"
+    ]},
+    {"section": "verse", "index": 2, "lines": [
+      "Volto pro que está escrito",
+      "Mas o improviso é infinito",
+      "Uma nota a mais, uma a menos",
+      "Canto o que eu quero, sem pressa"
+    ]},
+    {"section": "chorus", "index": 2, "lines": [
+      "Improviso, vou além",
+      "Crio notas, vou também",
+      "Não tem erro, não tem fim",
+      "Só a voz que está em mim",
+      "Improviso, vou além",
+      "Crio notas, vou também"
+    ]}
+  ],
+  "ground_truth": [
+    {"inicio_ms": 0, "fim_ms": 4200, "linha_global": 0, "secao": "verse", "linha_secao": 0, "tipo": "normal", "texto": "Canto a melodia escrita"},
+    {"inicio_ms": 4200, "fim_ms": 7800, "linha_global": 1, "secao": "verse", "linha_secao": 1, "tipo": "normal", "texto": "Seguo a partitura, a vida"},
+    {"inicio_ms": 7800, "fim_ms": 11500, "linha_global": 2, "secao": "verse", "linha_secao": 2, "tipo": "normal", "texto": "Mas no meio do caminho"},
+    {"inicio_ms": 11500, "fim_ms": 15200, "linha_global": 3, "secao": "verse", "linha_secao": 3, "tipo": "improviso", "texto": "Invento um novo carinho"},
+    {"inicio_ms": 15200, "fim_ms": 18800, "linha_global": 4, "secao": "chorus", "linha_secao": 0, "tipo": "improviso", "texto": "Improviso, vou além"},
+    {"inicio_ms": 18800, "fim_ms": 22500, "linha_global": 5, "secao": "chorus", "linha_secao": 1, "tipo": "improviso", "texto": "Crio notas, vou também"},
+    {"inicio_ms": 22500, "fim_ms": 26200, "linha_global": 6, "secao": "chorus", "linha_secao": 2, "tipo": "improviso", "texto": "Não tem erro, não tem fim"},
+    {"inicio_ms": 26200, "fim_ms": 29800, "linha_global": 7, "secao": "chorus", "linha_secao": 3, "tipo": "improviso", "texto": "Só a voz que está em mim"},
+    {"inicio_ms": 29800, "fim_ms": 33500, "linha_global": 8, "secao": "verse", "linha_secao": 0, "tipo": "normal", "texto": "Volto pro que está escrito"},
+    {"inicio_ms": 33500, "fim_ms": 37200, "linha_global": 9, "secao": "verse", "linha_secao": 1, "tipo": "improviso", "texto": "Mas o improviso é infinito"},
+    {"inicio_ms": 37200, "fim_ms": 40800, "linha_global": 10, "secao": "verse", "linha_secao": 2, "tipo": "improviso", "texto": "Uma nota a mais, uma a menos"},
+    {"inicio_ms": 40800, "fim_ms": 44500, "linha_global": 11, "secao": "verse", "linha_secao": 3, "tipo": "improviso", "texto": "Canto o que eu quero, sem pressa"},
+    {"inicio_ms": 44500, "fim_ms": 48200, "linha_global": 12, "secao": "chorus", "linha_secao": 0, "tipo": "repeticao", "texto": "Improviso, vou além"},
+    {"inicio_ms": 48200, "fim_ms": 51800, "linha_global": 13, "secao": "chorus", "linha_secao": 1, "tipo": "repeticao", "texto": "Crio notas, vou também"},
+    {"inicio_ms": 51800, "fim_ms": 55500, "linha_global": 14, "secao": "chorus", "linha_secao": 2, "tipo": "repeticao", "texto": "Não tem erro, não tem fim"},
+    {"inicio_ms": 55500, "fim_ms": 59200, "linha_global": 15, "secao": "chorus", "linha_secao": 3, "tipo": "repeticao", "texto": "Só a voz que está em mim"},
+    {"inicio_ms": 59200, "fim_ms": 62800, "linha_global": 16, "secao": "chorus", "linha_secao": 4, "tipo": "repeticao", "texto": "Improviso, vou além"},
+    {"inicio_ms": 62800, "fim_ms": 66500, "linha_global": 17, "secao": "chorus", "linha_secao": 5, "tipo": "repeticao", "texto": "Crio notas, vou também"}
+  ],
+  "metadata": {
+    "duracao_total_ms": 70000,
+    "num_linhas": 18,
+    "num_secoes": 4,
+    "tem_repeticao": true,
+    "tem_retorno": false,
+    "tem_salto": false,
+    "tem_fermata": false,
+    "tem_rubato": false,
+    "tem_improviso": true,
+    "improvisos_esperados": [
+      {"linha_global": 3, "texto_original": "Invento um novo carinho", "tipo": "variação_melódica"},
+      {"linha_global": 4, "texto_original": "Improviso, vou além", "tipo": "livre"},
+      {"linha_global": 5, "texto_original": "Crio notas, vou também", "tipo": "livre"},
+      {"linha_global": 6, "texto_original": "Não tem erro, não tem fim", "tipo": "livre"},
+      {"linha_global": 7, "texto_original": "Só a voz que está em mim", "tipo": "livre"},
+      {"linha_global": 9, "texto_original": "Mas o improviso é infinito", "tipo": "variação_letra"},
+      {"linha_global": 10, "texto_original": "Uma nota a mais, uma a menos", "tipo": "variação_melódica"},
+      {"linha_global": 11, "texto_original": "Canto o que eu quero, sem pressa", "tipo": "livre"}
+    ]
+  }
+}

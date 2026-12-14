@@ -1,0 +1,93 @@
+{
+  "song_id": "test_song_03_return",
+  "title": "Raízes",
+  "structure": [
+    {"section": "verse", "index": 1, "lines": [
+      "Nasci no campo, cresci na roça",
+      "Pé no chão, alma grossa",
+      "O violeiro me ensinou",
+      "A cantar o que sonhou"
+    ]},
+    {"section": "chorus", "index": 1, "lines": [
+      "Terra, água, fogo, ar",
+      "Quatro elementos a girar",
+      "Minha raiz não vou negar",
+      "Sou filho desse lugar"
+    ]},
+    {"section": "verse", "index": 2, "lines": [
+      "Cidade grande, luz neon",
+      "Esqueci meu coração",
+      "Mas a voz me trouxe de volta",
+      "Pra terra que me acolhe e revolta"
+    ]},
+    {"section": "chorus", "index": 2, "lines": [
+      "Terra, água, fogo, ar",
+      "Quatro elementos a girar",
+      "Minha raiz não vou negar",
+      "Sou filho desse lugar"
+    ]},
+    {"section": "bridge", "index": 1, "lines": [
+      "Volto pro verso primeiro",
+      "Onde tudo é verdadeiro",
+      "Canto de novo o começo",
+      "Pra não perder o meu jeito"
+    ]},
+    {"section": "verse", "index": 1, "lines": [
+      "Nasci no campo, cresci na roça",
+      "Pé no chão, alma grossa",
+      "O violeiro me ensinou",
+      "A cantar o que sonhou"
+    ]},
+    {"section": "chorus", "index": 3, "lines": [
+      "Terra, água, fogo, ar",
+      "Quatro elementos a girar",
+      "Minha raiz não vou negar",
+      "Sou filho desse lugar"
+    ]}
+  ],
+  "ground_truth": [
+    {"inicio_ms": 0, "fim_ms": 4200, "linha_global": 0, "secao": "verse", "linha_secao": 0, "tipo": "normal", "texto": "Nasci no campo, cresci na roça"},
+    {"inicio_ms": 4200, "fim_ms": 7800, "linha_global": 1, "secao": "verse", "linha_secao": 1, "tipo": "normal", "texto": "Pé no chão, alma grossa"},
+    {"inicio_ms": 7800, "fim_ms": 11500, "linha_global": 2, "secao": "verse", "linha_secao": 2, "tipo": "normal", "texto": "O violeiro me ensinou"},
+    {"inicio_ms": 11500, "fim_ms": 15200, "linha_global": 3, "secao": "verse", "linha_secao": 3, "tipo": "normal", "texto": "A cantar o que sonhou"},
+    {"inicio_ms": 15200, "fim_ms": 18800, "linha_global": 4, "secao": "chorus", "linha_secao": 0, "tipo": "normal", "texto": "Terra, água, fogo, ar"},
+    {"inicio_ms": 18800, "fim_ms": 22500, "linha_global": 5, "secao": "chorus", "linha_secao": 1, "tipo": "normal", "texto": "Quatro elementos a girar"},
+    {"inicio_ms": 22500, "fim_ms": 26200, "linha_global": 6, "secao": "chorus", "linha_secao": 2, "tipo": "normal", "texto": "Minha raiz não vou negar"},
+    {"inicio_ms": 26200, "fim_ms": 29800, "linha_global": 7, "secao": "chorus", "linha_secao": 3, "tipo": "normal", "texto": "Sou filho desse lugar"},
+    {"inicio_ms": 29800, "fim_ms": 33500, "linha_global": 8, "secao": "verse", "linha_secao": 0, "tipo": "normal", "texto": "Cidade grande, luz neon"},
+    {"inicio_ms": 33500, "fim_ms": 37200, "linha_global": 9, "secao": "verse", "linha_secao": 1, "tipo": "normal", "texto": "Esqueci meu coração"},
+    {"inicio_ms": 37200, "fim_ms": 40800, "linha_global": 10, "secao": "verse", "linha_secao": 2, "tipo": "normal", "texto": "Mas a voz me trouxe de volta"},
+    {"inicio_ms": 40800, "fim_ms": 44500, "linha_global": 11, "secao": "verse", "linha_secao": 3, "tipo": "normal", "texto": "Pra terra que me acolhe e revolta"},
+    {"inicio_ms": 44500, "fim_ms": 48200, "linha_global": 12, "secao": "chorus", "linha_secao": 0, "tipo": "repeticao", "texto": "Terra, água, fogo, ar"},
+    {"inicio_ms": 48200, "fim_ms": 51800, "linha_global": 13, "secao": "chorus", "linha_secao": 1, "tipo": "repeticao", "texto": "Quatro elementos a girar"},
+    {"inicio_ms": 51800, "fim_ms": 55500, "linha_global": 14, "secao": "chorus", "linha_secao": 2, "tipo": "repeticao", "texto": "Minha raiz não vou negar"},
+    {"inicio_ms": 55500, "fim_ms": 59200, "linha_global": 15, "secao": "chorus", "linha_secao": 3, "tipo": "repeticao", "texto": "Sou filho desse lugar"},
+    {"inicio_ms": 59200, "fim_ms": 62800, "linha_global": 16, "secao": "bridge", "linha_secao": 0, "tipo": "normal", "texto": "Volto pro verso primeiro"},
+    {"inicio_ms": 62800, "fim_ms": 66500, "linha_global": 17, "secao": "bridge", "linha_secao": 1, "tipo": "normal", "texto": "Onde tudo é verdadeiro"},
+    {"inicio_ms": 66500, "fim_ms": 70200, "linha_global": 18, "secao": "bridge", "linha_secao": 2, "tipo": "retorno", "texto": "Canto de novo o começo"},
+    {"inicio_ms": 70200, "fim_ms": 73800, "linha_global": 19, "secao": "bridge", "linha_secao": 3, "tipo": "normal", "texto": "Pra não perder o meu jeito"},
+    {"inicio_ms": 73800, "fim_ms": 77500, "linha_global": 20, "secao": "verse", "linha_secao": 0, "tipo": "retorno", "texto": "Nasci no campo, cresci na roça"},
+    {"inicio_ms": 77500, "fim_ms": 81200, "linha_global": 21, "secao": "verse", "linha_secao": 1, "tipo": "retorno", "texto": "Pé no chão, alma grossa"},
+    {"inicio_ms": 81200, "fim_ms": 84800, "linha_global": 22, "secao": "verse", "linha_secao": 2, "tipo": "retorno", "texto": "O violeiro me ensinou"},
+    {"inicio_ms": 84800, "fim_ms": 88500, "linha_global": 23, "secao": "verse", "linha_secao": 3, "tipo": "retorno", "texto": "A cantar o que sonhou"},
+    {"inicio_ms": 88500, "fim_ms": 92200, "linha_global": 24, "secao": "chorus", "linha_secao": 0, "tipo": "repeticao", "texto": "Terra, água, fogo, ar"},
+    {"inicio_ms": 92200, "fim_ms": 95800, "linha_global": 25, "secao": "chorus", "linha_secao": 1, "tipo": "repeticao", "texto": "Quatro elementos a girar"},
+    {"inicio_ms": 95800, "fim_ms": 99500, "linha_global": 26, "secao": "chorus", "linha_secao": 2, "tipo": "repeticao", "texto": "Minha raiz não vou negar"},
+    {"inicio_ms": 99500, "fim_ms": 103200, "linha_global": 27, "secao": "chorus", "linha_secao": 3, "tipo": "repeticao", "texto": "Sou filho desse lugar"}
+  ],
+  "metadata": {
+    "duracao_total_ms": 105000,
+    "num_linhas": 28,
+    "num_secoes": 7,
+    "tem_repeticao": true,
+    "tem_retorno": true,
+    "tem_salto": false,
+    "tem_fermata": false,
+    "tem_rubato": false,
+    "tem_improviso": false,
+    "retornos_esperados": [
+      {"de": "bridge", "para": "verse", "index": 1, "linha_global_inicio": 20},
+      {"de": "bridge", "para": "chorus", "index": 3, "linha_global_inicio": 24}
+    ]
+  }
+}
