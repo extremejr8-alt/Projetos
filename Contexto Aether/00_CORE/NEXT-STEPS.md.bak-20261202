@@ -1,0 +1,40 @@
+# Next Steps — Project Aether
+
+Links: [[HOME]] · [[00_CORE/CURRENT-STATE]] · [[00_CORE/MASTER-DEVELOPMENT-PLAN]] · [[05_HANDOFF/HANDOFF-CURRENT]]
+
+## Próxima etapa disponível
+
+**Etapa 1 — Auditoria e preparação do projeto.**
+
+Não iniciar automaticamente. Quando o responsável disser “vamos para a Etapa 1”, elaborar primeiro o plano detalhado para aprovação, conforme [[00_CORE/AI-OPERATING-MANUAL]].
+
+## Objetivo da Etapa 1
+
+Inspecionar a documentação, repositórios, código, ambiente e artefatos existentes; identificar o que pode ser reutilizado e o que precisa ser criado.
+
+## Preparação documental concluída
+
+- Vault Obsidian revisada e direção de produto ampliada para console remoto de jogos e aplicativos.
+- Plano mestre de 12 etapas incorporado.
+- Protocolo de aprovação por etapa incorporado às instruções de IA.
+- Requisitos e arquitetura conceitual atualizados.
+- Implementação continua não comprovada.
+
+## Não fazer antes de aprovação
+
+- Não criar projeto Android.
+- Não criar/alterar código do Host/Core.
+- Não instalar Sunshine/Moonlight ou SDKs.
+- Não alterar BIOS, rede, firewall, drivers ou configurações do J4.
+- Não executar testes de Wake-on-LAN que alterem/acionem dispositivos.
+
+## Saída esperada da Etapa 1
+
+Relatório de auditoria com:
+- Repositórios e código encontrados.
+- Estado real de Git e arquivos.
+- Componentes reutilizáveis.
+- Débitos técnicos e conflitos documentais.
+- Stack candidata e decisões que exigem prova de conceito.
+- Estrutura recomendada e plano de migração.
+- Critérios para liberar Etapa 2.

@@ -1,0 +1,43 @@
+# Current State — Project Aether
+
+**Atualizado:** 2026-12-02  
+**Fase:** Etapa 2 — preparação da infraestrutura; inspeção read-only concluída, pré-implementação.  
+**Estado de implementação:** nenhum aplicativo Aether, Host ou Core foi comprovado como implementado nesta Vault.  
+**Fonte de continuidade:** [[00_CORE/MASTER-DEVELOPMENT-PLAN]] · [[05_HANDOFF/HANDOFF-CURRENT]]
+
+## Resumo
+
+A direção do produto é um console remoto Android para jogos e aplicativos executados no PC Windows. O desenvolvimento segue a sequência oficial de 12 etapas; Etapa 2B foi executada somente como inspeção read-only. Nenhuma instalação, configuração, criação de projeto ou alteração de sistema ocorreu.
+
+## Direção aprovada do produto
+
+- Android como plataforma prioritária para celular e tablet.
+- PC/Host pronto: entrar diretamente no console; desligado confirmado: oferecer inicialização; inacessível: mostrar diagnóstico.
+- Aplicativos e jogos executam no PC; Android apresenta a experiência remota adequada.
+- Acesso externo pretendido via Tailscale, ainda não verificado/configurado nesta etapa.
+- Samsung J4 Plus com Android 9, Termux e Tailscale é auxiliar opcional, não dependência obrigatória; não recebeu ações nesta etapa.
+- Falta de WoL não bloqueia o desenvolvimento inicial; ligar o PC manualmente permanece aceitável. WoL segue na Etapa 3, sem reordenar o Plano Mestre.
+
+## Implementação e evidências
+
+- Aether Mobile, Host e Core: PLANNED, não implementados.
+- Infraestrutura Android: IDE/JDK/SDK presentes conforme inventário, mas build não comprovado porque não existe projeto nem combinação Gradle/AGP definida.
+- Host: C#/.NET permanece decisão pendente; SDK não instalado. Suporte do .NET 10 no Windows 10 Pro é bloqueador a resolver antes de selecionar/instalar.
+- J4, Tailscale, rede, firewall, SSH, WoL, BIOS/UEFI, energia e drivers: não configurados nem testados nesta etapa.
+- Nenhum código, aplicação, módulo ou projeto foi criado.
+
+## Ambiente revalidado
+
+Consultar [[04_OPERATIONS/ENVIRONMENT-INVENTORY]]. Em 2026-12-02 foram confirmados Windows 10 Pro build 19045 x64, i3-10100F, DUEX H510 Ver:1.00, RTX 3050, Wi-Fi Realtek 8811CU USB ativo, Git 2.56.0, Android Studio e SDK existentes. A GPU VRAM, RAM e demais dados antigos não foram todos revalidados.
+
+## Próxima tarefa
+
+Aguardar autorização para iniciar **Etapa 3 — Wake-on-LAN e inicialização remota**, preservando a sequência do [[00_CORE/MASTER-DEVELOPMENT-PLAN]]. Não iniciar automaticamente.
+
+## Pendências e bloqueadores
+
+- Android: confirmar compatibilidade JDK/Gradle/AGP quando existir projeto aprovado; build ainda não verificado.
+- Host: decidir linguagem/runtime após resolver suporte do Windows 10 Pro; C#/.NET continua pendente.
+- Tailscale/J4 e acesso externo: inspeção/configuração posterior, mediante plano e autorização próprios.
+- WoL e mecanismo alternativo de inicialização remota: investigar e testar na Etapa 3, com autorização específica.
+- Dispositivos Android de desenvolvimento, acesso ADB e validação em celular/tablet continuam pendentes.

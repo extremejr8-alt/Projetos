@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "item_id": "cmd-terminal",
+      "type": "terminal",
+      "display_name": "Command Prompt",
+      "executable": "C:\\Windows\\System32\\cmd.exe",
+      "allowed_args": ["/Q"],
+      "working_dir": "C:\\Users",
+      "requires_confirmation": true,
+      "persistence_policy": "persist"
+    },
+    {
+      "item_id": "9router",
+      "type": "web",
+      "display_name": "9Router",
+      "executable": "C:\\Program Files\\9Router\\9router.exe",
+      "allowed_args": ["--port", "8080"],
+      "working_dir": "C:\\Program Files\\9Router",
+      "requires_confirmation": false,
+      "persistence_policy": "ephemeral"
+    }
+  ]
+}

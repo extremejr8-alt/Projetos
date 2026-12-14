@@ -1,0 +1,29 @@
+# Changelog — Project Aether Knowledge Base
+
+Todas as entradas descrevem alterações documentais, salvo indicação explícita de implementação/teste.
+
+## 2026-12-02 — Etapa 2B: inspeção read-only da infraestrutura
+
+- Revalidados Windows 10 Pro build 19045 x64, CPU i3-10100F, DUEX H510 Ver:1.00, GPU RTX 3050 e Wi-Fi Realtek 8811CU USB.
+- Confirmados Android Studio/build `AI-262.10968.63.2622.16730706`, JBR 25.0.4, plataformas Android 36.1/37.0, Build Tools 36.0.0/36.1.0, NDK 36.0.0/36.1.0, ADB 37.0.1-15733141 e Git 2.56.0.windows.4.
+- Espaço livre observado em volumes lógicos: C: 71,9 GiB, D: 205,7 GiB e E: 68,5 GiB; valores arredondados.
+- Android Studio/SDK presentes não comprovam build: não existe projeto nem combinação Gradle/AGP validada.
+- C#/.NET permanece pendente; nenhum SDK instalado no Windows 10 Pro.
+- Nenhuma instalação, atualização, configuração, conexão ou alteração de sistema foi realizada. Sem ações em J4, Tailscale, rede, firewall, BIOS, energia ou drivers.
+- Atualizados inventário, estado, próximos passos e handoff; backups `.bak-20261202` criados antes das edições.
+
+## 2026-12-01 — Consolidação da direção Aether 2.0
+
+- Ampliada a visão de streaming de jogos para console remoto unificado de jogos e aplicativos.
+- Definidas como direção de produto as experiências de terminal persistente (Codex CLI/Claude Code), web (9Router), streaming gráfico/jogos e desktop remoto.
+- Registrado fluxo de splash condicional: PC pronto entra direto; PC desligado confirmado oferece WoL; inacessível apresenta diagnóstico.
+- Registrado J4 como relay auxiliar opcional, não dependência obrigatória.
+- Incorporado plano mestre de 12 etapas e protocolo de aprovação explícita antes de implementação.
+- Atualizados identidade, requisitos, arquitetura, instruções de IA, estado, próximos passos, handoff e navegação.
+- Criado ADR-0008 para a direção de console remoto unificado.
+- Nenhum código de produto foi criado ou executado nesta atualização documental.
+- Nenhum teste de hardware, WoL, streaming ou rede foi executado nesta atualização.
+
+## 2026-11-10/11 — Auditoria e onboarding anteriores
+
+Ver [[AUDIT-REPORT]], [[ONBOARDING-TECHNICAL-REPORT]] e [[05_HANDOFF/STREAMING-DISCONNECTION-INVESTIGATION]] para histórico da preparação documental e pesquisa técnica original.

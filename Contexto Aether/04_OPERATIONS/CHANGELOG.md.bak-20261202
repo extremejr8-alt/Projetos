@@ -1,0 +1,19 @@
+# Changelog — Project Aether Knowledge Base
+
+Todas as entradas descrevem alterações documentais, salvo indicação explícita de implementação/teste.
+
+## 2026-12-01 — Consolidação da direção Aether 2.0
+
+- Ampliada a visão de streaming de jogos para console remoto unificado de jogos e aplicativos.
+- Definidas como direção de produto as experiências de terminal persistente (Codex CLI/Claude Code), web (9Router), streaming gráfico/jogos e desktop remoto.
+- Registrado fluxo de splash condicional: PC pronto entra direto; PC desligado confirmado oferece WoL; inacessível apresenta diagnóstico.
+- Registrado J4 como relay auxiliar opcional, não dependência obrigatória.
+- Incorporado plano mestre de 12 etapas e protocolo de aprovação explícita antes de implementação.
+- Atualizados identidade, requisitos, arquitetura, instruções de IA, estado, próximos passos, handoff e navegação.
+- Criado ADR-0008 para a direção de console remoto unificado.
+- Nenhum código de produto foi criado ou executado nesta atualização documental.
+- Nenhum teste de hardware, WoL, streaming ou rede foi executado nesta atualização.
+
+## 2026-11-10/11 — Auditoria e onboarding anteriores
+
+Ver [[AUDIT-REPORT]], [[ONBOARDING-TECHNICAL-REPORT]] e [[05_HANDOFF/STREAMING-DISCONNECTION-INVESTIGATION]] para histórico da preparação documental e pesquisa técnica original.

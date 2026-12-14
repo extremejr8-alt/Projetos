@@ -1,0 +1,62 @@
+# Current State — Project Aether
+
+**Atualizado:** 2026-12-01  
+**Fase:** planejamento consolidado / pré-implementação.  
+**Estado de implementação:** nenhum aplicativo Aether, Host ou Core foi comprovado como implementado nesta Vault.  
+**Fonte de continuidade:** [[00_CORE/MASTER-DEVELOPMENT-PLAN]] · [[05_HANDOFF/HANDOFF-CURRENT]]
+
+## Resumo
+
+A direção do produto foi ampliada e consolidada: Project Aether será um console remoto Android inspirado em PS5/SteamOS, com biblioteca de jogos e aplicativos, acesso a terminais de desenvolvimento, interfaces web, streaming gráfico/jogos, desktop remoto e painel de administração.
+
+O usuário aprovou a linha visual escura com azul elétrico/roxo e o fluxo de inicialização condicional. O plano mestre contém 12 etapas e o protocolo obrigatório de aprovação antes de implementar cada etapa.
+
+## Direção aprovada do produto
+
+- Android como plataforma prioritária.
+- Telas: Splash/Inicialização, Início, Jogos, Aplicativos, Painel de Controle e Configurações.
+- Se PC/Host estiver pronto, entrar diretamente no console.
+- Se PC estiver confirmado desligado, mostrar botão para ligar.
+- Se inacessível, mostrar diagnóstico; não confundir falha de conexão com PC desligado.
+- Aplicativos e jogos executam no PC; Android apresenta a interface remota adequada.
+- Codex CLI e Claude Code: terminal interativo persistente.
+- 9Router: interface web integrada.
+- Jogos e aplicativos gráficos: streaming interativo.
+- Desktop remoto completo como alternativa.
+- J4 é relay auxiliar opcional para WoL/diagnóstico, não dependência obrigatória.
+
+## Documentação atualizada nesta revisão
+
+- Plano mestre de desenvolvimento e protocolo de aprovação: [[00_CORE/MASTER-DEVELOPMENT-PLAN]].
+- Brief de produto e identidade: [[00_CORE/PROJECT-IDENTITY]] e [[01_PRODUCT/PRODUCT_REQUIREMENTS]].
+- Arquitetura conceitual: [[02_ARCHITECTURE/SYSTEM-ARCHITECTURE]] e documentos relacionados.
+- Regras para agentes: [[00_CORE/AI-OPERATING-MANUAL]].
+
+## Implementação e evidências
+
+- Aether Mobile: PLANNED; implementação não verificada.
+- Aether Host: PLANNED; implementação não verificada.
+- Aether Core: PLANNED; implementação não verificada.
+- J4 relay: proposta opcional; confiabilidade/serviço contínuo não validados.
+- Wake-on-LAN: não testado; ver [[04_OPERATIONS/ENVIRONMENT-INVENTORY]] e [[02_ARCHITECTURE/NETWORKING-AND-WOL]].
+- Sunshine/Moonlight: integração não comprovada; licença e compatibilidade precisam ser validadas.
+- Codex CLI/Claude Code/9Router no Aether: não integrados.
+- Streaming remoto: não comprovado.
+
+## Ambiente conhecido
+
+Consultar [[04_OPERATIONS/ENVIRONMENT-INVENTORY]]. Esse inventário registra Windows 10 Pro 22H2, i3-10100F, RTX 3050 6 GB, 16 GB RAM e placa DUEX H510, com rede Wi-Fi ativa e Ethernet desconectada no levantamento de 2026-11-10. Esses dados precisam ser revalidados antes de decisões técnicas.
+
+## Próxima tarefa
+
+Iniciar **Etapa 1 — Auditoria e preparação do projeto**, conforme [[00_CORE/MASTER-DEVELOPMENT-PLAN]], somente quando o responsável solicitar. A IA deve primeiro apresentar um plano detalhado para aprovação; não implementar automaticamente.
+
+## Pendências principais
+
+- Inspecionar repositório/código real e verificar se existe implementação fora da Vault.
+- Confirmar stack Android e Host.
+- Validar Wake-on-LAN e rede.
+- Definir Core/protocolo/autenticação.
+- Validar terminal persistente Windows.
+- Validar integração Sunshine/Moonlight, compatibilidade e licença.
+- Confirmar dispositivos Android e condições de uso remoto.

@@ -1,0 +1,45 @@
+============================= test session starts =============================
+platform win32 -- Python 3.15.2, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\Luiggi\AppData\Local\Python\pythoncore-3.15-64\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\Luiggi\Desktop\ㅤㅤ\Aplicativos\Aether\host
+plugins: asyncio-1.5.0
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 1 item
+
+tests/test_integration_e2e.py::TestIntegrationE2E::test_02_launch_terminal_session_via_ipc FAILED
+
+================================== FAILURES ===================================
+_________ TestIntegrationE2E.test_02_launch_terminal_session_via_ipc __________
+
+self = <test_integration_e2e.TestIntegrationE2E testMethod=test_02_launch_terminal_session_via_ipc>
+
+    def test_02_launch_terminal_session_via_ipc(self):
+        """Testa lançamento de sessão terminal via IPC."""
+        self.ipc_server.start()
+        self.client_conn = connect_named_pipe(self.pipe_name)
+    
+        # HELLO
+        self.client_conn.send_frame(MessageType.HELLO, 1, {"protocol_version": VERSION})
+        result = self.client_conn.recv_frame()
+        header, payload = result
+        self.assertEqual(header.msg_type, MessageType.HELLO_ACK)
+    
+        # LAUNCH terminal
+        self.client_conn.send_frame(MessageType.LAUNCH, 2, {
+            "item_id": "cmd-terminal",
+            "cols": 80,
+            "rows": 24,
+            "buffer_bytes": 65536,
+        })
+        result = self.client_conn.recv_frame()
+        self.assertIsNotNone(result)
+        header, payload = result
+        self.assertEqual(header.msg_type, MessageType.LAUNCH_RESP)
+>       self.assertTrue(payload["success"])
+E       AssertionError: False is not true
+
+tests\test_integration_e2e.py:141: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_integration_e2e.py::TestIntegrationE2E::test_02_launch_terminal_session_via_ipc
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!
+============================== 1 failed in 0.33s ==============================

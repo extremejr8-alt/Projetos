@@ -1,0 +1,40 @@
+# Current Handoff — Project Aether
+
+**Atualizado:** 2026-12-01  
+**Status:** planejamento consolidado / pré-implementação.  
+**Implementação:** não comprovada.  
+**Referência principal:** [[00_CORE/MASTER-DEVELOPMENT-PLAN]].
+
+## Objetivo atual
+
+Construir um console remoto Android para jogos e aplicativos executados no PC Windows. A interface segue a linha visual aprovada inspirada no PS5/SteamOS. O Aether deve oferecer terminal remoto persistente para Codex CLI/Claude Code, interface web para 9Router, streaming para jogos/apps gráficos e desktop remoto completo.
+
+## Decisões de produto confirmadas
+
+- Splash/verificação condicional.
+- PC/Host pronto: entrar diretamente na tela inicial.
+- PC desligado confirmado: mostrar botão Ligar Computador.
+- Estado inacessível: diagnóstico, não assumir desligamento.
+- J4 é relay opcional para WoL/diagnóstico.
+- Biblioteca de jogos e aplicativos.
+- Telas Início, Aplicativos, Painel de Controle e Configurações.
+- Desenvolvimento por etapa com plano submetido à aprovação antes de implementar.
+
+Ver [[06_DECISIONS/ADR-0008-UNIFIED-REMOTE-CONSOLE]].
+
+## Estado técnico
+
+- Aether Mobile/Host/Core: planejados, não implementados conforme evidências disponíveis.
+- WoL: não testado.
+- J4 como relay: não validado nesta função.
+- Sunshine/Moonlight: integração não comprovada; compatibilidade e licença pendentes.
+- Codex CLI/Claude Code/9Router: não integrados ao Aether.
+- Repositório/código fora da Vault: precisa ser localizado e auditado na Etapa 1.
+
+## Próxima ação
+
+Aguardar o responsável solicitar **“vamos para a Etapa 1”**. Então apresentar plano detalhado de auditoria e preparação para aprovação. Não iniciar implementação nem instalação automaticamente.
+
+## Instruções ao próximo agente
+
+Leia `README.md`, `00_CORE/AI-OPERATING-MANUAL.md`, `00_CORE/MASTER-DEVELOPMENT-PLAN.md`, `00_CORE/CURRENT-STATE.md`, `00_CORE/NEXT-STEPS.md` e documentos específicos. Inspecione repositórios reais antes de afirmar estado. Apresente plano e aguarde aprovação. Registre alterações, testes e limitações com evidências.

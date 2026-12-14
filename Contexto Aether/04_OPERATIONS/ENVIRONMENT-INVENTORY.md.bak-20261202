@@ -1,0 +1,84 @@
+# Environment Inventory
+
+Links: [[HOME]] · [[00_CORE/CURRENT-STATE]] · [[00_CORE/NEXT-STEPS]] · [[05_HANDOFF/HANDOFF-CURRENT]]
+
+**Data do levantamento:** 2026-11-10  
+**Método:** consultas locais de leitura via PowerShell/CIM, ferramentas de linha de comando e ADB. Nenhuma configuração foi alterada. IP/gateway e endereços MAC foram coletados para diagnóstico, mas omitidos do relatório por privacidade.
+
+## Host Windows
+
+- **Edição/versão/build/arquitetura:** Windows 10 Pro, versão 22H2 (WindowsVersion 2009), build 19045, 64 bits/x64.
+- **CPU:** Intel Core i3-10100F @ 3.60 GHz, 4 núcleos/8 processadores lógicos.
+- **Placa-mãe:** DUEX H510, versão Ver:1.00. Número de série omitido.
+- **GPU:** NVIDIA GeForce RTX 3050; 6144 MiB reportados por `nvidia-smi`.
+- **Driver NVIDIA:** 621.01 (`nvidia-smi`); versão Windows Driver Store 32.0.16.2101, data reportada 2026-10-18. Não há comprovação independente de qual componente fornece cada formato.
+- **RAM:** 16 GiB instalados (2 módulos de 8 GiB A-DATA, 2667 MT/s reportado). Memória física disponível na coleta: cerca de 6,6 GiB; valor varia com o uso.
+- **Discos físicos:** NX-512, 512.105.932.800 bytes; KTROK SSD 256GB, 256.052.966.400 bytes. Modelo/interfaces reportados pelo Windows; NVMe/SATA exato não confirmado.
+- **Volumes locais:** C: 214,0 GB total / 106,9 GB livres; D: 256,0 GB / 234,1 GB livres; E: 297,4 GB / 88,7 GB livres. São volumes lógicos; associação com os discos físicos e espaço efetivamente utilizável podem diferir.
+- **Ethernet:** Realtek PCIe GbE Family Controller, desconectado, sem link ativo (0 bps). Driver expõe opção “Pacote Wake on Magic” ativada; “Combinação do padrão Wake on” ativada; “Desligar Despertar Aquando de Lan” ativada; “Wake on magic packet when system is in the S0ix power state” desativada. A leitura destas propriedades não prova WoL funcional nem suporte para S5.
+- **Wi-Fi:** Realtek 8811CU Wireless LAN 802.11ac USB NIC, conectado; velocidade de link reportada 90 Mbps. Banda/canal e velocidade efetiva de internet não identificados.
+- **Bluetooth PAN:** adaptador listado, desconectado; irrelevante para conexão principal do host.
+
+## Desenvolvimento e ferramentas
+
+| Ferramenta | Resultado observado |
+|---|---|
+| Android Studio | Instalado; `product-info.json` informa versão/build `AI-262.10968.63.2622.16730706`. |
+| Java/JDK | OpenJDK 25.0.4 e `javac 25.0.4`, via runtime incluído no Android Studio (`jbr`). JDK independente e compatibilidade requerida pelo projeto não verificados. |
+| Kotlin CLI | `kotlinc` não encontrado no PATH; plugin/versão Kotlin do Android Studio não identificados. |
+| Gradle | CLI não encontrado no PATH; Gradle Wrapper de um projeto Aether ainda não existe/verificado. |
+| Git | Git 2.56.0.windows.4 disponível. A pasta da Vault não é repositório Git (verificado anteriormente); nenhuma configuração/credencial foi inspecionada. |
+| ADB | Android Debug Bridge 1.0.41, versão 37.0.1-15733141. |
+| Android SDK | Diretórios observados: platforms `android-36.1`, `android-37.0`; Build Tools não apareceram no caminho consultado. Instalação/configuração completa não confirmada. |
+| Android NDK | Diretórios `36.0.0` e `36.1.0` presentes. Uso/configuração por projeto não confirmados. |
+| Dispositivos ADB | `adb devices -l` não listou dispositivos conectados. O ADB daemon foi iniciado pelo comando de consulta; isso não conectou dispositivo nem instalou software. |
+| .NET SDK | `dotnet` não encontrado no PATH; SDK não identificado. |
+| CMake | `cmake` não encontrado no PATH. |
+| NVIDIA-SMI | Disponível; retornou GPU NVIDIA RTX 3050 e driver 621.01. |
+| WinGet | Disponível, versão 1.29.380; não foi usado para instalar ou alterar nada. |
+| Python / Node.js | Python 3.15.2 e Node.js 26.13.0 detectados. Relevância ao fluxo principal não estabelecida. |
+| Obsidian / Claude Code | Executável/versão não verificados neste levantamento. |
+| Sunshine / Moonlight | Não verificados nesta coleta e não instalados por esta tarefa. |
+
+A ausência de comandos no PATH não prova que um produto não exista em outro diretório. Foram verificados executáveis comuns e caminhos conhecidos do Android Studio/SDK; inventário exaustivo de todos os programas não foi realizado.
+
+## Clientes
+
+- **Dispositivo Android conectado via ADB:** nenhum listado na coleta.
+- Modelo/versão de celular ou tablet e gamepad: não identificados.
+
+## Rede
+
+- Wi-Fi é a conexão ativa; Ethernet desconectada.
+- Windows reportou link Wi-Fi de 90 Mbps, não é medição de throughput/internet.
+- IP local e gateway foram confirmados durante a consulta, mas seus valores foram omitidos para reduzir exposição de dados locais. Gateway presente na interface Wi-Fi.
+- Roteador/AP, topologia, bandas/canais, reserva DHCP, upload/download de internet e alcance de broadcast: não identificados.
+- Endereços MAC omitidos do relatório.
+
+## Wake-on-LAN
+
+- Ethernet Realtek PCIe GbE está desconectada; propriedades avançadas indicam magic packet ativado e wake-on-LAN durante desligamento ativado. A opção S0ix para magic packet está desativada.
+- Adaptador ativo no momento é USB Wi-Fi Realtek 8811CU; suporte WoL deste adaptador não confirmado.
+- Placa-mãe identificada como DUEX H510, mas configuração BIOS/UEFI e comportamento do firmware não inspecionados.
+- **Estado WoL: não testado/não confirmado.** Não foram enviados magic packets nem alteradas configurações. Compatibilidade S5, alimentação standby, BIOS/UEFI, driver, roteador e comportamento real requerem confirmação/teste autorizado posterior.
+
+## Pendências de confirmação manual
+
+- Modelo exato/revisão e documentação da placa-mãe, opção UEFI/BIOS de WoL e estados de energia suportados.
+- Teste funcional de WoL em LAN, somente após autorização específica para executar o teste; esta coleta foi exclusivamente leitura.
+- Windows 10 já aparece identificado; confirmar requisitos alvo do Sunshine antes de qualquer decisão (esta versão instalada não satisfaz por si só a indicação Windows 11+ do README consultado no onboarding).
+- Modelos Android/gamepad e conexão física para ADB.
+- Configuração completa do SDK, Build Tools, JDK compatível, Kotlin/Gradle de projeto e .NET SDK conforme stack aprovada.
+- Roteador, topologia e se o host poderá usar Ethernet; banda/canal Wi-Fi e throughput permanecem sem medição.
+- Capacidade por disco/partição e identificação exata dos dispositivos de armazenamento, caso importem para instalação futura.
+- Sunshine/Moonlight continuam não instalados/não validados; nenhuma ação foi feita nesta tarefa.
+
+## Limitações desta coleta
+
+- Apenas consultas locais de leitura; nenhum teste de desempenho, benchmark, varredura de rede, alteração de configuração ou operação destrutiva.
+- Uma tentativa inicial de consultar propriedades WoL via uma chamada PowerShell encapsulada falhou por escape/interpretação do shell; a consulta foi refeita diretamente e retornou opções avançadas do adaptador. WoL funcional permanece não confirmado.
+- A ferramenta `Win32_Product` foi evitada para não acionar verificações MSI potencialmente modificadoras. Portanto, o inventário de software usa apenas resolução de comandos e caminhos locais conhecidos, não um catálogo completo de programas.
+- Durante `adb devices -l`, o próprio ADB iniciou seu daemon local para responder; resultado: nenhum dispositivo listado.
+- Não incluir IP, gateway ou MAC neste documento; os valores exatos não são necessários para o inventário compartilhado.
+
+Preencher e revisar somente com valores verificados. Não incluir senhas, tokens ou identificadores de rede sensíveis.

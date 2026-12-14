@@ -1,0 +1,38 @@
+# Current Handoff — Project Aether
+
+**Atualizado:** 2026-12-02  
+**Status:** Etapa 2B — preparação da infraestrutura; inspeção read-only concluída.  
+**Implementação:** não comprovada.  
+**Referência principal:** [[00_CORE/MASTER-DEVELOPMENT-PLAN]].
+
+## Objetivo atual
+
+Desenvolver console remoto Android para jogos e aplicativos executados no PC Windows, com experiências apropriadas por tipo de conteúdo. Acesso externo via Tailscale é direção pretendida; Tailscale não foi configurado nesta etapa.
+
+## Decisões de produto/execução confirmadas
+
+- Android como alvo para celular e tablet.
+- Samsung J4 Plus (Android 9/Termux/Tailscale) é auxiliar opcional, nunca requisito rígido.
+- A falta de WoL não bloqueia desenvolvimento inicial; o PC pode ser ligado manualmente.
+- Manter a sequência oficial do Plano Mestre: Etapa 3 é inicialização remota, seguida por Host, Core, Mobile, UI, integrações, streaming, painel, segurança e finalização.
+- Nenhum projeto/código Aether existe ou foi criado nesta etapa.
+
+## Estado técnico da Etapa 2B
+
+- Android Studio, JBR 25.0.4, SDK Android e Git encontrados; versões/componentes e comandos estão em [[04_OPERATIONS/ENVIRONMENT-INVENTORY]].
+- **Android build não comprovado:** falta projeto e não existe combinação de Gradle/Android Gradle Plugin testada. Não inferir compatibilidade a partir da presença de IDE/SDK.
+- **Host pendente:** C#/.NET continua candidato, não decidido; SDK não instalado. Suporte .NET 10 no Windows 10 Pro requer resolução antes de qualquer instalação.
+- Nenhuma instalação, atualização, configuração, conexão, serviço, firewall ou mudança em BIOS/energia/driver executada.
+- Sem ações no J4, Tailscale, rede, SSH ou dispositivos Android.
+
+## Evidências e limites
+
+Ambiente revalidado em 2026-12-02: Windows 10 Pro build 19045 x64, DUEX H510 Ver:1.00, Intel i3-10100F, NVIDIA RTX 3050, Realtek 8811CU USB Wi-Fi, Git 2.56.0 e Android Studio instalado. Inventário detalhado e limitações em [[04_OPERATIONS/ENVIRONMENT-INVENTORY]]. Valores antigos de RAM/VRAM/discos não foram todos revalidados.
+
+## Próxima ação
+
+Aguardar autorização para planejar/iniciar **Etapa 3 — Wake-on-LAN e inicialização remota**. Não iniciar implementação do Host/Core/Mobile nem avançar a sequência automaticamente.
+
+## Instruções ao próximo agente
+
+Leia `CLAUDE.md`, [[00_CORE/AI-OPERATING-MANUAL]], [[00_CORE/MASTER-DEVELOPMENT-PLAN]], [[00_CORE/CURRENT-STATE]], [[00_CORE/NEXT-STEPS]] e arquitetura pertinente. Preserve a sequência oficial. Inspecione o estado real e apresente plano para aprovação antes de qualquer mudança. Proteja IPs, MACs, SSIDs, credenciais e tokens.

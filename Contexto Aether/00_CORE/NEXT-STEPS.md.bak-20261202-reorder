@@ -1,0 +1,35 @@
+# Next Steps — Project Aether
+
+Links: [[HOME]] · [[00_CORE/CURRENT-STATE]] · [[00_CORE/MASTER-DEVELOPMENT-PLAN]] · [[05_HANDOFF/HANDOFF-CURRENT]]
+
+## Próxima etapa oficial
+
+**Etapa 3 — Wake-on-LAN e inicialização remota.** A sequência do Plano Mestre permanece inalterada. A decisão atual permite ligar o PC manualmente durante o desenvolvimento e uso inicial; WoL não bloqueia o início futuro do desenvolvimento.
+
+Não iniciar Etapa 3 automaticamente. Apresentar plano específico e aguardar aprovação explícita, conforme [[00_CORE/AI-OPERATING-MANUAL]].
+
+## Etapa 2B — Preparação da infraestrutura
+
+Inspeção read-only concluída em 2026-12-02. Nenhuma instalação, atualização, configuração, alteração de rede/segurança, ação no J4 ou criação de projeto/código ocorreu.
+
+- Android Studio, JBR, Android SDK e Git foram encontrados; ver [[04_OPERATIONS/ENVIRONMENT-INVENTORY]].
+- Android ainda não está comprovado para build: inexiste projeto Aether e não há conjunto Gradle/AGP definido/testado.
+- C#/.NET permanece decisão pendente; não instalar SDK no Windows 10 Pro enquanto suporte/compatibilidade não forem resolvidos.
+- Tailscale e J4 permanecem pretendidos, mas não foram inspecionados/configurados nesta etapa.
+- Espaço livre observado em volumes lógicos: C: 71,9 GiB, D: 205,7 GiB, E: 68,5 GiB; valores arredondados, não associados a discos físicos.
+
+## Não fazer sem aprovação específica
+
+- Não criar projeto Android nem código do Host/Core.
+- Não instalar, atualizar ou configurar SDKs/ferramentas.
+- Não configurar Tailscale, VPN, rotas, SSH, serviços ou firewall.
+- Não acessar/alterar BIOS/UEFI, energia ou drivers.
+- Não agir no J4 nem executar testes WoL.
+- Não alterar o Plano Mestre nem pular/reordenar etapas.
+
+## Critérios para liberar desenvolvimento
+
+- Etapa 3 concluída ou limitação de inicialização documentada conforme decisão aprovada; ligar manualmente continua permitido para iniciar desenvolvimento.
+- Compatibilidade Android validada em projeto aprovado, incluindo JDK, Gradle e AGP, sem presumir sucesso a partir de IDE/SDK instalados.
+- Linguagem/runtime do Host decididos após resolver o bloqueador de suporte .NET/Windows 10 Pro.
+- Requisitos de comunicação privada Tailscale/J4 e dispositivos-alvo tratados em etapas aprovadas, sem torná-los dependência obrigatória do J4.

@@ -1,0 +1,700 @@
+# PROJECT AETHER 2.0
+
+## Plano mestre de desenvolvimento e protocolo de trabalho para IAs
+
+**Versão:** 1.0\
+**Data:** 1º de dezembro de 2026\
+**Status:** planejamento aprovado como direção do projeto; implementação
+sujeita a planos por etapa e aprovação explícita do responsável.
+
+------------------------------------------------------------------------
+
+## 1. Instrução principal para qualquer IA que trabalhar neste projeto
+
+Este documento é a referência de planejamento do Project Aether 2.0.
+Leia-o antes de propor alterações, escrever código ou modificar
+arquivos.
+
+O responsável pelo projeto conduzirá o desenvolvimento por etapas.
+Quando ele disser **"vamos para a Etapa X"**, isso significa que deseja
+iniciar o planejamento daquela etapa --- **não significa autorização
+automática para implementar**.
+
+### Protocolo obrigatório de aprovação
+
+Para cada etapa, siga sempre este processo:
+
+1.  **Entender o escopo:** consultar este documento, o brief
+    visual/funcional, a documentação existente, o código e as decisões
+    anteriores relevantes.
+2.  **Auditar o estado atual:** identificar o que já existe, o que
+    funciona, o que está incompleto e o que precisa ser alterado. Não
+    presumir que uma tarefa está pendente sem verificar.
+3.  **Apresentar um plano de desenvolvimento:** dividir a etapa em
+    tarefas pequenas e ordenadas, com dependências, arquivos/componentes
+    afetados, decisões técnicas, riscos, testes e entregáveis.
+4.  **Aguardar aprovação explícita:** não implementar, não editar
+    arquivos e não executar mudanças destrutivas antes da aprovação do
+    plano.
+5.  **Se o plano for recusado:** receber as correções, revisar o plano e
+    apresentá-lo novamente. Continuar nesse ciclo até aprovação.
+6.  **Após aprovação:** implementar somente o escopo aprovado. Se surgir
+    uma necessidade que altere significativamente o plano, parar,
+    explicar a mudança e solicitar aprovação adicional.
+7.  **Testar e apresentar evidências:** executar os testes pertinentes e
+    informar exatamente o que passou, falhou ou não pôde ser testado.
+8.  **Entregar o relatório da etapa:** listar arquivos
+    criados/alterados, decisões tomadas, testes, limitações conhecidas e
+    tarefas restantes.
+9.  **Aguardar autorização para avançar:** não iniciar a etapa seguinte
+    por conta própria. O responsável dirá quando deseja avançar.
+
+**Aprovação de plano não equivale à aprovação automática de alterações
+fora do escopo.** Não declarar uma funcionalidade concluída apenas
+porque o código foi escrito ou compilou.
+
+Se o responsável disser "corrija", "ajuste o plano" ou apontar
+problemas, interprete isso como solicitação de revisão, não como
+autorização para implementar.
+
+Se ele disser "aprovado, pode executar" ou expressão inequívoca
+equivalente, a implementação do plano aprovado está autorizada.
+
+------------------------------------------------------------------------
+
+## 2. Visão do produto
+
+O Project Aether é um ecossistema de console remoto pessoal. Seu
+objetivo é permitir que o usuário utilize um celular ou tablet Android
+para ligar, acessar e controlar o computador Windows de casa, navegar
+por uma biblioteca visual de jogos e aplicativos e utilizar remotamente
+os programas que são executados no computador.
+
+A experiência principal deve lembrar a navegação de um PlayStation
+5/SteamOS, mas não será apenas um aplicativo de streaming de desktop. O
+usuário deverá selecionar um aplicativo ou jogo individualmente e
+receber no dispositivo móvel a interface remota adequada àquele tipo de
+conteúdo.
+
+O processamento e a execução dos programas acontecem no computador
+doméstico. O dispositivo Android funciona como interface de navegação,
+visualização e entrada de comandos.
+
+## 3. Identidade visual aprovada
+
+Preservar a direção visual das referências aprovadas:
+
+-   Fundo escuro, preto e azul-marinho.
+-   Azul elétrico e roxo como cores de destaque.
+-   Brilhos e gradientes discretos.
+-   Cards arredondados, ícones claros e tipografia legível.
+-   Navegação inspirada em consoles, com adaptação a celulares e
+    tablets.
+-   Experiência consistente entre todas as telas.
+
+As imagens de referência e o documento `PROJECT_AETHER_2.0_BRIEF.md`
+devem ser consultados quando disponíveis no repositório. Imagens
+conceituais são referências de direção visual, não prova de que a
+interface já foi implementada nem especificação exata de pixels.
+
+## 4. Componentes e nomenclatura
+
+  -----------------------------------------------------------------------
+  Componente                          Responsabilidade
+  ----------------------------------- -----------------------------------
+  **Aether Mobile**                   Aplicativo Android, launcher,
+                                      navegação e interface de controle
+
+  **Aether Host**                     Agente no Windows; estado do PC,
+                                      aplicativos, processos e sessões
+
+  **Aether Core**                     Camada lógica de comunicação,
+                                      autenticação, coordenação e estado
+
+  **Aether TV**                       Experiência futura para televisão
+
+  **Aether Portable**                 Experiência futura para
+                                      dispositivos portáteis
+
+  **J4 auxiliar**                     Possível intermediário sempre
+                                      ligado para Wake-on-LAN e tarefas
+                                      auxiliares
+  -----------------------------------------------------------------------
+
+O J4 não deve ser tratado como dependência obrigatória da arquitetura.
+Ele é uma opção de infraestrutura que deverá ser validada e poderá ser
+substituída sem reconstruir o Aether Mobile ou o Aether Host.
+
+------------------------------------------------------------------------
+
+# 5. Fluxo de inicialização obrigatório
+
+Ao abrir o Aether Mobile:
+
+1.  Exibir uma splash breve com a marca Project Aether enquanto os
+    componentes iniciais são carregados.
+2.  Verificar a conectividade e consultar o estado do Aether Host.
+3.  Se o PC estiver ligado e o Host acessível, entrar diretamente na
+    tela inicial. Não mostrar a tela com o botão de ligar.
+4.  Se o PC estiver confirmado como desligado, apresentar a tela
+    dedicada com o botão **Ligar Computador**.
+5.  Ao tocar no botão, solicitar o acionamento por Wake-on-LAN, usando o
+    J4 como intermediário quando essa solução estiver configurada e
+    disponível.
+6.  Mostrar o progresso da inicialização.
+7.  Aguardar o Windows iniciar e o Aether Host ficar pronto.
+8.  Quando o Host estiver disponível, entrar automaticamente na tela
+    inicial.
+9.  Se o computador estiver inacessível, não presumir que está
+    desligado. Apresentar diagnóstico, estado da conexão e opções de
+    tentar novamente ou abrir as configurações.
+10. Nunca deixar o usuário preso indefinidamente na splash: implementar
+    timeout, recuperação e mensagens claras.
+
+Estados que devem ser diferenciados: desligado confirmado, iniciando,
+Windows ligado mas Host indisponível, conectado/pronto, rede
+indisponível, J4 indisponível e estado desconhecido.
+
+------------------------------------------------------------------------
+
+# 6. Telas do Aether Mobile
+
+## 6.1 Splash e inicialização
+
+-   Identidade visual do Aether.
+-   Verificação de estado.
+-   Entrada automática quando o PC já estiver pronto.
+-   Tela condicional para ligar o computador.
+-   Progresso e recuperação de falhas.
+
+## 6.2 Início
+
+-   Biblioteca e destaques de jogos.
+-   Jogos recentes.
+-   Atalhos para Jogos, Aplicativos, Controle e Configurações.
+-   Estado da conexão.
+-   Acesso rápido aos itens usados recentemente.
+
+## 6.3 Jogos
+
+-   Exibir jogos instalados ou cadastrados no computador.
+-   Mostrar capa, nome e informações disponíveis.
+-   Permitir favoritos e recentes.
+-   Iniciar o jogo no PC e abrir streaming/controles.
+
+## 6.4 Aplicativos
+
+-   Biblioteca de programas configurados pelo usuário.
+-   Cards com ícone, nome, descrição e configuração de inicialização.
+-   Exemplos desejados: Claude/Claude Code, Codex CLI, 9Router, n8n,
+    navegador, GitHub, VS Code, Docker, Google Sheets e Terminal.
+-   Permitir adicionar, editar, remover, categorizar e favoritar itens.
+-   Não presumir que todos os aplicativos estão instalados.
+
+## 6.5 Painel de Controle
+
+-   Estado do computador e última comunicação.
+-   Ações para visualizar a tela, ligar, reiniciar e desligar.
+-   Confirmação para ações que possam interromper trabalho.
+-   CPU, RAM, GPU, armazenamento, temperatura e rede, quando
+    disponíveis.
+-   Serviços, processos e sessões ativas.
+-   Acesso autorizado a arquivos e logs.
+
+## 6.6 Configurações
+
+-   Tailscale e conectividade.
+-   Wake-on-LAN.
+-   Streaming, resolução, taxa de quadros e bitrate.
+-   Controles e dispositivos pareados.
+-   Gerenciamento e sincronização da biblioteca.
+-   Aparência, atualizações e opções avançadas.
+
+------------------------------------------------------------------------
+
+# 7. Experiência de aplicativos e jogos
+
+A interface do Aether deve ser unificada, mas os mecanismos técnicos de
+execução serão diferentes por tipo de aplicativo.
+
+  -----------------------------------------------------------------------
+  Conteúdo                Experiência pretendida  Abordagem a validar
+  ----------------------- ----------------------- -----------------------
+  Codex CLI               Terminal interativo no  Processo no Windows
+                          celular                 associado a
+                                                  terminal/PTY
+                                                  persistente
+
+  Claude Code             Terminal interativo no  Processo no Windows
+                          celular                 associado a
+                                                  terminal/PTY
+                                                  persistente
+
+  Claude Desktop          Interface gráfica       Streaming interativo de
+                          remota                  janela ou desktop
+
+  9Router                 Interface web dentro do WebView/navegador
+                          Aether                  integrado por canal
+                                                  seguro
+
+  Jogos                   Experiência de jogo     Streaming de vídeo e
+                          remota                  entrada, por exemplo
+                                                  Sunshine/Moonlight
+
+  Outros aplicativos      Interface remota        Streaming de janela ou
+  Windows                 adequada                desktop
+
+  Desktop completo        Controle integral do    Solução de desktop
+                          Windows                 remoto
+  -----------------------------------------------------------------------
+
+## 7.1 Sessões persistentes
+
+-   Cada sessão deve ter identificador único.
+-   A sessão deve permanecer no computador quando o Aether Mobile
+    desconectar, desde que o processo continue ativo.
+-   Deve ser possível reconectar a uma sessão existente.
+-   O sistema deve recuperar a saída/histórico disponível.
+-   Deve permitir encerramento controlado.
+-   Deve mostrar sessões ativas e seu estado.
+-   Investigar PTY/ConPTY no Windows para terminais interativos.
+-   Não tratar uma simples chamada HTTP que executa um comando como
+    substituto de terminal interativo.
+
+A compatibilidade e o comportamento de cada ferramenta devem ser
+testados individualmente. Não assumir que Claude Code e Codex CLI
+possuem o mesmo fluxo de autenticação, permissões ou reconexão.
+
+------------------------------------------------------------------------
+
+# 8. Arquitetura conceitual
+
+Tecnologias candidatas, ainda sujeitas a auditoria e validação:
+
+-   Kotlin e Jetpack Compose para Android.
+-   C# ou Python para componentes do Windows; escolher após avaliar
+    requisitos e prototipar.
+-   Tailscale para conectividade privada.
+-   Wake-on-LAN para inicialização, condicionado ao suporte de
+    BIOS/UEFI, placa de rede e rede local.
+-   Sunshine/Moonlight para streaming de desktop e jogos, sujeito a
+    testes de compatibilidade.
+-   J4 com Termux como possível intermediário para enviar Magic Packet
+    dentro da rede residencial.
+
+O Aether Core é uma camada lógica do produto e não deve ser confundido
+com o J4 físico.
+
+## 8.1 Aether Host e sessão gráfica do Windows
+
+Separar responsabilidades de serviço em segundo plano e interação com a
+sessão gráfica do usuário. Serviços do Windows não devem presumir que
+podem abrir janelas diretamente na sessão interativa. Projetar um
+mecanismo seguro para iniciar aplicativos na sessão correta.
+
+## 8.2 Segurança
+
+-   Não expor serviços administrativos diretamente à internet sem
+    proteção.
+-   Parear e autenticar dispositivos.
+-   Autorizar ações por dispositivo e funcionalidade.
+-   Utilizar comunicação criptografada.
+-   Proteger tokens e credenciais; nunca gravá-los em logs.
+-   Restringir comandos executáveis e caminhos de arquivos.
+-   Exigir confirmação para desligamento, reinicialização e ações
+    destrutivas.
+-   Implementar logs de auditoria, timeout, reconexão e tratamento de
+    erros.
+
+------------------------------------------------------------------------
+
+# 9. Plano mestre --- 12 etapas
+
+As etapas abaixo definem o escopo de alto nível. O plano detalhado de
+cada uma deverá ser elaborado separadamente e submetido à aprovação
+antes da implementação.
+
+## Etapa 1 --- Auditoria e preparação do projeto
+
+**Objetivo:** conhecer o projeto existente e decidir o que será
+reutilizado.
+
+Processos: 1. Localizar repositórios e documentação existentes. 2.
+Analisar o código e a estrutura atual. 3. Identificar linguagens,
+frameworks e dependências. 4. Mapear módulos existentes e seu estado. 5.
+Identificar funcionalidades reutilizáveis. 6. Identificar débitos
+técnicos, riscos e incompatibilidades. 7. Comparar o estado real com
+este plano e com o brief visual/funcional. 8. Propor a estrutura de
+diretórios e estratégia de migração. 9. Definir inventário de
+funcionalidades existentes, pendentes e descartadas.
+
+**Entregáveis:** relatório de auditoria, arquitetura atual, inventário
+de funcionalidades e proposta de estrutura.
+
+**Critério de conclusão:** saber o que será reaproveitado, alterado ou
+desenvolvido do zero, com evidências do repositório.
+
+## Etapa 2 --- Preparação da infraestrutura
+
+**Objetivo:** preparar PC, J4 e dispositivos para comunicação segura.
+
+Processos: 1. Verificar o ambiente Windows e a placa de rede. 2.
+Verificar BIOS/UEFI e recursos de energia. 3. Verificar a rede doméstica
+e possibilidade de Ethernet. 4. Configurar/validar Tailscale no PC e no
+J4. 5. Preparar Termux e diretórios do Aether no J4. 6. Verificar SSH e
+serviços auxiliares existentes. 7. Avaliar restrições de bateria,
+suspensão e execução em segundo plano do Android 9. 8. Definir firewall
+e superfície de rede necessária. 9. Criar procedimentos de
+inicialização, logs e diagnóstico.
+
+**Entregáveis:** infraestrutura documentada e testes de conectividade.
+
+**Critério de conclusão:** dispositivos conseguem se comunicar pela rede
+privada de forma confiável, ou as limitações estão documentadas com
+alternativa aprovada.
+
+## Etapa 3 --- Wake-on-LAN e inicialização remota
+
+**Objetivo:** ligar o computador remotamente.
+
+Processos: 1. Identificar o MAC correto. 2. Verificar suporte da
+placa-mãe, firmware e adaptador. 3. Configurar BIOS/UEFI e Windows. 4.
+Testar Magic Packet na rede local. 5. Testar envio pelo J4. 6. Testar
+após desligamento normal e reinicialização. 7. Testar comportamento após
+perda de energia. 8. Avaliar Ethernet versus Wi-Fi. 9. Criar confirmação
+e diagnóstico da inicialização.
+
+**Entregáveis:** procedimento de Wake-on-LAN e relatório de testes.
+
+**Critério de conclusão:** inicialização remota repetível e validada
+fora da rede doméstica, se a infraestrutura permitir.
+
+## Etapa 4 --- Aether Host
+
+**Objetivo:** criar o agente que administra o computador Windows.
+
+Processos: 1. Escolher linguagem após auditoria/prova de conceito. 2.
+Criar estrutura do Host. 3. Definir execução automática e ciclo de vida.
+4. Criar comunicação autenticada com o Core. 5. Reportar estado e
+disponibilidade. 6. Coletar informações de hardware. 7. Inventariar
+aplicativos autorizados. 8. Iniciar e encerrar aplicativos autorizados.
+9. Gerenciar processos. 10. Criar sessões de terminal. 11. Implementar
+ações de energia controladas. 12. Criar logs e tratamento de erros. 13.
+Criar atualização e recuperação do Host. 14. Resolver a interação com a
+sessão gráfica do Windows.
+
+**Entregáveis:** agente Windows funcional e documentado.
+
+**Critério de conclusão:** controlar funções aprovadas por comandos
+remotos autenticados e com testes.
+
+## Etapa 5 --- Aether Core
+
+**Objetivo:** implementar comunicação, autenticação e coordenação.
+
+Processos: 1. Definir protocolo e contratos de API. 2. Definir
+identidade dos dispositivos. 3. Implementar pareamento e autenticação.
+4. Conectar Mobile, Host e J4. 5. Implementar heartbeat e estados. 6.
+Implementar descoberta/registro de serviços. 7. Implementar reconexão.
+8. Implementar gerenciamento de sessões. 9. Criar logs e eventos. 10.
+Implementar timeouts e recuperação.
+
+**Entregáveis:** camada Core documentada e integrada aos componentes
+existentes.
+
+**Critério de conclusão:** comunicação autenticada e estados confiáveis
+entre os componentes.
+
+## Etapa 6 --- Estrutura do Aether Mobile
+
+**Objetivo:** criar a base do aplicativo Android.
+
+Processos: 1. Configurar projeto e ferramentas de build. 2. Definir
+arquitetura de módulos e navegação. 3. Configurar gerenciamento de
+estado. 4. Configurar armazenamento local. 5. Implementar pareamento de
+dispositivos. 6. Integrar comunicação com o Core. 7. Implementar
+reconexão e erros. 8. Preparar adaptação para celular e tablet. 9.
+Preparar teclado, toque e controles. 10. Criar build de desenvolvimento
+e testes automatizados iniciais.
+
+**Entregáveis:** aplicativo Android instalável com estrutura funcional.
+
+**Critério de conclusão:** navegação básica, estado e comunicação
+integrados.
+
+## Etapa 7 --- Interface visual e experiência
+
+**Objetivo:** implementar o design aprovado.
+
+Processos: 1. Criar design system, cores, tipografia, espaçamentos e
+componentes. 2. Implementar splash e fluxo condicional de inicialização.
+3. Implementar Início. 4. Implementar Jogos. 5. Implementar Aplicativos.
+6. Implementar Painel de Controle. 7. Implementar Configurações. 8.
+Implementar estados de carregamento, vazio, erro e desconectado. 9.
+Implementar animações e transições. 10. Validar layout em diferentes
+tamanhos de tela.
+
+**Entregáveis:** telas aprovadas implementadas e navegáveis.
+
+**Critério de conclusão:** interface consistente com as referências e
+conectada aos estados reais disponíveis.
+
+## Etapa 8 --- Integração de aplicativos
+
+**Objetivo:** permitir iniciar e usar aplicativos Windows pelo celular.
+
+Processos: 1. Criar modelo de cadastro de aplicativo. 2. Implementar
+detecção/configuração de executáveis e diretórios. 3. Criar adaptador de
+terminal persistente. 4. Integrar Codex CLI. 5. Integrar Claude Code. 6.
+Integrar 9Router por interface web. 7. Implementar reconexão e histórico
+de sessões. 8. Implementar permissões e aprovações interativas. 9.
+Implementar mensagens de aplicativo ausente ou serviço indisponível. 10.
+Testar tarefas longas e desconexão do celular.
+
+**Entregáveis:** integrações funcionais e documentadas.
+
+**Critério de conclusão:** usar Codex CLI, Claude Code e 9Router
+remotamente, com execução real no PC e reconexão testada.
+
+## Etapa 9 --- Streaming e biblioteca de jogos
+
+**Objetivo:** recuperar e integrar a experiência original de
+console/streaming.
+
+Processos: 1. Auditar configuração e compatibilidade de Sunshine. 2.
+Configurar Moonlight ou cliente equivalente. 3. Implementar pareamento
+seguro. 4. Configurar resolução, FPS e bitrate. 5. Implementar controles
+de toque e Bluetooth. 6. Criar inventário/cadastro de jogos. 7.
+Implementar capas, favoritos e recentes. 8. Iniciar e encerrar jogos
+remotamente. 9. Integrar retorno ao Aether. 10. Testar rede local e
+externa, latência e estabilidade.
+
+**Entregáveis:** streaming e biblioteca integrados.
+
+**Critério de conclusão:** iniciar e jogar remotamente com qualidade
+aceitável nos dispositivos-alvo.
+
+## Etapa 10 --- Painel administrativo e gerenciamento
+
+**Objetivo:** permitir administrar o PC pelo Aether.
+
+Processos: 1. Coletar CPU, RAM, GPU e armazenamento. 2. Coletar
+temperatura quando disponível. 3. Monitorar rede e serviços. 4. Listar
+processos. 5. Permitir encerramento autorizado de processos. 6. Exibir
+logs. 7. Implementar acesso restrito a arquivos. 8. Implementar
+transferência autorizada de arquivos. 9. Gerenciar sessões. 10.
+Implementar ações de energia com confirmação.
+
+**Entregáveis:** painel alimentado por dados reais e funções
+administrativas testadas.
+
+**Critério de conclusão:** administrar as funções previstas sem depender
+de outra ferramenta de controle remoto.
+
+## Etapa 11 --- Segurança, testes e otimização
+
+**Objetivo:** validar confiabilidade, desempenho e segurança.
+
+Processos: 1. Revisar autenticação e autorização. 2. Revisar exposição
+de rede e firewall. 3. Revisar proteção de segredos. 4. Revisar
+validação de comandos e caminhos. 5. Testar ações destrutivas e
+confirmações. 6. Testar todos os estados de conexão. 7. Testar perda e
+recuperação de rede. 8. Testar sessões persistentes. 9. Testar consumo
+de recursos e bateria. 10. Testar streaming e latência. 11. Corrigir
+falhas críticas e altas. 12. Documentar limitações restantes.
+
+**Entregáveis:** relatório de testes, segurança e desempenho.
+
+**Critério de conclusão:** fluxos principais aprovados, falhas críticas
+resolvidas e limitações conhecidas registradas.
+
+## Etapa 12 --- Finalização e distribuição
+
+**Objetivo:** preparar uma versão estável e instalável.
+
+Processos: 1. Revisar código e dependências. 2. Remover componentes
+desnecessários. 3. Otimizar build e desempenho. 4. Finalizar identidade
+visual e ícones. 5. Configurar versionamento. 6. Gerar e assinar APK de
+release. 7. Criar instalador do Aether Host. 8. Testar instalação limpa
+e atualização. 9. Preparar documentação de instalação. 10. Preparar
+documentação de arquitetura e manutenção. 11. Preparar backup e
+recuperação. 12. Publicar artefatos e registrar versão.
+
+**Entregáveis:** APK, instalador Windows, documentação e pacote de
+release.
+
+**Critério de conclusão:** instalação e atualização reproduzíveis,
+documentação completa e teste de aceitação final aprovado.
+
+------------------------------------------------------------------------
+
+# 10. Priorização
+
+  Funcionalidade              Prioridade
+  --------------------------- ------------
+  Conexão remota segura       Essencial
+  Wake-on-LAN                 Essencial
+  Aether Host                 Essencial
+  Aether Core                 Essencial
+  Splash inteligente          Essencial
+  Interface console           Essencial
+  Codex CLI                   Essencial
+  Claude Code                 Essencial
+  9Router                     Essencial
+  Sessões persistentes        Essencial
+  Desktop remoto              Essencial
+  Biblioteca de jogos         Alta
+  Sunshine/Moonlight          Alta
+  Monitoramento de hardware   Alta
+  Gerenciador de arquivos     Média
+  Aether TV                   Futura
+  Aether Portable             Futura
+
+A priorização não autoriza pular dependências técnicas. A sequência deve
+ser ajustada apenas mediante plano e aprovação.
+
+------------------------------------------------------------------------
+
+# 11. Contexto conhecido do ambiente
+
+Última configuração informada; confirmar durante a auditoria, pois pode
+ter mudado:
+
+-   Windows 10 Pro 22H2, 64 bits.
+-   Intel Core i3-10100F.
+-   NVIDIA GeForce RTX 3050 6 GB.
+-   16 GB RAM (2 × 8 GB).
+-   Placa-mãe DUEX H510.
+-   Monitor 720p.
+-   Samsung J4 Plus, modelo SM-J415G, Android 9.
+-   J4 utilizado com Termux e Tailscale em experiências anteriores.
+-   A conexão do PC foi anteriormente descrita como Wi-Fi; Ethernet
+    ainda precisa ser confirmada.
+
+Não codificar esses valores como constantes. O Host deverá detectar o
+hardware e o sistema operacional quando possível.
+
+------------------------------------------------------------------------
+
+# 12. Critérios de aceitação do produto
+
+O Aether 2.0 será considerado pronto para a primeira versão estável
+quando os cenários aplicáveis abaixo forem demonstrados:
+
+1.  Abrir o Aether com o PC ligado e Host disponível leva diretamente à
+    tela inicial.
+2.  Abrir com PC desligado mostra a tela de ligar.
+3.  Acionar Wake-on-LAN inicia o computador quando a infraestrutura
+    suporta.
+4.  A inicialização apresenta progresso e entra no console quando o Host
+    está pronto.
+5.  Falha de rede não é confundida com PC desligado.
+6.  Timeout apresenta recuperação e diagnóstico.
+7.  O usuário abre a biblioteca de aplicativos.
+8.  Codex CLI e Claude Code funcionam em sessões interativas no PC.
+9.  Fechar o Mobile não encerra indevidamente sessões persistentes.
+10. O usuário consegue reconectar às sessões ainda ativas.
+11. 9Router é acessível pela integração aprovada.
+12. Desktop e jogos podem ser transmitidos quando a configuração for
+    compatível.
+13. O painel apresenta dados reais disponíveis.
+14. Ações administrativas são autenticadas e protegidas.
+15. Instalação e atualização do aplicativo são reproduzíveis.
+
+------------------------------------------------------------------------
+
+# 13. Regras de engenharia e colaboração
+
+Toda IA ou desenvolvedor deve:
+
+-   Ler este documento e os documentos complementares antes de atuar.
+-   Inspecionar o repositório real antes de propor mudanças.
+-   Preservar funcionalidades existentes que ainda sejam úteis.
+-   Não substituir tecnologias sem justificar vantagens, custos e
+    riscos.
+-   Não inventar resultados de testes.
+-   Não afirmar que algo funciona sem evidência.
+-   Não incluir segredos, tokens ou credenciais em código, commits ou
+    logs.
+-   Não executar comandos destrutivos sem autorização explícita.
+-   Fazer alterações pequenas, revisáveis e rastreáveis.
+-   Manter documentação e changelog atualizados.
+-   Registrar decisões arquiteturais relevantes.
+-   Distinguir requisitos aprovados, propostas e hipóteses.
+-   Pedir esclarecimento quando uma informação essencial estiver
+    ausente.
+-   Não iniciar uma etapa posterior sem autorização do responsável.
+
+## Formato obrigatório do plano de cada etapa
+
+Quando o responsável disser **"vamos para a Etapa X"**, responder com um
+plano contendo:
+
+1.  **Objetivo da etapa**
+2.  **Estado atual encontrado** --- baseado em auditoria, não em
+    suposição
+3.  **Escopo incluído**
+4.  **Fora de escopo**
+5.  **Pré-requisitos e dependências**
+6.  **Decisões técnicas necessárias**, com opções e consequências
+7.  **Plano de tarefas numeradas**, em ordem de execução
+8.  **Arquivos, módulos e componentes que provavelmente serão afetados**
+9.  **Riscos e medidas de mitigação**
+10. **Plano de testes**, incluindo comandos e resultados esperados
+    quando conhecidos
+11. **Entregáveis**
+12. **Critérios objetivos de conclusão**
+13. **Pontos que precisam de aprovação do responsável**
+
+Ao final, pedir aprovação explícita do plano. Não começar a
+implementação antes dela.
+
+## Formato obrigatório do relatório de conclusão
+
+Depois da implementação aprovada, apresentar:
+
+-   Resumo do que foi feito.
+-   Arquivos criados, modificados ou removidos.
+-   Decisões técnicas tomadas.
+-   Testes executados e resultados reais.
+-   Evidências disponíveis.
+-   Problemas encontrados e como foram tratados.
+-   Limitações e riscos restantes.
+-   Critérios de conclusão atendidos e não atendidos.
+-   Próxima etapa sugerida, sem iniciá-la automaticamente.
+
+------------------------------------------------------------------------
+
+# 14. Documentos complementares
+
+Este plano deve ser usado em conjunto com:
+
+-   `PROJECT_AETHER_2.0_BRIEF.md` --- visão, telas, fluxo de
+    inicialização, arquitetura conceitual e decisões de produto.
+-   `Project_Aether_2.0_Referencia.pdf` --- referências visuais e resumo
+    da experiência.
+-   Repositórios e documentação técnica existentes --- fonte da verdade
+    sobre o estado real da implementação.
+
+Se houver divergência entre documentação e código, não corrigir
+silenciosamente. Relatar a divergência, identificar qual fonte comprova
+cada informação e solicitar decisão quando necessário.
+
+------------------------------------------------------------------------
+
+# 15. Comando de início
+
+O responsável iniciará cada etapa com uma instrução como:
+
+> **Vamos para a Etapa 1.**
+
+A IA deverá então auditar o contexto disponível e apresentar o plano
+detalhado da Etapa 1 para aprovação.
+
+Após aprovação explícita, poderá executar o plano aprovado. Se houver
+correções solicitadas, deverá revisar e reapresentar o plano. Ao
+concluir a etapa, deverá entregar relatório e aguardar a instrução para
+avançar.
+
+**Princípio central do Project Aether: planejar, aprovar, implementar,
+testar, documentar e somente então avançar.**
