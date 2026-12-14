@@ -1,0 +1,83 @@
+{
+  "song_id": "test_song_01_normal",
+  "title": "Canto da Manhã",
+  "structure": [
+    {"section": "verse", "index": 1, "lines": [
+      "O sol nasce no horizonte",
+      "Ilumina o meu caminho",
+      "Canto leve na manhã",
+      "Sem pressa e sem carinho"
+    ]},
+    {"section": "chorus", "index": 1, "lines": [
+      "Voa alto meu coração",
+      "Liberto pela canção",
+      "Não há fronteiras não",
+      "Só a voz e a emoção"
+    ]},
+    {"section": "verse", "index": 2, "lines": [
+      "A tarde traz calmaria",
+      "O vento dança na folha",
+      "Minha voz segue o compasso",
+      "Sem medo e sem trava"
+    ]},
+    {"section": "chorus", "index": 2, "lines": [
+      "Voa alto meu coração",
+      "Liberto pela canção",
+      "Não há fronteiras não",
+      "Só a voz e a emoção"
+    ]},
+    {"section": "bridge", "index": 1, "lines": [
+      "E se o mundo girar",
+      "Eu continuo a cantar",
+      "A melodia não para",
+      "Vai além do luar"
+    ]},
+    {"section": "chorus", "index": 3, "lines": [
+      "Voa alto meu coração",
+      "Liberto pela canção",
+      "Não há fronteiras não",
+      "Só a voz e a emoção",
+      "Voa alto meu coração",
+      "Liberto pela canção"
+    ]}
+  ],
+  "ground_truth": [
+    {"inicio_ms": 0, "fim_ms": 4500, "linha_global": 0, "secao": "verse", "linha_secao": 0, "tipo": "normal", "texto": "O sol nasce no horizonte"},
+    {"inicio_ms": 4500, "fim_ms": 8200, "linha_global": 1, "secao": "verse", "linha_secao": 1, "tipo": "normal", "texto": "Ilumina o meu caminho"},
+    {"inicio_ms": 8200, "fim_ms": 11800, "linha_global": 2, "secao": "verse", "linha_secao": 2, "tipo": "normal", "texto": "Canto leve na manhã"},
+    {"inicio_ms": 11800, "fim_ms": 15500, "linha_global": 3, "secao": "verse", "linha_secao": 3, "tipo": "normal", "texto": "Sem pressa e sem carinho"},
+    {"inicio_ms": 15500, "fim_ms": 19200, "linha_global": 4, "secao": "chorus", "linha_secao": 0, "tipo": "normal", "texto": "Voa alto meu coração"},
+    {"inicio_ms": 19200, "fim_ms": 22800, "linha_global": 5, "secao": "chorus", "linha_secao": 1, "tipo": "normal", "texto": "Liberto pela canção"},
+    {"inicio_ms": 22800, "fim_ms": 26500, "linha_global": 6, "secao": "chorus", "linha_secao": 2, "tipo": "normal", "texto": "Não há fronteiras não"},
+    {"inicio_ms": 26500, "fim_ms": 30200, "linha_global": 7, "secao": "chorus", "linha_secao": 3, "tipo": "normal", "texto": "Só a voz e a emoção"},
+    {"inicio_ms": 30200, "fim_ms": 34000, "linha_global": 8, "secao": "verse", "linha_secao": 0, "tipo": "normal", "texto": "A tarde traz calmaria"},
+    {"inicio_ms": 34000, "fim_ms": 37800, "linha_global": 9, "secao": "verse", "linha_secao": 1, "tipo": "normal", "texto": "O vento dança na folha"},
+    {"inicio_ms": 37800, "fim_ms": 41500, "linha_global": 10, "secao": "verse", "linha_secao": 2, "tipo": "normal", "texto": "Minha voz segue o compasso"},
+    {"inicio_ms": 41500, "fim_ms": 45200, "linha_global": 11, "secao": "verse", "linha_secao": 3, "tipo": "normal", "texto": "Sem medo e sem trava"},
+    {"inicio_ms": 45200, "fim_ms": 48900, "linha_global": 12, "secao": "chorus", "linha_secao": 0, "tipo": "repeticao", "texto": "Voa alto meu coração"},
+    {"inicio_ms": 48900, "fim_ms": 52500, "linha_global": 13, "secao": "chorus", "linha_secao": 1, "tipo": "repeticao", "texto": "Liberto pela canção"},
+    {"inicio_ms": 52500, "fim_ms": 56200, "linha_global": 14, "secao": "chorus", "linha_secao": 2, "tipo": "repeticao", "texto": "Não há fronteiras não"},
+    {"inicio_ms": 56200, "fim_ms": 59800, "linha_global": 15, "secao": "chorus", "linha_secao": 3, "tipo": "repeticao", "texto": "Só a voz e a emoção"},
+    {"inicio_ms": 59800, "fim_ms": 63500, "linha_global": 16, "secao": "bridge", "linha_secao": 0, "tipo": "normal", "texto": "E se o mundo girar"},
+    {"inicio_ms": 63500, "fim_ms": 67200, "linha_global": 17, "secao": "bridge", "linha_secao": 1, "tipo": "normal", "texto": "Eu continuo a cantar"},
+    {"inicio_ms": 67200, "fim_ms": 70800, "linha_global": 18, "secao": "bridge", "linha_secao": 2, "tipo": "normal", "texto": "A melodia não para"},
+    {"inicio_ms": 70800, "fim_ms": 74500, "linha_global": 19, "secao": "bridge", "linha_secao": 3, "tipo": "normal", "texto": "Vai além do luar"},
+    {"inicio_ms": 74500, "fim_ms": 78200, "linha_global": 20, "secao": "chorus", "linha_secao": 0, "tipo": "repeticao", "texto": "Voa alto meu coração"},
+    {"inicio_ms": 78200, "fim_ms": 81800, "linha_global": 21, "secao": "chorus", "linha_secao": 1, "tipo": "repeticao", "texto": "Liberto pela canção"},
+    {"inicio_ms": 81800, "fim_ms": 85500, "linha_global": 22, "secao": "chorus", "linha_secao": 2, "tipo": "repeticao", "texto": "Não há fronteiras não"},
+    {"inicio_ms": 85500, "fim_ms": 89200, "linha_global": 23, "secao": "chorus", "linha_secao": 3, "tipo": "repeticao", "texto": "Só a voz e a emoção"},
+    {"inicio_ms": 89200, "fim_ms": 92800, "linha_global": 24, "secao": "chorus", "linha_secao": 4, "tipo": "repeticao", "texto": "Voa alto meu coração"},
+    {"inicio_ms": 92800, "fim_ms": 96500, "linha_global": 25, "secao": "chorus", "linha_secao": 5, "tipo": "repeticao", "texto": "Liberto pela canção"}
+  ],
+  "metadata": {
+    "duracao_total_ms": 100000,
+    "num_linhas": 26,
+    "num_secoes": 6,
+    "tem_repeticao": true,
+    "tem_retorno": false,
+    "tem_salto": false,
+    "tem_fermata": false,
+    "tem_rubato": false,
+    "tem_improviso": false
+  }
+}

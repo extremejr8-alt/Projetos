@@ -40,37 +40,47 @@ O desenvolvimento do Cantare segue uma abordagem baseada em **validação antes 
 ---
 
 ### 3. Prova de Conceito do Acompanhamento de Letras
-**Status:** 🔄 **Próxima — Planejada** (Início aguarda aprovação da pesquisa)
+**Status:** 🔄 **EM ANDAMENTO** (Iniciada em 14/12/2026)
 
-#### 3.1 Preparação (Semana 1)
-- [ ] **Gravar dataset de validação:** 10 gravações reais cantora PT-BR (60–180s cada) com ground truth JSON
-  - Canto normal, repetição refrão, retorno estrofe, salto verso, fermatas, rubato
-  - Com backing track (violão, banda), ruído ambiente, microfone variado
-  - Formato ground truth: `{inicio_ms, fim_ms, linha_idx, tipo: "normal"|"repeticao"|"retorno"|"salto"|"improviso"}`
-- [ ] **Setup ambiente PoC Desktop (Python):** whisper.cpp, faster-whisper, wav2vec2 ONNX, Silero VAD, Nemotron NeMo-Speech.cpp
-- [ ] **Implementar pipeline de métricas:** precisão linha, latência, recall repetição/retorno, CPU/RAM/bateria
+#### 3.1 Preparação (Semana 1) — ✅ **CONCLUÍDA**
+- [x] **Dataset sintético criado:** 7 músicas teste com ground truth JSON (`poc/datasets/`)
+  - Canto normal (`test_song_01_normal`)
+  - Repetição de refrão (`test_song_02_repetition`)
+  - Retorno a estrofe anterior (`test_song_03_return`)
+  - Salto de versos (`test_song_04_skip`)
+  - Notas prolongadas/fermatas (`test_song_05_fermata`)
+  - Mudanças de velocidade/rubato (`test_song_06_rubato`)
+  - Improvisações leves (`test_song_07_improvisation`)
+  - Ground truth JSON com timestamps, tipos de evento, metadados
+- [x] **Estrutura PoC criada** (`poc/`)
+  - Experimentos A, B, C implementados
+  - Módulos core: Viterbi FA, DSP (onset/pitch/MFCC/DTW), captura áudio, VAD
+  - Runner automatizado (`run_all_experiments.py`)
+  - Métricas automatizadas (`evaluation/metrics.py`, `test_runner.py`)
+- [x] **Pipeline de métricas implementado** — precisão, latência, recall, CPU/RAM
+- [x] **Downloader de modelos** — `download_models.py` para todos os modelos necessários
 
-#### 3.2 Testes Comparativos (Semana 2)
-- [ ] **Pipeline A (Primário):** Whisper.cpp tiny + wav2vec2 CTC Forced Alignment (Viterbi)
-- [ ] **Pipeline B (Secundário):** Nemotron 3.5 ASR Streaming 0.6B via NeMo-Speech.cpp (GGUF q4_0)
-- [ ] **Pipeline C (Fallback):** Essentia Onset/Pitch + DTW + fuzzy match textual
-- [ ] **Pipeline D (Híbrido):** VAD → Whisper tiny (utterance) → wav2vec2 FA (word) → DTW fallback se confidence baixo
-- [ ] **Métricas por pipeline:** Precisão linha, latência p50/p95, recall variações, robustez ruído, recursos
+#### 3.2 Testes Comparativos (Semana 2) — 🔄 **EM ANDAMENTO**
+- [x] **Experimento A implementado** — wav2vec2 CTC + Viterbi FA (`poc/experiments/wav2vec2_ctc/`)
+- [x] **Experimento B implementado** — Nemotron 3.5 Streaming (`poc/experiments/nemotron_streaming/`)
+- [x] **Experimento C implementado** — Híbrido DSP+DTW+FA (`poc/experiments/hybrid/`)
+- [x] **Runner automatizado** — `run_all_experiments.py` com métricas consistentes
+- [ ] **Baixar modelos reais** — `python download_models.py --all` (pendente)
+- [ ] **Executar inferência real** — ONNX/GGUF nos 7 datasets sintéticos
+- [ ] **Comparar métricas reais vs simuladas** — validar simulações atuais
+- [ ] **Testar robustez ruído** — adicionar backing track aos datasets
 
-#### 3.3 Validação Mobile (Semana 3)
-- [ ] **Build Android JNI:** whisper.cpp + wav2vec2 ONNX Runtime / TFLite + Silero VAD
-- [ ] **Teste em device real:** 3 dispositivos (low/mid/high: Snapdragon 4xx, 7xx, 8xx)
-- [ ] **Métricas mobile:** Latência, bateria 1h, RAM, temperatura, estabilidade
-- [ ] **Comparar Desktop vs Mobile:** Degradação aceitável?
-
-#### 3.4 Decisão Go/No-Go (Fim Semana 3)
-- [ ] **Relatório final PoC:** Tabela comparativa, evidências, recomendação
-- [ ] **Registrar decisão em DECISOES.md:** Arquitetura, modelo, framework aprovados
+#### 3.3 Validação Mobile (Semana 3) — ⏳ **PLANEJADA**
+- [ ] **Build Android JNI** — whisper.cpp + wav2vec2 ONNX Runtime + Silero VAD
+- [ ] **Teste em 3 devices** — low (Snapdragon 4xx), mid (7xx), high (8xx)
+- [ ] **Métricas mobile reais** — latência, bateria 1h, RAM, temperatura, estabilidade
+- [ ] **Comparar Desktop vs Mobile** — degradação aceitável?
+- [ ] **Relatório final PoC** — tabela comparativa, evidências, recomendação Go/No-Go
+- [ ] **Registrar decisão em DECISOES.md** — arquitetura, modelo, framework aprovados
 - [ ] **Atualizar ARQUITETURA.md** com arquitetura validada
-- [ ] **Iniciar Etapa 4** se Go; **revisar abordagem** se No-Go
 
 **Critério de conclusão (Go):** Pelo menos 1 pipeline atinge:
-- Precisão linha > 70% (ground truth 10 gravações)
+- Precisão linha > 70% (ground truth 7+10 gravações)
 - Latência p95 < 500ms mobile mid-range
 - Recall repetição > 50%, retorno > 40%
 - Funcionamento offline confirmado
@@ -173,7 +183,7 @@ O desenvolvimento do Cantare segue uma abordagem baseada em **validação antes 
 - Etapa 8 requer etapa 6 funcional (modo apresentação usável).
 - Etapa 9 requer etapa 8 concluída (validado em campo).
 - Qualquer mudança de escopo deve ser registrada em DECISOES.md e refletida aqui.
-- **Próximo marco crítico:** Conclusão PoC (Etapa 3) com decisão Go/No-Go até [data alvo: 3 semanas após aprovação pesquisa].
+- **Próximo marco crítico:** Conclusão PoC (Etapa 3) com decisão Go/No-Go até [3 semanas após 14/12/2026].
 
 ---
 
@@ -181,7 +191,7 @@ O desenvolvimento do Cantare segue uma abordagem baseada em **validação antes 
 
 | Etapa | Duração | Início Estimado | Fim Estimado | Dependências |
 |-------|---------|-----------------|--------------|--------------|
-| 3. PoC | 3 semanas | Imediato | +3 sem | Aprovação pesquisa |
+| 3. PoC | 3 semanas | 14/12/2026 | 04/01/2027 | Aprovação pesquisa ✅ |
 | 4. Dev App | 8–12 semanas | Pós-PoC Go | +11–15 sem | PoC Go |
 | 5. Importação | 4 semanas | Paralelo Et.4 | +15–19 sem | Et.4 base |
 | 6. Apresentação | 4 semanas | Paralelo Et.4 | +15–19 sem | Et.4 base |

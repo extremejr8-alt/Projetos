@@ -2,25 +2,23 @@
 
 ## Estado Atual
 
-**Pesquisa técnica concluída (ROADMAP etapa 2).** Arquitetura recomendada baseada em evidências documentadas em `docs/PESQUISA-TECNICA.md`. Nenhuma tecnologia escolhida definitivamente — aguarda validação em Prova de Conceito (etapa 3).
+**PoC implementada (Etapa 3 em andamento).** Arquitetura validada em `docs/PESQUISA-TECNICA.md`. Estrutura experimental `poc/` criada com 3 experimentos. Decisões DEC-009 a DEC-014 aprovadas.
 
 ---
 
-## Decisões de Alto Nível — Avaliação Atualizada
+## Decisões de Alto Nível — Confirmadas
 
 ### 1. Plataforma Inicial
 
-| Opção | Vantagens | Desvantagens | Status | Avaliação |
-|-------|-----------|--------------|--------|-----------|
-| **Android nativo (Kotlin + C++ JNI)** | Acesso direto AAudio/Oboe, thread áudio priority, JNI zero-overhead, NNAPI/GPU delegate, whisper.cpp/NeMo-Speech.cpp prontos | Apenas Android | ✅ **Recomendada** | Melhor para pipeline áudio/ML real-time offline |
-| iOS nativo (Swift) | AudioToolbox/Core ML, performance | Requer Mac, apenas iOS | ⏳ Futuro | Portar core C++ via Objective-C++ |
-| Flutter (Dart + FFI) | Single codebase, AOT, `dart:ffi` para C++ | Thread áudio real-time menos controle, ecossistema áudio/ML menos maduro | 🔄 Alternativa | Viável se multiplataforma prioritário |
-| React Native | JS/TS, CodePush | Bridge/JSI overhead, áudio low-level complexo | 🚫 Não recomendado | Latência/overhead inadequados para core |
-| Kotlin Multiplatform | Compartilha lógica, UI nativa | Ecossistema áudio/ML imaturo | ⏳ Observar | Reavaliar quando estável |
-| Tauri/Rust + WebView | Rust para áudio | Complexidade, maturidade mobile baixa | 🚫 Não recomendado | Overhead WebView inadequado |
+| Opção | Vantagens | Desvantagens | Status |
+|-------|-----------|--------------|--------|
+| **Android nativo (Kotlin + C++ JNI)** | Acesso direto AAudio/Oboe, thread áudio priority, JNI zero-overhead, NNAPI/GPU delegate, whisper.cpp/NeMo-Speech.cpp prontos | Apenas Android | ✅ **DEC-009 APROVADA** |
+| iOS nativo (Swift) | AudioToolbox/Core ML, performance | Requer Mac, apenas iOS | ⏳ Futuro |
+| Flutter (Dart + FFI) | Single codebase, AOT, `dart:ffi` para C++ | Thread áudio real-time menos controle | 🔄 Alternativa |
+| React Native | JS/TS, CodePush | Bridge/JSI overhead, áudio low-level complexo | 🚫 Não recomendado |
+| Kotlin Multiplatform | Compartilha lógica, UI nativa | Ecossistema áudio/ML imaturo | ⏳ Observar |
 
 **Critério decisivo:** Pipeline áudio (captura → processamento → inferência) com menor latência e maior confiabilidade offline.
-**Recomendação:** **Android nativo (Kotlin) + Core C++ via JNI** — controle total de thread áudio, integração direta whisper.cpp/NeMo-Speech.cpp/Essentia, NNAPI/GPU delegate.
 
 ---
 
@@ -28,54 +26,50 @@
 
 | Abordagem | Descrição | Considerações | Status |
 |-----------|-----------|---------------|--------|
-| **Pipeline nativo C++ (JNI)** | whisper.cpp / NeMo-Speech.cpp + Essentia DSP + FA custom | Máximo controle, performance, portabilidade | ✅ **Escolhida** |
+| **Pipeline nativo C++ (JNI)** | whisper.cpp / NeMo-Speech.cpp + DSP próprio + FA custom | Máximo controle, performance, portabilidade | ✅ **DEC-009, DEC-012** |
 | **TFLite / MediaPipe / ONNX Runtime** | Inferência modelos ML no dispositivo | Tamanho modelo, latência, ops áudio limitadas | 🔄 Fallback |
-| **Essentia (C++ DSP/ML)** | Onset, pitch, chroma, MFCC, VAD | AGPLv3 — **cuidado licença**; usar apenas algoritmos DSP via wrapper LGPL ou reimplementar | ⚠️ Parcial |
-| **Híbrido: DSP clássico + ML leve** | Onset detection (Essentia) + embedding (wav2vec2) + FA/DTW | Melhor equilíbrio precisão/latência/tamanho | ✅ **Arquitetura recomendada** |
+| **DSP próprio (Apache-2.0)** | Onset, pitch, MFCC, DTW — reimplementado | Zero risco AGPL, controle total, <500 LOC | ✅ **DEC-014** |
+| **Híbrido: DSP + ML leve** | Onset/pitch (DSP) + embedding (wav2vec2) + FA/DTW | Melhor equilíbrio precisão/latência/tamanho | ✅ **Arquitetura PoC** |
 
-**Requisito:** Processamento 100% no dispositivo, sem rede.
+**Requisito:** Processamento 100% no dispositivo, sem rede (DEC-006).
 
 ---
 
-### 3. Reconhecimento Automático de Fala Cantada / Alinhamento Língua-Áudio
+### 3. Reconhecimento / Alinhamento Vocal
 
 | Abordagem | Descrição | Exemplos / Referências | Adequação Cantare |
 |-----------|-----------|------------------------|-------------------|
-| **Forced Alignment (FA) guiado por letra** | Alinha letra conhecida (importada) ao áudio → timestamps por palavra/sílaba | MFA (Kaldi), WhisperX (wav2vec2), FA custom (wav2vec2 CTC + Viterbi) | ✅ **Primária** — aproveita DEC-007 |
-| **ASR cantado end-to-end** | Modelo único áudio → texto/posição | Whisper (adaptado), Singing Whisper (community) | 🚫 **Não** — WER alto em canto, alucinações |
-| **Pitch/Note Tracking + Lyric Matching** | Extrai melodia (CREPE/pYIN) → DTW com template | CREPE (ICASSP 2018), Essentia PitchMelodia | 🔄 **Complementar** — fallback para melismas |
-| **Hybrid: ASR falado + adaptação melódica** | Whisper + regras musicais pós-processamento | WhisperX pipeline | ⚠️ **Limitado** — Whisper não treinado em canto |
-| **Keyword/Phrase Spotting** | Detecta frases-chave da letra | Modelos leves (Vosk, custom) | 🔄 **Auxiliar** — confirmação de posição |
+| **Forced Alignment (FA) guiado por letra** | Alinha letra conhecida (importada) ao áudio → timestamps por token | wav2vec2 CTC + Viterbi, WhisperX, MFA | ✅ **DEC-010 PRIMÁRIA** |
+| **ASR Streaming Nativo** | FastConformer-RNNT com cache → tokens incrementais | Nemotron 3.5 ASR Streaming 0.6B | 🥈 **DEC-011 SECUNDÁRIA** |
+| **ASR cantado end-to-end** | Modelo único áudio → texto/posição | Whisper adaptado, Singing Whisper | 🚫 Não — WER alto em canto |
+| **Pitch/Note Tracking + DTW** | Extrai melodia (YIN) → DTW com template | CREPE, Essentia, YIN próprio | 🔄 **Experimento C** |
+| **Keyword/Phrase Spotting** | Detecta frases-chave da letra | Vosk, custom | 🔄 Auxiliar |
 
 **Restrição (DEC-007):** Letra conhecida previamente → **Forced Alignment / Lyric-Guided Alignment** é abordagem correta.
 
 ---
 
-### 4. Alinhamento entre Áudio e Letras — Técnicas Comparadas
+### 4. Alinhamento entre Áudio e Letras — Técnicas na PoC
 
-| Técnica | Funcionamento | Vantagens | Desvantagens | Uso Recomendado |
-|---------|---------------|-----------|--------------|-----------------|
-| **wav2vec2 CTC + FA (Viterbi)** | Modelo acústico CTC → decode com lexicon fixo (letra) | Preciso, probabilístico, streaming possível | Requer modelo acústico PT-BR | ✅ **Primária** |
-| **Whisper + wav2vec2 Alignment (WhisperX)** | Whisper transcreve → wav2vec2 alinha fonemas | SOTA timestamps em fala, multilíngue | Whisper não streaming nativo, GPU para velocidade | 🔄 **Desktop PoC** |
-| **DTW (Dynamic Time Warping)** | Alinha features (MFCC/chroma) à sequência esperada | Leve, interpretável, offline | Sensível a ruído, tempo variável | 🔄 **Fallback** |
-| **HMM/Viterbi (MFA/Kaldi)** | GMM-HMM/TDNN + lexicon + G2P | Maduro, multi-idioma | Kaldi pesado para mobile | 🚫 **Não mobile** |
-| **Attention-based (Whisper cross-attn)** | Attention do decoder como alignment | Integrado no modelo | Modelo grande, latência alta | 🚫 **Não mobile** |
-| **Onset Detection + Fuzzy Match** | Detecta inícios de sílabas → match textual | Muito leve, DSP puro | Menos preciso em melismas/vibrato | 🔄 **Complementar** |
+| Técnica | Implementação | Experimento | Status |
+|---------|---------------|-------------|--------|
+| **wav2vec2 CTC + Viterbi FA** | Logits CTC → Viterbi com lexicon fixo (letra) | **Experimento A** | ✅ Implementado |
+| **Nemotron Streaming RNNT** | FastConformer-RNNT cache-aware → tokens streaming | **Experimento B** | ✅ Implementado (wrapper) |
+| **DSP + DTW + FA Fallback** | Onset/YIN/MFCC → DTW → FA se confidence baixo | **Experimento C** | ✅ Implementado |
+| **Whisper + wav2vec2 Alignment** | Whisper transcreve → wav2vec2 alinha fonemas | Desktop PoC apenas | 🔄 Referência |
 
 ---
 
 ### 5. Processamento em Tempo Real — Arquitetura Streaming
 
-| Arquitetura | Descrição | Latência | Complexidade | Status |
-|-------------|-----------|----------|--------------|--------|
-| **Thread áudio dedicada (AAudio/Oboe)** | Captura → buffer circular lock-free → inferência → callback UI | **< 50ms** (áudio) | Alta (concorrência) | ✅ **Core** |
-| **Nemotron Cache-Aware Streaming** | FastConformer-RNNT + cache atenção → chunks 80–1120ms não-overlapping | **80–1120ms** configurável | Média (C++) | 🥈 **Candidata** |
-| **Streaming CTC (wav2vec2)** | CTC emite probs/frame → prefix search incremental | ~50–100ms | Média | 🥇 **Primária** |
-| **Pipeline assíncrono com buffer** | Produtor (mic) → fila → consumidor (modelo) → UI | ~100–200ms | Baixa | 🔄 **Simplificada** |
-| **Whisper chunked (30s janelas)** | Janelas 30s com overlap → merge | > 1s | Baixa | 🚫 **Não streaming** |
+| Arquitetura | Implementação | Latência Alvo | Status |
+|-------------|---------------|---------------|--------|
+| **Thread áudio dedicada (AAudio/Oboe)** | Captura → buffer circular lock-free → inferência → callback UI | **< 50ms (áudio)** | ✅ **DEC-012** |
+| **Buffer circular lock-free** | Escrita não-bloqueante, leitura por chunks stride | Overlap 0.4s / 1.6s | ✅ Implementado |
+| **Worker dedicado VAD/Inferência** | Thread separada para Silero VAD + ONNX/GGUF | < 200ms total | ✅ Implementado |
+| **Nemotron Cache-Aware Streaming** | FastConformer-RNNT + cache atenção → chunks 80–1120ms | 80–1120ms configurável | 🥈 Wrapper pronto |
 
-**Requisito:** Latência < 200ms fim-a-fim.
-**Arquitetura recomendada:** **Thread áudio dedicada (AAudio high priority) + Streaming CTC FA (wav2vec2) ou Nemotron Streaming** — ambos permitem chunks incrementais.
+**Requisito:** Latência < 200ms fim-a-fim (meta ideal < 100ms). PoC mínimo: < 500ms.
 
 ---
 
@@ -83,48 +77,65 @@
 
 | Aspecto | Solução Escolhida |
 |---------|-------------------|
-| **Modelos** | GGUF quantizados (whisper.cpp q4_0/q5_0, NeMo-Speech.cpp q4_0) embutidos no APK (`assets/models/`) |
+| **Modelos** | GGUF quantizados (Nemotron q4_0 ~400MB) + ONNX INT8 (wav2vec2 ~50MB) + Silero VAD (1MB) em `assets/models/` |
 | **Dados** | Room/SQLite local, zero sync obrigatório |
 | **Atualizações modelo** | Opcional: download background (Wi-Fi) → verifica SHA-256 → fallback versão embutida |
-| **Logs/Telemetria** | Local only; exportação manual pelo usuário; opt-in agregado (crashes, latência média) |
+| **Logs/Telemetria** | Local only; exportação manual; opt-in agregado (crashes, latência média) |
 
 ---
 
-### 7. Estrutura de Módulos — Definitiva para PoC
+### 7. Estrutura de Módulos — Implementada na PoC
 
 ```
-cantare/
-├── audio/                    # Captura, buffer, pré-processamento (C++ via JNI)
-│   ├── AudioCapture.cpp      # AAudio/Oboe thread alta prioridade
-│   ├── CircularBuffer.hpp    # Lock-free ring buffer
-│   ├── VAD.cpp               # Silero VAD ONNX (~1MB)
-│   └── Preprocessing.hpp     # Resample, gain, denoise (RNNoise opcional)
-├── alignment/                # Motor de alinhamento áudio-letra (C++)
-│   ├── ForcedAligner.hpp     # Interface abstrata
-│   ├── CTCAligner.cpp        # wav2vec2 CTC + Viterbi (primário)
-│   ├── NemotronAligner.cpp   # Nemotron Streaming wrapper (secundário)
-│   ├── DTWAligner.cpp        # DTW fallback (features Essentia)
-│   └── AlignmentResult.hpp   # Posição (linha, palavra, offset, confidence)
-├── models/                   # Modelos ML embutidos + inferência
-│   ├── ModelManager.cpp      # Load/unload, quantização, NNAPI/GPU delegate
-│   ├── WhisperCppWrapper.cpp # whisper.cpp C API
-│   ├── NeMoSpeechWrapper.cpp # NeMo-Speech.cpp C API
-│   └── Wav2Vec2Wrapper.cpp   # ONNX Runtime / TFLite
-├── library/                  # Importação, parsing, persistência (Kotlin)
-│   ├── parser/               # Text, ChordPro, PDF, MusicXML
-│   ├── repository/           # Room DAOs
-│   └── model/                # Music, Section, Line, SyncPoint
-├── presentation/             # UI modo apresentação (Kotlin/Compose)
-│   ├── SyncViewModel.kt      # Estado sincronização
-│   ├── LyricsRenderer.kt     # Highlight linha/palavra, scroll
-│   └── PresentationActivity.kt
-├── settings/                 # Configurações, calibração
-├── core/                     # Tipos compartilhados, eventos, utilidades
-│   ├── events/               # AudioChunk, AlignmentUpdate, SyncEvent
-│   └── constants/
-└── platform/                 # Abstrações Android (JNI bridges)
-    ├── jni/                  # JNI bindings (auto-gerados via cppgen)
-    └── android/              # Foreground Service, permissions, NNAPI
+poc/
+├── audio/
+│   ├── capture/
+│   │   └── audio_capture.py      # Desktop (sounddevice) + Android stub
+│   └── preprocessing/
+│       └── audio_capture.py      # AudioPreprocessor, VADProcessor
+├── alignment/
+│   ├── forced_aligner/
+│   │   └── viterbi_aligner.py    # ViterbiAligner, LexiconConverter
+│   ├── nemotron_wrapper/
+│   │   └── experiment_b.py       # NemotronStreamingExperiment
+│   └── dtw_fallback/
+│       └── dsp_utils.py          # Onset, YIN Pitch, MFCC, DTW
+├── experiments/
+│   ├── wav2vec2_ctc/
+│   │   └── experiment_a.py       # Wav2Vec2CTCExperiment
+│   ├── nemotron_streaming/
+│   │   └── experiment_b.py       # NemotronStreamingExperiment
+│   └── hybrid/
+│       └── experiment_c.py       # HybridExperiment
+├── evaluation/
+│   ├── metrics.py                # ExperimentMetrics, MetricsCalculator
+│   └── test_runner.py            # TestRunner orchestration
+├── datasets/
+│   ├── synthetic_lyrics/         # 7 músicas teste (.txt)
+│   └── ground_truth/             # 7 JSONs com timestamps
+├── download_models.py            # Baixador de modelos (HF, GitHub)
+├── run_all_experiments.py        # Runner principal
+└── requirements.txt              # Dependências Python
+```
+
+**Arquitetura Android (Futura - Pós-PoC Go):**
+
+```
+app/
+├── src/main/
+│   ├── cpp/                    # Core C++ (JNI)
+│   │   ├── audio_capture.cpp   # AAudio/Oboe thread alta prioridade
+│   │   ├── circular_buffer.hpp # Lock-free ring buffer
+│   │   ├── vad.cpp             # Silero VAD ONNX
+│   │   ├── preprocessing.hpp   # Resample, gain, denoise
+│   │   ├── alignment_engine.cpp # FA/DTW/streaming logic
+│   │   ├── model_inference.cpp # whisper.cpp / nemo-speech.cpp wrapper
+│   │   └── jni_bridge.cpp      # JNI bindings
+│   ├── java/com/cantare/
+│   │   ├── AudioManager.kt     # Lifecycle, permissions
+│   │   ├── AlignmentService.kt # Foreground service
+│   │   └── PresentationView.kt # UI thread communication
+│   └── assets/models/          # GGUF/TFLite models
 ```
 
 ---
@@ -145,31 +156,32 @@ cantare/
 
 ---
 
-## Tecnologias Candidatas para PoC (Ordem de Prioridade)
+## Tecnologias na PoC (Ordem de Prioridade)
 
-### 🥇 **Primária: wav2vec2 CTC + Forced Alignment (Viterbi) + Whisper.cpp tiny para VAD/transcrição bruta**
-- **Modelos:** `wav2vec2-large-xlsr-53-pt` (ONNX/TFLite) + `whisper.cpp tiny.q5_0` (75MB)
-- **Pipeline:** Áudio → VAD (Silero) → Chunks 1.6s → Whisper tiny (utterance timestamps) → wav2vec2 FA (word alignment com letra)
-- **Vantagens:** Menor tamanho, FA preciso com letra conhecida, whisper.cpp roda Android nativo, ecossistema maduro
-- **Riscos:** wav2vec2 FA PT-BR precisa validação; Whisper tiny WER alto em canto (mitigado por FA)
+### 🥇 **Experimento A — Primário: wav2vec2 CTC + Forced Alignment (Viterbi)**
+- **Modelos:** `wav2vec2-base-pt.onnx` (ONNX INT8 ~50MB) + `silero-vad.onnx` (1MB)
+- **Pipeline:** Áudio → VAD (Silero) → Chunks 1.6s (overlap 0.4s) → wav2vec2 ONNX → Logits CTC → Viterbi Aligner → Timestamps por token
+- **Vantagens:** Menor tamanho, FA preciso com letra conhecida, ONNX roda Android via NNAPI, ecossistema maduro
+- **Riscos:** wav2vec2 FA PT-BR precisa validação; modelo base pode não generalizar bem para canto
 
-### 🥈 **Secundária: Nemotron 3.5 ASR Streaming 0.6B via NeMo-Speech.cpp (GGUF q4_0)**
-- **Modelo:** `nvidia/nemotron-3.5-asr-streaming-0.6b` quantizado q4_0 (~400MB)
-- **Pipeline:** Áudio → Nemotron Streaming (chunks 160ms cache-aware) → Posição via timestamps RNNT
+### 🥈 **Experimento B — Secundário: Nemotron 3.5 ASR Streaming 0.6B**
+- **Modelo:** `nemotron-3.5-asr-streaming-0.6b.q4_0.gguf` (~400MB) via NeMo-Speech.cpp
+- **Pipeline:** Áudio → Nemotron Streaming (chunks 160ms cache-aware) → Tokens RNRT + timestamps
 - **Vantagens:** Streaming nativo, PT-BR pronto, arquitetura feita para baixa latência, NeMo-Speech.cpp C++
-- **Riscos:** Modelo maior, não validado em canto, RNNT pode alucinar em silêncio/ruído
+- **Riscos:** Modelo maior, não validado em canto, RNRT pode alucinar em silêncio/ruído
 
-### 🥉 **Fallback/Complementar: Híbrido DSP + DTW (Essentia onset/pitch + DTW)**
-- **Componentes:** Essentia (OnsetDetection, PitchYinFFT) + DTW custom (MFCC/chroma)
-- **Uso:** Quando FA falha (improvisação, ruído alto) ou como confirmação cruzada
-- **Licença:** Usar apenas algoritmos DSP via reimplementação ou wrapper LGPL (Essentia é AGPLv3)
+### 🥉 **Experimento C — Híbrido: DSP Próprio + DTW + FA Fallback**
+- **Componentes:** YIN Pitch (próprio) + Onset Detection (próprio) + MFCC + DTW (cosine) → FA se confidence < 0.6
+- **Licença:** DSP próprio Apache-2.0 (sem Essentia AGPLv3) — **DEC-014**
+- **Uso:** Robustez a fermata, rubato, ruído; FA fallback para precisão lexical
+- **Vantagens:** Zero risco jurídico, controle total DSP, robusto a variações musicais
 
 ---
 
-## Próximos Passos (Pós-Aprovação Pesquisa)
+## Próximos Passos (Pós-PoC Go)
 
-1. **Aprovar esta arquitetura** — Confirmar direção técnica com usuário
-2. **Gravar dataset validação** — 10 gravações reais cantora PT-BR com ground truth JSON (1 semana)
-3. **Implementar PoC Desktop (Python)** — Testar 3 pipelines paralelos, medir métricas (2 semanas)
-4. **Portar para Android (JNI)** — Build whisper.cpp + wav2vec2 ONNX + VAD, medir em device real (1 semana)
-5. **Decisão Go/No-Go** — Registrar em DECISOES.md, iniciar Etapa 4 (Desenvolvimento App)
+1. **Gravar dataset real** — 10 gravações cantora PT-BR com ground truth JSON (1 semana)
+2. **Build Android JNI** — whisper.cpp + wav2vec2 ONNX + VAD, medir em device real (2 semanas)
+3. **Decisão Go/No-Go final** — Registrar em DECISOES.md, iniciar Etapa 4 (Desenvolvimento App)
+4. **Configurar CI/CD** — GitHub Actions (lint, test, assembleDebug)
+5. **Iniciar Etapa 4** — Desenvolvimento App Android nativo

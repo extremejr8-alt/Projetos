@@ -138,6 +138,57 @@ Toda decisão técnica relevante deve ser registrada aqui com: **data**, **conte
 - **Justificativa:** AGPLv3 exige open source do app completo se linkado. Risco jurídico inaceitável para app proprietário.
 
 ---
+## Decisões Técnicas Aprovadas — Etapa 3 (PoC)
+
+### DEC-009: Plataforma Android Nativa
+- **Data:** 14/12/2026
+- **Contexto:** Definição da plataforma para Prova de Conceito e desenvolvimento.
+- **Alternativas:** Android nativo (Kotlin + C++ JNI), Flutter, React Native, Kotlin Multiplatform, iOS nativo.
+- **Decisão:** **Android nativo (Kotlin para interface, C++ para processamento de áudio/ML via JNI).**
+- **Justificativa:** Controle total de thread de áudio (AAudio/Oboe high priority), integração direta com whisper.cpp/NeMo-Speech.cpp/wav2vec2 ONNX, NNAPI/GPU delegate, menor overhead JNI, APK menor.
+- **Impacto:** PoC e MVP desenvolvidos em Android nativo. Core C++ portável para iOS futuro via Objective-C++ wrapper. Arquitetura final validada durante PoC.
+
+### DEC-010: Abordagem Principal de Alinhamento
+- **Data:** 14/12/2026
+- **Contexto:** Escolha da abordagem experimental primária para acompanhamento vocal.
+- **Alternativas:** wav2vec2 CTC + FA (Viterbi), Nemotron Streaming, Whisper+WhisperX, DTW puro, Pitch+DTW.
+- **Decisão:** **wav2vec2 com CTC e Forced Alignment baseado em Viterbi como primeira abordagem experimental.**
+- **Justificativa:** Aproveita DEC-007 (letra conhecida), precisão superior a ASR aberto em canto, streaming incremental viável, modelo quantizável (~50MB base ONNX INT8), ecossistema maduro.
+- **Impacto:** Implementação prioritária no Experimento A. Modelo será avaliado especificamente com canto em PT-BR. Escolha não definitiva antes dos testes PoC.
+
+### DEC-011: Nemotron Streaming como Alternativa
+- **Data:** 14/12/2026
+- **Contexto:** Necessidade de abordagem alternativa para comparação e fallback.
+- **Alternativas:** Nemotron 3.5 ASR Streaming 0.6B, Whisper streaming, Vosk streaming.
+- **Decisão:** **Investigar NVIDIA Nemotron 3.5 ASR Streaming 0.6B via NeMo-Speech.cpp (GGUF q4_0) como abordagem alternativa.**
+- **Justificativa:** Streaming nativo com cache-aware FastConformer-RNNT, chunks 80–1120ms configuráveis, PT-BR "Transcription-ready", NeMo-Speech.cpp C++ leve para JNI.
+- **Impacto:** Implementação no Experimento B. Não presumir que reconhecimento de fala em streaming equivale a reconhecimento de canto. Avaliar erros de transcrição e capacidade de acompanhar repetições/retornos. Caso infraestrutura incompatível, documentar limitação e apresentar alternativa executável.
+
+### DEC-012: Captura de Áudio
+- **Data:** 14/12/2026
+- **Contexto:** Definição da stack de captura para baixa latência no Android.
+- **Alternativas:** AudioRecord (legacy), AAudio, Oboe, OpenSL ES.
+- **Decisão:** **Investigar e utilizar Oboe/AAudio para captura de baixa latência. Buffer circular lock-free, thread dedicada com prioridade `THREAD_PRIORITY_URGENT_AUDIO`.**
+- **Justificativa:** Oboe abstrai AAudio (API 26+) com fallback AudioRecord, API C++ nativa, latência mínima. Medir separadamente captura, inferência, alinhamento e atualização UI. Não confundir latência de captura com latência total. Avaliar taxa de amostragem nativa antes de definir conversão para 16kHz.
+- **Impacto:** Implementação no módulo `audio/` do core C++. Evitar operações bloqueantes na thread de áudio. Worker dedicado para VAD e inferência.
+
+### DEC-013: Orçamento de Modelos
+- **Data:** 14/12/2026
+- **Contexto:** Definição de limites de tamanho para modelos no dispositivo.
+- **Alternativas:** Limite fixo 100MB, 150MB, 200MB, sem limite pré-definido.
+- **Decisão:** **Não estabelecer limite definitivo de 150 MB. Medir tamanho, RAM, CPU, bateria e precisão. Priorizar confiabilidade e desempenho. Definir orçamento somente após experimentos.**
+- **Justificativa:** Trade-off precisão/tamanho desconhecido para canto. Nemotron q4_0 ~400MB pode justificar-se se superior. Whisper.cpp tiny 75MB + wav2vec2 base 50MB = 125MB baseline. Orçamento final baseado em evidências PoC.
+- **Impacto:** PoC testará múltiplas configurações (tiny/base/small quantizadas). Decisão final de orçamento registrada pós-PoC.
+
+### DEC-014: Licenciamento de Bibliotecas
+- **Data:** 14/12/2026
+- **Contexto:** Uso de bibliotecas terceiras no pipeline de áudio/ML.
+- **Alternativas:** Essentia (AGPLv3), librosa (Python), CREPE (TF), implementação própria, wrappers LGPL.
+- **Decisão:** **Não utilizar Essentia sem verificar condições de licenciamento. Investigar alternativas permissivas (MIT/Apache-2.0/BSD). Avaliar reimplementação própria de DSP (onset, pitch) apenas quando tecnicamente justificável. Registrar todas as dependências e licenças.**
+- **Justificativa:** AGPLv3 exige open source do app se linkado estaticamente. Risco jurídico inaceitável. Reimplementação leve (<500 LOC) de OnsetDetection/PitchYinFFT em C++ próprio sob Apache-2.0 é preferível.
+- **Impacto:** Experimento C (híbrido) usará DSP próprio ou alternativas permissivas. Dependências registradas em `docs/POC-RELATORIO.md`.
+
+---
 
 ## Como Registrar Novas Decisões
 

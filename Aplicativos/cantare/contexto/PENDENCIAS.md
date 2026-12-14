@@ -7,36 +7,34 @@ Toda dúvida técnica, dependência externa, risco ou decisão pendente deve ser
 ---
 
 ### PEND-001: Plataforma Inicial
-- **Status:** 🟡 **Recomendação definida — Aguarda aprovação**
+- **Status:** ✅ **Resolvida (ver DEC-009)**
 - **Pergunta:** Qual plataforma desenvolver primeiro: Android, iOS, ou ambas simultaneamente via cross-platform?
-- **Recomendação da pesquisa:** **Android nativo (Kotlin + C++ JNI)** — melhor pipeline áudio/ML, controle total thread, integração direta whisper.cpp/NeMo-Speech.cpp.
+- **Decisão:** **Android nativo (Kotlin + C++ JNI)** — melhor pipeline áudio/ML, controle total thread, integração direta whisper.cpp/NeMo-Speech.cpp.
 - **Contexto:** ROADMAP etapa 2-3 definirão com base em viabilidade técnica de áudio.
 - **Dependências:** Avaliação de APIs de áudio (AAudio/Oboe), latência real, ferramentas de ML mobile (TFLite, ONNX, GGML).
 - **Critério de decisão:** PoC funcional com latência < 200ms e precisão > 80% em dispositivo representativo.
 - **Responsável:** Pesquisa técnica (etapa 2) — **CONCLUÍDA**.
-- **Prazo:** **Aprovação do usuário para iniciar PoC Android nativo**.
-- **Próxima ação:** Usuário aprova REC-001 → vira DEC-009.
+- **Prazo:** **Aprovado pelo usuário (DEC-009)**.
 
 ---
 
 ### PEND-002: Stack Tecnológica (Framework + Linguagem)
-- **Status:** 🟡 **Recomendação definida — Aguarda aprovação**
+- **Status:** ✅ **Resolvida (ver DEC-009, DEC-010, DEC-012)**
 - **Pergunta:** React Native, Flutter, Kotlin Multiplatform, nativo, ou outro?
-- **Recomendação da pesquisa:** **Android nativo (Kotlin) + Core C++ via JNI** para pipeline áudio/ML; Compose para UI.
+- **Decisão:** **Android nativo (Kotlin) + Core C++ via JNI** para pipeline áudio/ML; Compose para UI.
 - **Contexto:** Decisão acoplada à PEND-001. O pipeline de áudio/nativo dita viabilidade.
 - **Dependências:** PEND-001, PEND-003, PEND-004.
 - **Critério de decisão:** Facilidade de integrar código nativo de áudio/ML + produtividade UI + manutenibilidade.
-- **Responsável:** Definição de arquitetura (etapa 3) — **RECOMENDAÇÃO PRONTA**.
-- **Prazo:** **Aprovação do usuário (REC-001, REC-004)**.
-- **Próxima ação:** Usuário aprova → vira DEC-009/010.
+- **Responsável:** Definição de arquitetura (etapa 3) — **APROVADA**.
+- **Prazo:** **Aprovado pelo usuário (DEC-009, DEC-010, DEC-012)**.
 
 ---
 
 ### PEND-003: Estratégia de Reconhecimento Vocal Cantado
-- **Status:** 🟡 **Recomendação definida — Aguarda validação PoC**
+- **Status:** 🟡 **Parcialmente resolvida (DEC-010, DEC-011) — Validação PoC pendente**
 - **Pergunta:** Qual abordagem técnica para "ouvir a voz e saber onde está na letra"?
-- **Recomendação primária:** **wav2vec2 CTC + Forced Alignment (Viterbi) com letra conhecida** — aproveita DEC-007, preciso, streaming, quantizável.
-- **Recomendação secundária:** **Nemotron 3.5 ASR Streaming 0.6B via NeMo-Speech.cpp** — streaming nativo, PT-BR pronto, maior risco canto.
+- **Decisão Primária (DEC-010):** **wav2vec2 CTC + Forced Alignment (Viterbi) com letra conhecida** — aproveita DEC-007, preciso, streaming, quantizável.
+- **Decisão Secundária (DEC-011):** **Nemotron 3.5 ASR Streaming 0.6B via NeMo-Speech.cpp** — streaming nativo, PT-BR pronto, maior risco canto.
 - **Opções avaliadas e descartadas para MVP:** ASR cantado end-to-end (Whisper fine-tuned — dados insuficientes), Pitch+DTW puro (menos preciso), Keyword spotting (navegação limitada).
 - **Contexto:** Letra conhecida previamente (DEC-007). Offline obrigatório (DEC-006).
 - **Dependências:** Disponibilidade modelos wav2vec2 PT-BR (ex: `jonatasgrosman/wav2vec2-large-xlsr-53-portuguese`), capacidade export ONNX/TFLite, latência mobile.
@@ -75,7 +73,7 @@ Toda dúvida técnica, dependência externa, risco ou decisão pendente deve ser
 ---
 
 ### PEND-006: Funcionamento Completamente Offline
-- **Status:** ✅ **Parcialmente decidida (DEC-006) — Detalhes pendentes**
+- **Status:** ✅ **Parcialmente decidida (DEC-006, DEC-014) — Detalhes pendentes**
 - **Pergunta:** Quais partes *podem* ser online opcionalmente sem quebrar a apresentação?
 - **Itens a definir:**
   - [ ] Download de modelos atualizados (Wi-Fi, background) — **Recomendado: Sim, opt-in, fallback embutido**
@@ -148,17 +146,14 @@ Toda dúvida técnica, dependência externa, risco ou decisão pendente deve ser
 ---
 
 ### PEND-011: Licença Essentia (AGPLv3) — Risco Jurídico
-- **Status:** 🔴 **Crítica — Resolução obrigatória antes de usar Essentia**
+- **Status:** ✅ **Resolvida (ver DEC-014)**
 - **Pergunta:** Como usar algoritmos DSP da Essentia (onset, pitch) sem contaminar licença do app?
-- **Opções:**
-  1. **Reimplementar algoritmos DSP próprios** (OnsetDetection, PitchYinFFT) — **Recomendado** — controle total, licença própria.
-  2. **Wrapper LGPL isolado** (processo separado, IPC) — Complexo, overhead.
-  3. **Não usar Essentia** — Usar alternativas: `librosa` (Python, não mobile), `CREPE` (TensorFlow, pesado), implementação custom.
+- **Decisão (DEC-014):** **Não utilizar Essentia sem verificar condições de licenciamento. Investigar alternativas permissivas. Avaliar reimplementação própria de DSP apenas quando tecnicamente justificável. Não assumir que todas as funcionalidades da biblioteca possuem as mesmas condições de licença. Registrar dependências e licenças utilizadas.**
 - **Contexto:** Essentia é AGPLv3 — link estático exige open source do app inteiro.
 - **Dependências:** Necessidade de onset/pitch detection no pipeline (fallback DTW, validação FA).
-- **Critério de decisão:** Zero risco AGPL. Reimplementação leve (< 500 LOC C++) ou alternativa permissiva.
+- **Critério de decisão:** Zero risco AGPL. Reimplementação leve (<500 LOC C++) de OnsetDetection/PitchYinFFT em C++ próprio sob Apache-2.0 é preferível.
 - **Responsável:** Arquitetura (etapa 3) — **DECISÃO NECESSÁRIA ANTES DE PoC MOBILE**.
-- **Prazo:** **Imediato — antes de integrar qualquer código Essentia**.
+- **Prazo:** **Resolvido (DEC-014)**.
 
 ---
 
@@ -193,9 +188,31 @@ Toda dúvida técnica, dependência externa, risco ou decisão pendente deve ser
 
 ---
 
+### PEND-014: Gravações Reais de Validação
+- **Status:** 🔴 **Crítica — Bloqueador para validação real**
+- **Pergunta:** Obter 10 gravações reais de cantora PT-BR com ground truth anotado.
+- **Cenários necessários:**
+  1. Canto normal (andamento estável)
+  2. Repetição de refrão (2-3x)
+  3. Retorno a estrofe anterior
+  4. Salto de versos
+  5. Fermatas/alongamento
+  6. Rubato (variação tempo)
+  7. Backing track (violão, SNR ~15dB)
+  8. Banda completa (SNR ~5-10dB)
+  9. Microfone longe / ruído sala
+  10. Improvisação leve
+- **Formato ground truth:** JSON com `{inicio_ms, fim_ms, linha_idx, tipo: "normal"|"repeticao"|"retorno"|"salto"|"improviso"}`
+- **Dependências:** Disponibilidade de cantora, ambiente de gravação, anotação manual ground truth.
+- **Critério de decisão:** Mínimo 5 gravações para validação inicial; 10 para Go/No-Go final.
+- **Responsável:** Usuário / PoC (etapa 3).
+- **Prazo:** **Início da Semana 2 da PoC**.
+
+---
+
 ## Como Usar Este Arquivo
 
-- **Adicione** novas pendências conforme surgirem (PEND-014, PEND-015...).
-- **Atualize** status quando houver progresso (🟡 Recomendação, 🟢 Resolvida, 🔴 Crítica).
+- **Adicione** novas pendências conforme surgirem (PEND-015, PEND-016...).
+- **Atualize** status quando houver progresso (🟡 Em andamento, ✅ Resolvida, 🔴 Crítica, 🔄 Aberta).
 - **Resolva** movendo para DECISOES.md com número DEC-XXX correspondente.
 - **Não apague** pendências resolvidas — marque como "Resolvida (ver DEC-XXX)" para histórico.

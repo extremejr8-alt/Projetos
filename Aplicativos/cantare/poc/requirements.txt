@@ -1,0 +1,30 @@
+# PoC Cantare - Dependências Python
+# Instalar: pip install -r requirements.txt
+
+# Core ML/Áudio
+onnxruntime==1.16.3
+numpy==1.24.3
+scipy==1.11.4
+soundfile==0.12.1
+librosa==0.10.1
+
+# Captura de áudio Desktop
+sounddevice==0.4.6
+
+# Utilitários
+pyyaml==6.0.1
+tqdm==4.66.1
+
+# Opcionais (para experimentos específicos)
+# onnx==1.15.0          # Para exportar modelos
+# torch==2.1.0          # Se usar PyTorch diretamente
+# tensorflow==2.13.0    # Se usar TF/TFLite
+
+# Para NeMo-Speech.cpp (Experimento B) - compilar separadamente
+# Ver: https://github.com/NVIDIA/NeMo-Speech.cpp
+
+# Modelos (baixar separadamente - não versionados):
+# wav2vec2-base-pt.onnx          # Experimento A
+# silero-vad.onnx                # VAD (Experimentos A, C)
+# nemotron-3.5-asr-streaming-0.6b.q4_0.gguf  # Experimento B
+# vocab.json                     # Vocabulário wav2vec2

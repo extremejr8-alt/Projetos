@@ -41,8 +41,8 @@
 
 | ID | Requisito | Status | Observações |
 |----|-----------|--------|-------------|
-| RF-17 | Captura de áudio do microfone em tempo real | ✅ | Base; AAudio/Oboe, 16kHz mono, buffer circular |
-| RF-18 | Identificação de posição na letra a partir do áudio | ✅ | Objetivo central; Forced Alignment com letra conhecida |
+| RF-17 | Captura de áudio do microfone em tempo real | ✅ | Base; AAudio/Oboe, 16kHz mono, buffer circular (DEC-012) |
+| RF-18 | Identificação de posição na letra a partir do áudio | ✅ | Objetivo central; Forced Alignment com letra conhecida (DEC-007) |
 | RF-19 | Atualização de exibição sincronizada (< 200ms latência) | ✅ | Requisito de UX; meta ideal < 100ms, mínimo < 500ms PoC |
 | RF-20 | Funcionamento 100% offline durante apresentação | ✅ | Inegociável (DEC-006); modelos embutidos, zero rede |
 | RF-21 | Resiliência a repetição de palavras/versos | 🔄 | Comum em performances; FA incremental com janela deslizante |
@@ -81,7 +81,7 @@
 | RNF-08 | Privacidade: nenhum áudio sai do dispositivo | ✅ | LGPD/GDPR; DEC-008; zero telemetria áudio |
 | RNF-09 | Acessibilidade: TalkBack/VoiceOver, fonte dinâmica | 🔄 | Inclusão; semântica Compose, contentDescription |
 | RNF-10 | Estabilidade: 0 crashes em 1h de apresentação | ✅ | Confiabilidade; foreground service + error boundary |
-| RNF-11 | Tamanho modelo principal < 100MB (quantizado) | ✅ | whisper.cpp tiny.q5_0 = 75MB; wav2vec2 base ONNX ~50MB |
+| RNF-11 | Tamanho modelo principal < 100MB (quantizado) | ✅ | whisper.cpp tiny.q5_0 = 75MB; wav2vec2 base ONNX ~50MB; Nemotron q4_0 ~400MB |
 | RNF-12 | Memória RAM < 500MB durante execução | 🔄 | Inclui modelo + buffer áudio + UI; medir PoC |
 
 ---
@@ -90,7 +90,7 @@
 
 | ID | Requisito | Status | Observações |
 |----|-----------|--------|-------------|
-| RP-01 | Plataforma inicial: Android nativo (Kotlin + C++ JNI) | ✅ | Definido por pesquisa; melhor pipeline áudio/ML |
+| RP-01 | Plataforma inicial: Android nativo (Kotlin + C++ JNI) | ✅ | **DEC-009**; melhor pipeline áudio/ML |
 | RP-02 | Plataforma secundária: iOS | ❓ | Avaliar após PoC Android; core C++ reutilizável |
 | RP-03 | Desktop (Windows/macOS/Linux) | ❓ | Para ensaio/preparação; mesmo core C++ |
 | RP-04 | Distribuição via Play Store | ✅ | Padrão; signing, privacy policy |
@@ -99,11 +99,11 @@
 
 ---
 
-## Hipóteses Técnicas — Validação Necessária na PoC
+## Hipóteses Técnicas — Validação na PoC
 
 | Hipótese | Origem | Como Validar | Critério Sucesso |
 |----------|--------|--------------|------------------|
-| **H1:** wav2vec2 CTC FA atinge >70% precisão linha em canto PT-BR | Pesquisa (WhisperX, MFA) | PoC com 10 gravações ground truth | >70% linhas corretas |
+| **H1:** wav2vec2 CTC FA atinge >70% precisão linha em canto PT-BR | Pesquisa (WhisperX, MFA) | PoC com 7+10 gravações ground truth | >70% linhas corretas |
 | **H2:** Latência fim-a-fim < 500ms em mobile (Snapdragon 7xx) | Benchmarks whisper.cpp, NeMo-Speech.cpp | Profiling PoC Android | p95 < 500ms |
 | **H3:** VAD Silero + FA incremental detecta repetição/retorno > 50% recall | Arquitetura proposta | Ground truth com marcadores | Recall repetição > 50%, retorno > 40% |
 | **H4:** Modelo quantizado (q4_0/q5_0) mantém precisão aceitável | Documentação GGML/GGUF | Comparar FP16 vs INT8 em PoC | ΔWER < 5% |
@@ -114,10 +114,28 @@
 
 ---
 
+## Requisitos de Arquitetura (Derivados das Decisões)
+
+| ID | Requisito | Decisão | Status |
+|----|-----------|---------|--------|
+| ARCH-01 | Core em C++ via JNI | DEC-009 | ✅ Confirmado |
+| ARCH-02 | Thread áudio dedicada AAudio/Oboe priority | DEC-012 | ✅ Confirmado |
+| ARCH-03 | Buffer circular lock-free com overlap | DEC-012 | ✅ Implementado PoC |
+| ARCH-04 | Worker dedicado para VAD + Inferência | DEC-012 | ✅ Implementado PoC |
+| ARCH-05 | Modelos quantizados GGUF/ONNX INT8 | DEC-013 | ✅ Confirmado |
+| ARCH-06 | DSP próprio (Apache-2.0) — sem Essentia AGPLv3 | DEC-014 | ✅ Confirmado |
+| ARCH-07 | FA Primário: wav2vec2 CTC + Viterbi | DEC-010 | ✅ Implementado Exp A |
+| ARCH-08 | Streaming Secundário: Nemotron 3.5 | DEC-011 | ✅ Wrapper Exp B |
+| ARCH-09 | Híbrido DSP+DTW+FA Fallback | — | ✅ Implementado Exp C |
+| ARCH-10 | FA com letra conhecida (lexicon fixo) | DEC-007, DEC-010 | ✅ Confirmado |
+
+---
+
 ## Observações
 
 - Requisitos **confirmados (✅)** são a base do MVP. Não serão removidos sem justificativa forte registrada em DECISOES.md.
 - Requisitos **propostos (🔄)** devem ser validados na PoC (ROADMAP etapa 3) ou testes com usuários.
 - Requisitos **indefinidos (❓)** requerem decisão explícita antes de implementação.
 - Hipóteses **H1–H8** são critérios de Go/No-Go para avançar à Etapa 4.
+- Requisitos de arquitetura **ARCH-01 a ARCH-10** derivam das decisões DEC-009 a DEC-014.
 - Novos requisitos devem ser adicionados aqui com ID sequencial e status inicial ❓.
