@@ -104,6 +104,41 @@ Toda decisão técnica relevante deve ser registrada aqui com: **data**, **conte
 
 ---
 
+## Recomendações da Pesquisa — **Aguardam Aprovação do Usuário para Virar DEC-009+**
+
+> **NOTA:** As recomendações abaixo são baseadas na pesquisa técnica documentada em `docs/PESQUISA-TECNICA.md` e `contexto/ARQUITETURA.md`. **Não são decisões definitivas** até aprovação explícita do usuário. Após aprovação, serão movidas para o formato DEC-XXX acima.
+
+### REC-001: Plataforma Inicial — Android Nativo (Kotlin + C++ JNI)
+- **Recomendação:** Desenvolver core em C++ (whisper.cpp, wav2vec2 FA, Nemotron wrapper) + JNI para Kotlin/Android.
+- **Justificativa:** Controle total thread áudio (AAudio high priority), integração direta modelos C++, NNAPI/GPU delegate, menor overhead, tamanho APK menor.
+- **Alternativas consideradas:** Flutter (FFI), React Native (JSI), Kotlin Multiplatform — todas com maior latência/overhead para áudio real-time.
+- **Pré-condição:** Aprovação para iniciar PoC Android nativo.
+
+### REC-002: Abordagem Primária de Alinhamento — wav2vec2 CTC + Forced Alignment (Viterbi)
+- **Recomendação:** Usar modelo acústico wav2vec2 (PT-BR) + CTC decoding com lexicon fixo (letra conhecida) via algoritmo Viterbi.
+- **Justificativa:** Aproveita DEC-007 (letra conhecida), precisão superior a ASR aberto em canto, streaming incremental possível, modelo quantizável (~50MB base).
+- **Alternativas consideradas:** Whisper+WhisperX (GPU, não streaming nativo), Nemotron Streaming (maior, não validado canto), DTW puro (menos preciso).
+
+### REC-003: Abordagem Secundária (Backup) — Nemotron 3.5 ASR Streaming 0.6B via NeMo-Speech.cpp
+- **Recomendação:** Testar Nemotron Streaming (cache-aware FastConformer-RNNT) como alternativa se Primária falhar metas.
+- **Justificativa:** Streaming nativo chunks 80–1120ms, PT-BR pronto, arquitetura feita para baixa latência, NeMo-Speech.cpp C++ leve.
+- **Risco:** Modelo ~400MB q4_0, não validado em canto, RNRT pode alucinar.
+
+### REC-004: Pipeline de Áudio — Thread Dedicada AAudio/Oboe + Buffer Circular Lock-Free
+- **Recomendação:** Captura 16kHz mono → buffer circular → chunks 1.6s (overlap 0.4s) → inferência → callback UI.
+- **Justificativa:** Latência mínima (< 50ms áudio), prioridade `THREAD_PRIORITY_URGENT_AUDIO`, controle total concorrência.
+- **VAD:** Silero VAD ONNX (~1MB) rodando no mesmo thread ou worker dedicado.
+
+### REC-005: Modelos Quantizados GGUF/ONNX — Tamanho < 150MB Total
+- **Recomendação:** whisper.cpp tiny.q5_0 (75MB) + wav2vec2 base ONNX INT8 (~50MB) + Silero VAD (1MB) = ~126MB.
+- **Justificativa:** Cabe em RNF-04/RNF-11; quantização INT8/INT4 mantém precisão aceitável (ΔWER < 5% per benchmarks GGML).
+
+### REC-006: Licença Essentia — Usar Apenas Algoritmos DSP via Reimplementação ou Wrapper LGPL
+- **Recomendação:** **Não linkar Essentia (AGPLv3) estaticamente.** Reimplementar OnsetDetection, PitchYinFFT em C++ próprio ou usar wrapper LGPL isolado.
+- **Justificativa:** AGPLv3 exige open source do app completo se linkado. Risco jurídico inaceitável para app proprietário.
+
+---
+
 ## Como Registrar Novas Decisões
 
 Use o formato:
@@ -119,3 +154,9 @@ Use o formato:
 ```
 
 Numeração sequencial (DEC-009, DEC-010...). Registre **antes** de implementar.
+
+**Próximas decisões esperadas (pós-PoC Go):**
+- DEC-009: Aprovação REC-001 a REC-006 como decisões oficiais
+- DEC-010: Framework UI (Compose vs Views) — recomendação: Compose
+- DEC-011: Banco de dados (Room vs ObjectBox) — recomendação: Room
+- DEC-012: Estratégia de versionamento modelos (embutido vs download)

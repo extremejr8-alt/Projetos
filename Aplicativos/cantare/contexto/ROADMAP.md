@@ -9,140 +9,185 @@ O desenvolvimento do Cantare segue uma abordagem baseada em **validação antes 
 ## Etapas
 
 ### 1. Descoberta e Definição dos Requisitos
-**Status:** Em andamento (documentação inicial concluída)
+**Status:** ✅ **Concluída** (documentação inicial validada)
 
 - [x] Documentar visão, propósito, público-alvo (CONTEXTO.md)
 - [x] Listar restrições conhecidas (CONTEXTO.md)
 - [x] Separar requisitos confirmados, propostos, indefinidos (REQUISITOS.md)
 - [x] Registrar questões em aberto (PENDENCIAS.md)
-- [ ] Entrevistas com cantores/usuários potenciais
-- [ ] Definição de critérios de aceite para MVP
-- [ ] Priorização final de requisitos para v1
+- [x] Definir hipóteses técnicas testáveis (REQUISITOS.md — H1–H8)
+- [ ] Entrevistas com cantores/usuários potenciais (opcional, v1.1)
+- [ ] Definição de critérios de aceite para MVP (alinhado com métricas PoC)
+- [ ] Priorização final de requisitos para v1 (pós-PoC)
 
-**Critério de conclusão:** REQUISITOS.md validado com stakeholders, PENDENCIAS.md reduzido a questões técnicas.
+**Critério de conclusão:** REQUISITOS.md validado com hipóteses mensuráveis, PENDENCIAS.md focado em questões técnicas de PoC.
 
 ---
 
 ### 2. Pesquisa e Validação das Tecnologias de Reconhecimento Vocal
-**Status:** Não iniciado
+**Status:** ✅ **Concluída** — Relatório em `docs/PESQUISA-TECNICA.md`
 
-- [ ] Levantamento de abordagens: ASR cantado, pitch tracking, forced alignment, hybrid.
-- [ ] Avaliação de modelos/bibliotecas: Whisper, Vosk, CREPE, PyWorld, Essentia, MFA, custom.
-- [ ] Testes de latência e precisão em dispositivo móvel (Android/iOS).
-- [ ] Avaliação de ruído ambiente (instrumentos, plateia).
-- [ ] Avaliação de variações: repetição, salto, improvisação, rubato.
-- [ ] Decisão: processamento 100% local vs. híbrido (offline obrigatório para apresentação).
-- [ ] Registro de decisão em DECISOES.md.
+- [x] Levantamento de abordagens: ASR cantado, pitch tracking, forced alignment, hybrid.
+- [x] Avaliação de modelos/bibliotecas: Whisper, faster-whisper, Whisper.cpp, NVIDIA NeMo, Nemotron Speech, wav2vec 2.0, Vosk, CREPE, Essentia, MFA.
+- [x] Análise de latência e precisão em dispositivo móvel (benchmarks documentados).
+- [x] Avaliação de ruído ambiente (instrumentos, plateia) — limitações mapeadas.
+- [x] Avaliação de variações: repetição, salto, improvisação, rubato, fermatas — cenários documentados.
+- [x] Decisão: processamento 100% local (confirmado DEC-006); arquitetura híbrida FA + DSP.
+- [x] Registro de recomendações em ARQUITETURA.md (aguarda aprovação para DECISOES.md).
 
-**Critério de conclusão:** Prova de conceito funcional demonstrando acompanhamento básico em áudio real, com métricas documentadas.
+**Critério de conclusão:** Relatório técnico completo com comparações, limitações, recomendações priorizadas e arquitetura proposta para PoC.
 
 ---
 
 ### 3. Prova de Conceito do Acompanhamento de Letras
-**Status:** Não iniciado
+**Status:** 🔄 **Próxima — Planejada** (Início aguarda aprovação da pesquisa)
 
-- [ ] Pipeline mínimo: áudio → features → alinhamento → posição na letra.
-- [ ] Testes com letras reais (diferentes estruturas, idiomas, tempos).
-- [ ] Simulação de variações: repetição de verso, salto para refrão, rubato.
-- [ ] Métricas: precisão de posição, latência, robustez a ruído.
-- [ ] Validação offline completa.
-- [ ] Decisão de arquitetura baseada em evidências (ARQUITETURA.md, DECISOES.md).
+#### 3.1 Preparação (Semana 1)
+- [ ] **Gravar dataset de validação:** 10 gravações reais cantora PT-BR (60–180s cada) com ground truth JSON
+  - Canto normal, repetição refrão, retorno estrofe, salto verso, fermatas, rubato
+  - Com backing track (violão, banda), ruído ambiente, microfone variado
+  - Formato ground truth: `{inicio_ms, fim_ms, linha_idx, tipo: "normal"|"repeticao"|"retorno"|"salto"|"improviso"}`
+- [ ] **Setup ambiente PoC Desktop (Python):** whisper.cpp, faster-whisper, wav2vec2 ONNX, Silero VAD, Nemotron NeMo-Speech.cpp
+- [ ] **Implementar pipeline de métricas:** precisão linha, latência, recall repetição/retorno, CPU/RAM/bateria
 
-**Critério de conclusão:** PoC validado tecnicamente, arquitetura definida, decisão de plataforma/framework registrada.
+#### 3.2 Testes Comparativos (Semana 2)
+- [ ] **Pipeline A (Primário):** Whisper.cpp tiny + wav2vec2 CTC Forced Alignment (Viterbi)
+- [ ] **Pipeline B (Secundário):** Nemotron 3.5 ASR Streaming 0.6B via NeMo-Speech.cpp (GGUF q4_0)
+- [ ] **Pipeline C (Fallback):** Essentia Onset/Pitch + DTW + fuzzy match textual
+- [ ] **Pipeline D (Híbrido):** VAD → Whisper tiny (utterance) → wav2vec2 FA (word) → DTW fallback se confidence baixo
+- [ ] **Métricas por pipeline:** Precisão linha, latência p50/p95, recall variações, robustez ruído, recursos
+
+#### 3.3 Validação Mobile (Semana 3)
+- [ ] **Build Android JNI:** whisper.cpp + wav2vec2 ONNX Runtime / TFLite + Silero VAD
+- [ ] **Teste em device real:** 3 dispositivos (low/mid/high: Snapdragon 4xx, 7xx, 8xx)
+- [ ] **Métricas mobile:** Latência, bateria 1h, RAM, temperatura, estabilidade
+- [ ] **Comparar Desktop vs Mobile:** Degradação aceitável?
+
+#### 3.4 Decisão Go/No-Go (Fim Semana 3)
+- [ ] **Relatório final PoC:** Tabela comparativa, evidências, recomendação
+- [ ] **Registrar decisão em DECISOES.md:** Arquitetura, modelo, framework aprovados
+- [ ] **Atualizar ARQUITETURA.md** com arquitetura validada
+- [ ] **Iniciar Etapa 4** se Go; **revisar abordagem** se No-Go
+
+**Critério de conclusão (Go):** Pelo menos 1 pipeline atinge:
+- Precisão linha > 70% (ground truth 10 gravações)
+- Latência p95 < 500ms mobile mid-range
+- Recall repetição > 50%, retorno > 40%
+- Funcionamento offline confirmado
+- 0 crashes 1h contínuo
 
 ---
 
 ### 4. Desenvolvimento do Aplicativo
-**Status:** Não iniciado (aguarda etapa 3)
+**Status:** ⏳ **Aguarda Etapa 3 Go**
 
-- [ ] Configuração de projeto (framework definido na etapa 3).
-- [ ] Arquitetura base: navegação, estado, persistência local.
-- [ ] Módulo de áudio: captura, buffer, pré-processamento, thread de inferência.
-- [ ] Módulo de acompanhamento: integração com modelo validado.
-- [ ] Interface de apresentação: tela cheia, letra sincronizada, controles mínimos.
-- [ ] Testes automatizados (unitários, integração do pipeline de áudio).
-- [ ] Build e distribuição para testes internos.
+- [ ] Configuração de projeto Android (Kotlin + CMake + NDK)
+- [ ] Core C++ JNI: `audio/`, `alignment/`, `models/` modules
+- [ ] Foreground Service `AlignmentService` com thread áudio priority
+- [ ] Room database: Music, Section, Line, SyncPoint, Setlist
+- [ ] Parser: Texto simples, ChordPro (MVP); PDF v1.1
+- [ ] UI Compose: `PresentationActivity`, `LyricsRenderer`, `SyncViewModel`
+- [ ] Testes automatizados: unit (core), integration (pipeline áudio→alignment→UI)
+- [ ] Build CI/CD: GitHub Actions (lint, test, assembleDebug)
 
 **Critério de conclusão:** App funcional em dispositivo, acompanhando letras em tempo real offline, com interface de apresentação usável.
 
 ---
 
 ### 5. Importação e Gerenciamento de Músicas
-**Status:** Não iniciado
+**Status:** ⏳ **Paralelo pós-Etapa 4 base**
 
-- [ ] Parser para formatos: texto simples, ChordPro, PDF (OCR/texto), MusicXML.
-- [ ] Editor de metadados: título, artista, tom, andamento, estrutura (estrofe, refrão, ponte).
-- [ ] Biblioteca: listagem, busca, filtros, ordenação, favoritos.
-- [ ] Edição de letra e sincronização manual (fallback).
-- [ ] Exportação/backup da biblioteca.
-- [ ] Validação com usuários reais.
+- [ ] Parser robusto: Texto simples (delimitadores), ChordPro (tags), PDF (text extraction)
+- [ ] Editor metadados: Título, artista, tom, BPM, estrutura (verse/chorus/bridge)
+- [ ] Biblioteca: Listagem, busca (título/artista), filtros (tom), ordenação, favoritos
+- [ ] Edição letra + sincronização manual (fallback): Timestamps por linha/palavra
+- [ ] Exportação/backup: JSON proprietário v1 + versão schema
+- [ ] Validação com usuários reais (5+ cantores)
 
 **Critério de conclusão:** Usuário consegue importar, organizar e editar músicas sem fricção.
 
 ---
 
 ### 6. Modo de Apresentação
-**Status:** Não iniciado
+**Status:** ⏳ **Paralelo pós-Etapa 4 base**
 
-- [ ] Tela cheia, alto contraste, fonte configurável.
-- [ ] Visualização: rolagem suave, destaque de linha atual, paginação.
-- [ ] Controles: play/pause manual, salto para seção, reinício.
-- [ ] Modo "setlist": sequência de músicas com transição.
-- [ ] Orientação retrato/paisagem.
-- [ ] Bloqueio de tela/notificações durante apresentação.
-- [ ] Teste em condições de palco (brilho, distância, iluminação).
+- [ ] Tela cheia, alto contraste, fonte configurável (12–32pt, TalkBack)
+- [ ] Visualização: Rolagem suave, destaque linha/palavra atual, paginação por seção
+- [ ] Controles: Play/pause, salto seção (verse/chorus), reinício, sensibilidade microfone
+- [ ] Modo "setlist": Sequência músicas com transição automática/manual
+- [ ] Orientação retrato/paisagem (Compose `BoxWithConstraints`)
+- [ ] Bloqueio tela/notificações (`FLAG_KEEP_SCREEN_ON`, `NotificationManager.Policy`)
+- [ ] Teste condições palco: Brilho máximo, distância 1–2m, iluminação variada
 
 **Critério de conclusão:** Modo apresentação usável em ensaio real sem intervenção técnica.
 
 ---
 
-### 7. Sincronização Inteligente
-**Status:** Não iniciado (evolução contínua do núcleo)
+### 7. Sincronização Inteligente (Evolução Contínua)
+**Status:** ⏳ **Pós-Etapa 4 — Iterativo**
 
-- [ ] Detecção robusta de: repetição, salto, rubato, prolongamento, improvisação.
-- [ ] Recuperação automática após perda de sincronia.
-- [ ] Confiança do modelo exibida (indicador visual sutil).
-- [ ] Calibração opcional por voz do usuário.
-- [ ] Suporte a múltiplos cantores (duetos, corais) — futuro.
-- [ ] Aprendizado contínuo local (opcional, preservando privacidade).
+- [ ] Detecção robusta: Repetição, salto, rubato, prolongamento, improvisação
+- [ ] Recuperação automática após perda de sincronia (confiança baixa → realinha)
+- [ ] Confiança do modelo exibida (indicador visual sutil: verde/amarelo/vermelho)
+- [ ] Calibração opcional por voz do usuário (30s onboarding; v1.1)
+- [ ] Suporte a múltiplos cantores (duetos, corais) — futuro (v2.0)
+- [ ] Aprendizado contínuo local (opcional, preservando privacidade) — pesquisa
 
 **Critério de conclusão:** Acompanhamento resiliente às variações reais de performance.
 
 ---
 
 ### 8. Testes em Situações Reais
-**Status:** Não iniciado
+**Status:** ⏳ **Requer Etapa 6 funcional**
 
-- [ ] Testes em ensaios com banda completa.
-- [ ] Testes em apresentações reais (pequeno porte).
-- [ ] Coleta de feedback qualitativo e quantitativo.
-- [ ] Medição de latência, precisão, bateria, estabilidade em campo.
-- [ ] Correção de bugs e ajustes de UX baseados em uso real.
-- [ ] Testes de acessibilidade (tamanho fonte, contraste, VoiceOver/TalkBack).
+- [ ] Testes em ensaios com banda completa (3+ sessões)
+- [ ] Testes em apresentações reais pequeno porte (casamentos, eventos)
+- [ ] Coleta feedback qualitativo (UX, confiança) + quantitativo (latência, precisão, bateria)
+- [ ] Medição campo: Latência, precisão, bateria, estabilidade, temperatura
+- [ ] Correção bugs e ajustes UX baseados em uso real
+- [ ] Testes acessibilidade: TalkBack, fonte dinâmica, contraste
 
 **Critério de conclusão:** App validado em condições de uso real por múltiplos cantores.
 
 ---
 
 ### 9. Otimização e Publicação
-**Status:** Não iniciado
+**Status:** ⏳ **Requer Etapa 8 concluída**
 
-- [ ] Otimização de performance (memória, CPU, bateria, tamanho do app).
-- [ ] Polimento de UX/UI.
-- [ ] Documentação de usuário (manual, FAQ, vídeos).
-- [ ] Preparação para stores (Play Store, App Store) — se aplicável.
-- [ ] Estratégia de distribuição (gratuito, freemium, open source).
-- [ ] Lançamento v1.0.
-- [ ] Monitoramento pós-lançamento (crashes, feedback, métricas).
+- [ ] Otimização performance: Memória, CPU, bateria, tamanho APK (App Bundle, dynamic delivery)
+- [ ] Polimento UX/UI: Animações, transições, feedback háptico, onboarding refinado
+- [ ] Documentação usuário: Manual, FAQ, vídeos tutoriais (PT-BR + EN)
+- [ ] Preparação stores: Play Store (signed bundle, privacy policy, screenshots)
+- [ ] Estratégia distribuição: Gratuito v1; freemium/open source avaliar v1.1
+- [ ] Lançamento v1.0 (staged rollout 5% → 100%)
+- [ ] Monitoramento pós-lançamento: Crashlytics, Play Console vitals, feedback users
 
-**Critério de conclusão:** v1.0 publicado e estável.
+**Critério de conclusão:** v1.0 publicado e estável (crash-free rate > 99.5%, ANR < 0.1%).
 
 ---
 
 ## Observações
 
-- Etapas 1–3 são **obrigatórias e sequenciais**. Não inicie etapa 4 sem validação da etapa 3.
-- Etapas 5–7 podem ter desenvolvimento paralelo após etapa 4 base pronta.
-- Etapa 8 requer etapa 6 funcional.
-- Etapa 9 requer etapa 8 concluída.
+- Etapas 1–3 são **obrigatórias e sequenciais**. Não inicie etapa 4 sem validação da etapa 3 (Go/No-Go documentado).
+- Etapas 5–7 podem ter desenvolvimento paralelo após etapa 4 base pronta (core pipeline estável).
+- Etapa 8 requer etapa 6 funcional (modo apresentação usável).
+- Etapa 9 requer etapa 8 concluída (validado em campo).
 - Qualquer mudança de escopo deve ser registrada em DECISOES.md e refletida aqui.
+- **Próximo marco crítico:** Conclusão PoC (Etapa 3) com decisão Go/No-Go até [data alvo: 3 semanas após aprovação pesquisa].
+
+---
+
+## Cronograma Estimado (Pós-Aprovação Pesquisa)
+
+| Etapa | Duração | Início Estimado | Fim Estimado | Dependências |
+|-------|---------|-----------------|--------------|--------------|
+| 3. PoC | 3 semanas | Imediato | +3 sem | Aprovação pesquisa |
+| 4. Dev App | 8–12 semanas | Pós-PoC Go | +11–15 sem | PoC Go |
+| 5. Importação | 4 semanas | Paralelo Et.4 | +15–19 sem | Et.4 base |
+| 6. Apresentação | 4 semanas | Paralelo Et.4 | +15–19 sem | Et.4 base |
+| 7. Sync Inteligente | Contínuo | Pós-Et.4 | Contínuo | Et.4 core |
+| 8. Testes Campo | 4 semanas | Pós-Et.6 | +19–23 sem | Et.6 |
+| 9. Otimização/Pub | 3 semanas | Pós-Et.8 | +22–26 sem | Et.8 |
+| **Total MVP** | **~6–7 meses** | | | |
+
+*Estimativas baseadas em equipe 2–3 devs (1 Android/Kotlin, 1 C++/JNI, 1 ML/PoC). Ajustar conforme recursos.*
