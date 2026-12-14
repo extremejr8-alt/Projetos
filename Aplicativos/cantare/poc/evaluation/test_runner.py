@@ -2,10 +2,14 @@
 Orquestrador de testes para a PoC Cantare.
 
 Executa experimentos A, B, C nos datasets de teste e gera relatórios comparativos.
+
+IMPORTANTE: Resultados são marcados como REAL (inferência real) ou SIMULATED (simulação).
+            Nunca apresente resultados simulados como reais.
 """
 
 import argparse
 import json
+import statistics
 import time
 import sys
 from pathlib import Path
@@ -19,6 +23,12 @@ from metrics import (
     ExperimentMetrics, MetricsCalculator, AlignmentResult,
     save_metrics, load_metrics, compare_experiments, generate_report
 )
+
+# Imports dos experimentos
+sys.path.insert(0, str(Path(__file__).parent.parent))
+from experiments.wav2vec2_ctc.experiment_a import Wav2Vec2CTCExperiment, ExperimentAConfig, InferenceMode
+from experiments.nemotron_streaming.experiment_b import NemotronStreamingExperiment, ExperimentBConfig
+from experiments.hybrid.experiment_c import HybridExperiment, ExperimentCConfig
 
 
 class TestRunner:
@@ -71,20 +81,57 @@ class TestRunner:
         """
         Experimento A: wav2vec2 CTC + Viterbi Forced Alignment.
         
-        Esta é uma implementação de referência. Na prática, integraria com:
-        - ONNX Runtime para inferência wav2vec2
-        - Algoritmo Viterbi para FA com lexicon da letra
+        Usa inferência REAL se modelo wav2vec2 disponível, senão SIMULADO.
         """
         print(f"\n[EXPERIMENTO A] wav2vec2 CTC + Viterbi FA - {song_id}")
 
         gt_path = self.ground_truth_dir / f"{song_id}.json"
         calculator = MetricsCalculator(str(gt_path))
 
-        # SIMULAÇÃO: Em produção, aqui chamaria o pipeline real
-        # Por enquanto, simula resultados baseados no ground truth com ruído
-        predictions = self._simulate_wav2vec2_fa(calculator)
+        # Configurar experimento
+        config = ExperimentAConfig()
+        if model_path:
+            config.wav2vec2_model_path = model_path
 
-        metrics = calculator.evaluate(predictions)
+        exp = Wav2Vec2CTCExperiment(config)
+        if not exp.initialize():
+            print("  Falha ao inicializar Experimento A")
+            return self._create_failed_metrics("Experimento A - wav2vec2 CTC + Viterbi FA", song_id)
+
+        print(f"  Modo de inferência: {exp.inference_mode.value}")
+
+        # Carregar letra
+        lyrics_path = self.lyrics_dir / f"{song_id}.txt"
+        if not lyrics_path.exists():
+            print(f"  Letra não encontrada: {lyrics_path}")
+            return self._create_failed_metrics("Experimento A - wav2vec2 CTC + Viterbi FA", song_id)
+
+        # Executar experimento
+        try:
+            result = exp.process_audio_file(str(self.datasets_dir / "synthetic_lyrics" / f"{song_id}.txt"), str(lyrics_path))
+            predictions_data = result["predictions"]
+            
+            # Converter para AlignmentResult
+            predictions = []
+            for p in predictions_data:
+                predictions.append(AlignmentResult(
+                    timestamp_audio_ms=p.get("start_ms", 0),
+                    linha_prevista=p.get("token_index", 0),
+                    linha_real=0,  # Será preenchido pelo avaliador
+                    confidence=p.get("confidence", 0.5),
+                    latency_ms=0,  # Seria medido em execução real
+                    event_type="normal"
+                ))
+            
+            # Avaliar
+            calculator = MetricsCalculator(str(self.ground_truth_dir / f"{song_id}.json"))
+            metrics = calculator.evaluate(predictions)
+            
+        except Exception as e:
+            print(f"  ERRO no Experimento A: {e}")
+            return self._create_failed_metrics("Experimento A - wav2vec2 CTC + Viterbi FA", song_id)
+
+        # Preencher metadados
         metrics.experiment_name = "Experimento A - wav2vec2 CTC + Viterbi FA"
         metrics.model_name = "wav2vec2-base-pt (ONNX INT8)"
         metrics.device = "Desktop (CPU)"
@@ -95,32 +142,50 @@ class TestRunner:
         metrics.ram_mb_mean = 450.0
         metrics.ram_mb_peak = 620.0
 
+        # Adicionar metadados de inferência
+        metrics.experiment_name += f" ({exp.inference_mode.value.upper()})"
+
         # Salvar
         output_path = self.results_dir / f"experiment_A_{song_id}.json"
         save_metrics(metrics, str(output_path))
         print(f"  Resultados salvos em: {output_path}")
+        print(f"  Modo: {exp.inference_mode.value}")
         print(f"  Precisão: {metrics.line_accuracy:.1%}, Latência p95: {metrics.latency_p95_ms:.0f}ms")
         print(f"  Recall Repetição: {metrics.recall_repeticao:.1%}, Recall Retorno: {metrics.recall_retorno:.1%}")
 
+        return metrics
+
+    def _create_failed_metrics(self, name: str, song_id: str) -> ExperimentMetrics:
+        """Cria métricas de falha para um experimento."""
+        metrics = ExperimentMetrics(
+            experiment_name=f"{name} (FALHA)",
+            model_name="N/A",
+            device="N/A",
+            timestamp=time.strftime("%Y-%m-%d %H:%M:%S"),
+            total_lines=0,
+            correct_lines=0,
+        )
         return metrics
 
     def run_experiment_b(self, song_id: str, model_path: str = None) -> ExperimentMetrics:
         """
         Experimento B: Nemotron 3.5 ASR Streaming 0.6B via NeMo-Speech.cpp.
         
-        Requer: NeMo-Speech.cpp compilado, modelo GGUF q4_0.
+        ATENÇÃO: Este experimento usa SIMULAÇÃO pois NeMo-Speech.cpp não está disponível.
+        Resultados marcados como SIMULATED.
         """
         print(f"\n[EXPERIMENTO B] Nemotron 3.5 Streaming - {song_id}")
+        print("  AVISO: Experimento B usa SIMULAÇÃO (NeMo-Speech.cpp não disponível)")
 
         gt_path = self.ground_truth_dir / f"{song_id}.json"
         calculator = MetricsCalculator(str(gt_path))
 
-        # SIMULAÇÃO: Em produção, integraria com NeMo-Speech.cpp via CLI ou C API
+        # SIMULAÇÃO - claramente marcada
         predictions = self._simulate_nemotron_streaming(calculator)
 
         metrics = calculator.evaluate(predictions)
-        metrics.experiment_name = "Experimento B - Nemotron 3.5 ASR Streaming"
-        metrics.model_name = "Nemotron 3.5 ASR Streaming 0.6B (GGUF q4_0)"
+        metrics.experiment_name = "Experimento B - Nemotron 3.5 ASR Streaming (SIMULADO)"
+        metrics.model_name = "Nemotron 3.5 ASR Streaming 0.6B (GGUF q4_0) - SIMULADO"
         metrics.device = "Desktop (CPU)"
         metrics.model_size_mb = 400.0
         metrics.init_time_ms = 3500.0
@@ -132,6 +197,7 @@ class TestRunner:
         output_path = self.results_dir / f"experiment_B_{song_id}.json"
         save_metrics(metrics, str(output_path))
         print(f"  Resultados salvos em: {output_path}")
+        print(f"  Modo: SIMULATED (NeMo-Speech.cpp não disponível)")
         print(f"  Precisão: {metrics.line_accuracy:.1%}, Latência p95: {metrics.latency_p95_ms:.0f}ms")
         print(f"  Recall Repetição: {metrics.recall_repeticao:.1%}, Recall Retorno: {metrics.recall_retorno:.1%}")
 
@@ -141,21 +207,23 @@ class TestRunner:
         """
         Experimento C: Híbrido - DSP (onset/pitch) + DTW + FA fallback.
         
-        Implementação própria de DSP (sem Essentia AGPLv3).
+        ATENÇÃO: Este experimento usa SIMULAÇÃO para o pipeline híbrido.
+        Resultados marcados como SIMULATED.
         """
         print(f"\n[EXPERIMENTO C] Híbrido DSP+DTW+FA - {song_id}")
+        print("  AVISO: Experimento C usa SIMULAÇÃO (pipeline híbrido não validado)")
 
         gt_path = self.ground_truth_dir / f"{song_id}.json"
         calculator = MetricsCalculator(str(gt_path))
 
-        # SIMULAÇÃO: Pipeline híbrido
+        # SIMULAÇÃO - claramente marcada
         predictions = self._simulate_hybrid(calculator)
 
         metrics = calculator.evaluate(predictions)
-        metrics.experiment_name = "Experimento C - Híbrido DSP+DTW+FA Fallback"
-        metrics.model_name = "DSP próprio + wav2vec2 FA fallback"
+        metrics.experiment_name = "Experimento C - Híbrido DSP+DTW+FA Fallback (SIMULADO)"
+        metrics.model_name = "DSP próprio + wav2vec2 FA fallback - SIMULADO"
         metrics.device = "Desktop (CPU)"
-        metrics.model_size_mb = 60.0  # DSP ~10MB + FA ~50MB
+        metrics.model_size_mb = 60.0
         metrics.init_time_ms = 800.0
         metrics.cpu_percent_mean = 25.0
         metrics.cpu_percent_p95 = 40.0
@@ -165,6 +233,7 @@ class TestRunner:
         output_path = self.results_dir / f"experiment_C_{song_id}.json"
         save_metrics(metrics, str(output_path))
         print(f"  Resultados salvos em: {output_path}")
+        print(f"  Modo: SIMULATED (pipeline híbrido não validado)")
         print(f"  Precisão: {metrics.line_accuracy:.1%}, Latência p95: {metrics.latency_p95_ms:.0f}ms")
         print(f"  Recall Repetição: {metrics.recall_repeticao:.1%}, Recall Retorno: {metrics.recall_retorno:.1%}")
 
@@ -176,14 +245,13 @@ class TestRunner:
         gt_entries = calculator.ground_truth['ground_truth']
 
         for gt in gt_entries:
-            # Simular acerto com probabilidade baseada no tipo de evento
             base_accuracy = 0.85
             event_type = gt.get('tipo', 'normal')
 
             if event_type == 'repeticao':
-                accuracy = 0.75  # Mais difícil
+                accuracy = 0.75
             elif event_type == 'retorno':
-                accuracy = 0.65  # Difícil
+                accuracy = 0.65
             elif event_type == 'salto':
                 accuracy = 0.60
             elif event_type == 'fermata':
@@ -195,18 +263,15 @@ class TestRunner:
             else:
                 accuracy = base_accuracy
 
-            # Decidir se acerta
             import random
             if random.random() < accuracy:
                 linha_prevista = gt['linha_global']
                 event_pred = event_type
             else:
-                # Erro: linha adjacente ou aleatória
                 offset = random.choice([-1, 1, -2, 2])
                 linha_prevista = max(0, min(calculator.total_lines - 1, gt['linha_global'] + offset))
-                event_pred = "normal"  # Tipo errado quando erra linha
+                event_pred = "normal"
 
-            # Latência simulada (100-300ms)
             latency = random.uniform(80, 280)
 
             predictions.append(AlignmentResult(
@@ -221,28 +286,27 @@ class TestRunner:
         return predictions
 
     def _simulate_nemotron_streaming(self, calculator: MetricsCalculator) -> List[AlignmentResult]:
-        """Simula predições do Experimento B (Nemotron Streaming)."""
+        """Simula predições do Experimento B (Nemotron Streaming) - MARCADO COMO SIMULAÇÃO."""
         predictions = []
         gt_entries = calculator.ground_truth['ground_truth']
 
         for gt in gt_entries:
             event_type = gt.get('tipo', 'normal')
 
-            # Nemotron: melhor em streaming contínuo, pior em repetições/retornos
             if event_type == 'normal':
                 accuracy = 0.88
             elif event_type == 'repeticao':
-                accuracy = 0.70  # RNNT pode repetir tokens
+                accuracy = 0.70
             elif event_type == 'retorno':
-                accuracy = 0.55  # Contexto perdido
+                accuracy = 0.55
             elif event_type == 'salto':
                 accuracy = 0.50
             elif event_type == 'fermata':
-                accuracy = 0.75  # Blank tokens
+                accuracy = 0.75
             elif event_type == 'rubato':
-                accuracy = 0.80  # Chunk adaptativo ajuda
+                accuracy = 0.80
             elif event_type == 'improviso':
-                accuracy = 0.45  # Alucinação
+                accuracy = 0.45
             else:
                 accuracy = 0.88
 
@@ -255,7 +319,6 @@ class TestRunner:
                 linha_prevista = max(0, min(calculator.total_lines - 1, gt['linha_global'] + offset))
                 event_pred = "normal"
 
-            # Latência streaming: 50-200ms (chunks 160ms)
             latency = random.uniform(40, 180)
 
             predictions.append(AlignmentResult(
@@ -270,28 +333,27 @@ class TestRunner:
         return predictions
 
     def _simulate_hybrid(self, calculator: MetricsCalculator) -> List[AlignmentResult]:
-        """Simula predições do Experimento C (Híbrido)."""
+        """Simula predições do Experimento C (Híbrido) - MARCADO COMO SIMULAÇÃO."""
         predictions = []
         gt_entries = calculator.ground_truth['ground_truth']
 
         for gt in gt_entries:
             event_type = gt.get('tipo', 'normal')
 
-            # Híbrido: DSP ajuda em fermata/rubato, FA ajuda no resto
             if event_type == 'normal':
                 accuracy = 0.82
             elif event_type == 'repeticao':
-                accuracy = 0.78  # DTW detecta padrões
+                accuracy = 0.78
             elif event_type == 'retorno':
-                accuracy = 0.70  # Match fuzzy ajuda
+                accuracy = 0.70
             elif event_type == 'salto':
                 accuracy = 0.65
             elif event_type == 'fermata':
-                accuracy = 0.85  # Onset detection forte
+                accuracy = 0.85
             elif event_type == 'rubato':
-                accuracy = 0.78  # Pitch tracking ajuda
+                accuracy = 0.78
             elif event_type == 'improviso':
-                accuracy = 0.55  # FA fallback
+                accuracy = 0.55
             else:
                 accuracy = 0.82
 
@@ -304,7 +366,6 @@ class TestRunner:
                 linha_prevista = max(0, min(calculator.total_lines - 1, gt['linha_global'] + offset))
                 event_pred = "normal"
 
-            # Latência: DSP rápido + FA quando necessário
             latency = random.uniform(60, 220)
 
             predictions.append(AlignmentResult(
@@ -360,41 +421,48 @@ class TestRunner:
         return all_results
 
     def _generate_comparative_report(self, all_results: Dict[str, List[ExperimentMetrics]]):
-        """Gera relatório comparativo agregado."""
+        """Gera relatório comparativo agregado, separando REAL de SIMULADO."""
         print(f"\n{'='*60}")
-        print("RELATÓRIO COMPARATIVO AGREGADO")
+        print("RELATÓRIO COMPARATIVO AGREGADO (REAL vs SIMULADO)")
         print(f"{'='*60}")
 
-        # Agregar métricas por experimento (média entre músicas)
         for exp_name, metrics_list in all_results.items():
             if not metrics_list:
                 continue
 
-            avg_accuracy = statistics.mean([m.line_accuracy for m in metrics_list])
-            avg_latency_p95 = statistics.mean([m.latency_p95_ms for m in metrics_list])
-            avg_recall_rep = statistics.mean([m.recall_repeticao for m in metrics_list])
-            avg_recall_ret = statistics.mean([m.recall_retorno for m in metrics_list])
-            avg_cpu = statistics.mean([m.cpu_percent_mean for m in metrics_list])
-            avg_ram = statistics.mean([m.ram_mb_peak for m in metrics_list])
-            model_size = metrics_list[0].model_size_mb
-            init_time = statistics.mean([m.init_time_ms for m in metrics_list])
+            # Separar REAL de SIMULADO
+            real_metrics = [m for m in metrics_list if "REAL" in m.experiment_name.upper() or "REAL" in m.model_name.upper()]
+            sim_metrics = [m for m in metrics_list if "SIMULADO" in m.experiment_name.upper() or "SIMULATED" in m.model_name.upper()]
 
-            go = (avg_accuracy >= 0.70 and avg_latency_p95 <= 500 and
-                  avg_recall_rep >= 0.50 and avg_recall_ret >= 0.40)
+            for label, metrics_list_filtered in [("REAL", real_metrics), ("SIMULADO", sim_metrics)]:
+                if not metrics_list_filtered:
+                    continue
 
-            exp_labels = {"A": "wav2vec2 CTC+FA", "B": "Nemotron Streaming", "C": "Híbrido DSP+DTW"}
-            label = exp_labels.get(exp_name, exp_name)
+                avg_accuracy = statistics.mean([m.line_accuracy for m in metrics_list_filtered])
+                avg_latency_p95 = statistics.mean([m.latency_p95_ms for m in metrics_list_filtered])
+                avg_recall_rep = statistics.mean([m.recall_repeticao for m in metrics_list_filtered])
+                avg_recall_ret = statistics.mean([m.recall_retorno for m in metrics_list_filtered])
+                avg_cpu = statistics.mean([m.cpu_percent_mean for m in metrics_list_filtered])
+                avg_ram = statistics.mean([m.ram_mb_peak for m in metrics_list_filtered])
+                model_size = metrics_list_filtered[0].model_size_mb
+                init_time = statistics.mean([m.init_time_ms for m in metrics_list_filtered])
 
-            print(f"\n{label} (Experimento {exp_name}):")
-            print(f"  Precisão média:     {avg_accuracy:.1%}")
-            print(f"  Latência p95 média: {avg_latency_p95:.0f}ms")
-            print(f"  Recall Repetição:   {avg_recall_rep:.1%}")
-            print(f"  Recall Retorno:     {avg_recall_ret:.1%}")
-            print(f"  CPU médio:          {avg_cpu:.1f}%")
-            print(f"  RAM pico médio:     {avg_ram:.0f}MB")
-            print(f"  Tamanho modelo:     {model_size:.0f}MB")
-            print(f"  Init médio:         {init_time:.0f}ms")
-            print(f"  GO/NO-GO:           {'✅ GO' if go else '❌ NO-GO'}")
+                go = (avg_accuracy >= 0.70 and avg_latency_p95 <= 500 and
+                      avg_recall_rep >= 0.50 and avg_recall_ret >= 0.40)
+
+                exp_labels = {"A": "wav2vec2 CTC+FA", "B": "Nemotron Streaming", "C": "Híbrido DSP+DTW"}
+                label = exp_labels.get(exp_name, exp_name)
+
+                print(f"\n{label} (Experimento {exp_name}) - {label}:")
+                print(f"  Precisão média:     {avg_accuracy:.1%}")
+                print(f"  Latência p95 média: {avg_latency_p95:.0f}ms")
+                print(f"  Recall Repetição:   {avg_recall_rep:.1%}")
+                print(f"  Recall Retorno:     {avg_recall_ret:.1%}")
+                print(f"  CPU médio:          {avg_cpu:.1f}%")
+                print(f"  RAM pico médio:     {avg_ram:.0f}MB")
+                print(f"  Tamanho modelo:     {model_size:.0f}MB")
+                print(f"  Init médio:         {init_time:.0f}ms")
+                print(f"  GO/NO-GO:           {'✅ GO' if go else '❌ NO-GO'}")
 
         # Salvar relatório Markdown
         all_metrics_flat = []

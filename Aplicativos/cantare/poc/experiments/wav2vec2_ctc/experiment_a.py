@@ -12,21 +12,46 @@ Requisitos:
 - wav2vec2-base-pt ONNX (exportado de jonatasgrosman/wav2vec2-large-xlsr-53-portuguese)
 - Silero VAD ONNX
 - Lexicon PT-BR (vocab do modelo)
+
+NOTA: Este experimento requer o modelo wav2vec2-base-pt.onnx em models/.
+      Para exportar: pip install optimum[onnx] && optimum-cli export onnx --model jonatasgrosman/wav2vec2-large-xlsr-53-portuguese models/
+      O modelo NÃO está incluído no repositório devido ao tamanho.
 """
 
 import numpy as np
-import onnxruntime as ort
 from pathlib import Path
 from typing import List, Dict, Tuple, Optional
 from dataclasses import dataclass
 import json
 import time
+from enum import Enum
+
+class InferenceMode(Enum):
+    """Modo de inferência utilizado."""
+    REAL = "real"           # Inferência real com modelo carregado
+    SIMULATED = "simulated" # Simulação para testes sem modelo
+    UNAVAILABLE = "unavailable"  # Modelo não disponível
+
+# Import opcional do onnxruntime
+try:
+    import onnxruntime as ort
+    ORT_AVAILABLE = True
+except ImportError:
+    ort = None
+    ORT_AVAILABLE = False
 
 # Imports locais
 import sys
 sys.path.insert(0, str(Path(__file__).parent.parent.parent.parent))
 from alignment.forced_aligner.viterbi_aligner import ViterbiAligner, LexiconConverter
 from audio.capture.audio_capture import AudioConfig, AudioChunk, DesktopAudioCapture, AudioPreprocessor, VADProcessor
+
+
+class InferenceMode(Enum):
+    """Modo de inferência utilizado."""
+    REAL = "real"           # Inferência real com modelo carregado
+    SIMULATED = "simulated" # Simulação para testes sem modelo
+    UNAVAILABLE = "unavailable"  # Modelo não disponível
 
 
 @dataclass
@@ -53,21 +78,38 @@ class Wav2Vec2CTCExperiment:
         self.lexicon = None
         self.preprocessor = None
         self.audio_capture = None
+        self.inference_mode = InferenceMode.UNAVAILABLE
 
     def initialize(self) -> bool:
-        """Inicializa modelos e componentes."""
+        """Inicializa modelos e componentes.
+        
+        Returns:
+            True se inicialização bem-sucedida (modelo real ou simulação),
+            False se falha crítica.
+        """
         print("Inicializando Experimento A...")
 
-        # 1. wav2vec2 ONNX
-        try:
-            self.session = ort.InferenceSession(
-                self.config.wav2vec2_model_path,
-                providers=['CPUExecutionProvider']
-            )
-            print(f"  wav2vec2 carregado: {self.config.wav2vec2_model_path}")
-        except Exception as e:
-            print(f"  ERRO wav2vec2: {e}")
-            return False
+        # 1. wav2vec2 ONNX - tentar carregar modelo real
+        model_path = Path(self.config.wav2vec2_model_path)
+        if model_path.exists() and ORT_AVAILABLE:
+            try:
+                self.session = ort.InferenceSession(
+                    str(model_path),
+                    providers=['CPUExecutionProvider']
+                )
+                print(f"  wav2vec2 carregado (REAL): {model_path}")
+                self.inference_mode = InferenceMode.REAL
+            except Exception as e:
+                print(f"  ERRO ao carregar wav2vec2 real: {e}")
+                print(f"  Fallback para modo SIMULADO")
+                self.inference_mode = InferenceMode.SIMULATED
+        else:
+            if not ORT_AVAILABLE:
+                print(f"  onnxruntime não disponível (não instalado ou incompatível com a plataforma)")
+            else:
+                print(f"  Modelo não encontrado: {model_path}")
+            print(f"  Modo SIMULADO ativado (para testes de estrutura)")
+            self.inference_mode = InferenceMode.SIMULATED
 
         # 2. VAD
         self.vad = VADProcessor(self.config.vad_model_path, self.config.vad_threshold)
@@ -76,7 +118,7 @@ class Wav2Vec2CTCExperiment:
         # 3. Aligner & Lexicon
         self.aligner = ViterbiAligner()
         self.lexicon = LexiconConverter(self.config.vocab_path)
-        print(f"  Lexicon: {'custom' if self.config.vocab_path else 'default'}")
+        print(f"  Lexicon: {'custom' if Path(self.config.vocab_path).exists() else 'default'}")
 
         # 4. Preprocessor
         self.preprocessor = AudioPreprocessor(self.config.sample_rate)
@@ -108,6 +150,9 @@ class Wav2Vec2CTCExperiment:
     def process_audio_file(self, audio_path: str, lyrics_path: str) -> Dict:
         """
         Processa arquivo de áudio completo (modo batch para validação).
+        
+        Returns:
+            Dict com predições, metadados e modo de inferência utilizado.
         """
         import soundfile as sf
 
@@ -121,7 +166,6 @@ class Wav2Vec2CTCExperiment:
         if sr != self.config.sample_rate:
             from audio.capture.audio_capture import AudioPreprocessor
             preprocessor = AudioPreprocessor(self.config.sample_rate)
-            # Simular chunk para resample
             class MockChunk:
                 def __init__(self, data, sr):
                     self.data = data.reshape(-1, 1)
@@ -154,8 +198,12 @@ class Wav2Vec2CTCExperiment:
                 if len(chunk) < chunk_samples:
                     chunk = np.pad(chunk, (0, chunk_samples - len(chunk)))
 
-                # Inferência wav2vec2
-                ctc_logits = self._run_wav2vec2(chunk)
+                # Inferência wav2vec2 (real ou simulada)
+                if self.inference_mode == InferenceMode.REAL:
+                    ctc_logits = self._run_wav2vec2(chunk)
+                else:
+                    ctc_logits = self._simulate_wav2vec2_logits(chunk)
+                
                 ctc_probs = self._logits_to_probs(ctc_logits)
 
                 # Viterbi Alignment
@@ -170,16 +218,46 @@ class Wav2Vec2CTCExperiment:
             "predictions": all_predictions,
             "lyrics_lines": lyrics_lines,
             "target_tokens": target_tokens,
-            "num_segments": len(segments)
+            "num_segments": len(segments),
+            "inference_mode": self.inference_mode.value,
+            "model_path": str(Path(self.config.wav2vec2_model_path)) if self.inference_mode == InferenceMode.REAL else "SIMULATED"
         }
 
     def _run_wav2vec2(self, audio_chunk: np.ndarray) -> np.ndarray:
-        """Executa inferência wav2vec2 ONNX."""
+        """Executa inferência wav2vec2 ONNX real.
+        
+        Requer que self.session esteja inicializada (InferenceMode.REAL).
+        """
+        if self.session is None:
+            raise RuntimeError("Sessão ONNX não inicializada. Verifique se o modelo foi carregado.")
+        
         # wav2vec2 espera (batch, sequence)
         input_data = audio_chunk.reshape(1, -1).astype(np.float32)
         outputs = self.session.run(None, {'input': input_data})
-        # Retorna logits (T, V)
-        return outputs[0][0]  # Assumindo output shape (1, T, V)
+        # Retorna logits (T, V) - assumindo output shape (1, T, V)
+        return outputs[0][0]
+
+    def _simulate_wav2vec2_logits(self, audio_chunk: np.ndarray) -> np.ndarray:
+        """Simula logits do wav2vec2 para testes sem modelo real.
+        
+        Gera logits aleatórios com estrutura compatível (T frames x V vocab).
+        """
+        # Estimar número de frames (assumindo 20ms por frame)
+        frame_duration_ms = 20.0
+        chunk_duration_ms = len(audio_chunk) / self.config.sample_rate * 1000
+        n_frames = max(1, int(chunk_duration_ms / frame_duration_ms))
+        
+        # Vocabulário típico do wav2vec2: ~1000-3000 tokens
+        vocab_size = 1024
+        
+        # Gerar logits com alguma estrutura (não puramente aleatórios)
+        # Simular que alguns tokens têm probabilidade maior
+        logits = np.random.randn(n_frames, vocab_size).astype(np.float32) * 0.5
+        
+        # Adicionar viés para blank token (id 0) ser mais provável
+        logits[:, 0] += 2.0
+        
+        return logits
 
     def _logits_to_probs(self, logits: np.ndarray) -> np.ndarray:
         """Converte logits para probabilidades (softmax)."""
@@ -217,6 +295,7 @@ class Wav2Vec2CTCExperiment:
         # Carregar letra
         lyrics_lines, target_tokens = self.load_lyrics(lyrics_path)
         print(f"Letra carregada: {len(lyrics_lines)} linhas, {len(target_tokens)} tokens")
+        print(f"Modo de inferência: {self.inference_mode.value}")
 
         # Iniciar captura
         if not self.audio_capture.start():
@@ -252,7 +331,10 @@ class Wav2Vec2CTCExperiment:
 
                 if buffer_fill >= chunk_samples:
                     # Processar chunk completo
-                    ctc_logits = self._run_wav2vec2(buffer)
+                    if self.inference_mode == InferenceMode.REAL:
+                        ctc_logits = self._run_wav2vec2(buffer)
+                    else:
+                        ctc_logits = self._simulate_wav2vec2_logits(buffer)
                     ctc_probs = self._logits_to_probs(ctc_logits)
                     path = self.aligner.align(ctc_probs, target_tokens)
 
@@ -300,11 +382,15 @@ def run_experiment_a_cli():
         print("Falha na inicialização")
         return 1
 
+    print(f"\nModo de inferência: {exp.inference_mode.value}")
+
     if args.realtime:
         predictions = exp.run_realtime(args.lyrics, args.duration)
+        result_data = {"predictions": predictions, "inference_mode": exp.inference_mode.value}
     else:
         result = exp.process_audio_file(args.audio, args.lyrics)
         predictions = result["predictions"]
+        result_data = result
 
     # Salvar resultados
     output_path = Path(args.output)
@@ -313,11 +399,12 @@ def run_experiment_a_cli():
         json.dump({
             "experiment": "A",
             "config": asdict(config),
-            "predictions": predictions,
+            "inference_mode": exp.inference_mode.value,
+            "result": result_data,
             "timestamp": time.strftime("%Y-%m-%d %H:%M:%S")
         }, f, indent=2, default=str)
 
-    print(f"Resultados salvos em: {output_path}")
+    print(f"Resultados salvos em: {args.output}")
     return 0
 
 
