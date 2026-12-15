@@ -1,0 +1,41 @@
+# Decisões
+
+## 2026-12-15 — Pacotes Python usam `__init__.py`
+
+A solicitação listou `init.py`, mas o formato convencional e reconhecido pelo Python é `__init__.py`; foi usado para permitir importação de pacote. Sem código funcional adicional.
+
+## 2026-12-15 — Dependências fixadas
+
+A auditoria fixou as seis dependências solicitadas conforme versões instaladas, em `requirements.txt` e `pyproject.toml`. HTTPX consta como dependência principal por ter sido solicitado na instalação inicial; Pytest permanece extra de teste em `pyproject.toml`.
+
+## 2026-12-15 — Testes da fundação
+
+Testes diretos validam import, versão, YAMLs e campos essenciais da configuração. Nenhum componente funcional foi criado.
+
+## 2026-12-15 — Git somente local
+
+Git inicializado no projeto, sem remoto e sem commit, conforme solicitado.
+
+## 2026-12-15 — Configuração tipada e caminhos do projeto
+
+Pydantic valida seções e limites numéricos; YAML é lido com `safe_load`. Caminhos relativos ancoram no diretório raiz configurado, evitando dependência de separadores específicos de plataforma.
+
+## 2026-12-15 — SQLite nativo sem schema de domínio
+
+`sqlite3` da biblioteca padrão reduz dependências. Inicialização habilita foreign keys e tenta WAL, sem criar tabelas de workflow. Transações usam context manager; falhas revertem automaticamente.
+
+## 2026-12-15 — Status por HTTP e shutdown Uvicorn
+
+O comando status verifica `/health` e `/api/v1/system/info`; não tenta adivinhar PID/serviço em plataformas diferentes. `uvicorn.Server.should_exit` recebe SIGTERM/SIGINT para deixar lifespan encerrar recursos.
+
+## 2026-12-15 — Gerenciamento do processo por sistema operacional
+
+Não adotar PID file ou daemonização própria como solução multiplataforma. Delegar boot/restart ao supervisor disponível (Termux:runit/Termux:Boot, systemd ou Windows Service Control Manager) e expor readiness pela API. Android pode suspender processos independentemente da aplicação.
+
+## 2026-12-15 — Dados SQLite no armazenamento privado
+
+Manter DB em filesystem privado do Debian/Termux; não presumir lock/WAL corretos em armazenamento compartilhado Android. Backup antes de upgrade.
+
+## 2026-12-15 — Lifespan e health readiness
+
+Uma instância `Application` coordena configuração, logging e banco. FastAPI lifespan chama os mesmos métodos; `/health` verifica aplicação e banco, enquanto `/api/v1/system/info` expõe apenas nome, versão e estado.

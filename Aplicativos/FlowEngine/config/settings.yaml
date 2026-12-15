@@ -1,0 +1,20 @@
+project:
+  name: FlowEngine
+  version: 0.1.0
+api:
+  host: 127.0.0.1
+  port: 8000
+storage:
+  sqlite_path: data/flowengine.db
+  timeout_seconds: 5
+logging:
+  config_path: config/logging.yaml
+  file_path: logs/flowengine.log
+  level: INFO
+execution:
+  enabled: false
+  max_concurrent_workflows: 2
+  max_concurrent_tasks: 4
+monitoring:
+  enabled: false
+  health_check_interval_seconds: 30

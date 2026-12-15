@@ -1,0 +1,99 @@
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Any
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+
+class ProjectSettings(BaseModel):
+    name: str = "FlowEngine"
+    version: str = "0.1.0"
+
+
+class APISettings(BaseModel):
+    host: str = "127.0.0.1"
+    port: int = Field(default=8000, ge=1, le=65535)
+
+
+class StorageSettings(BaseModel):
+    sqlite_path: Path = Path("data/flowengine.db")
+    timeout_seconds: float = Field(default=5.0, gt=0)
+
+
+class LoggingSettings(BaseModel):
+    config_path: Path = Path("config/logging.yaml")
+    file_path: Path = Path("logs/flowengine.log")
+    level: str = "INFO"
+
+
+class ExecutionSettings(BaseModel):
+    enabled: bool = False
+    max_concurrent_workflows: int = Field(default=2, ge=1)
+    max_concurrent_tasks: int = Field(default=4, ge=1)
+
+
+class MonitoringSettings(BaseModel):
+    enabled: bool = False
+    health_check_interval_seconds: int = Field(default=30, ge=1)
+
+
+class Settings(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    project: ProjectSettings = Field(default_factory=ProjectSettings)
+    api: APISettings = Field(default_factory=APISettings)
+    storage: StorageSettings = Field(default_factory=StorageSettings)
+    logging: LoggingSettings = Field(default_factory=LoggingSettings)
+    execution: ExecutionSettings = Field(default_factory=ExecutionSettings)
+    monitoring: MonitoringSettings = Field(default_factory=MonitoringSettings)
+    base_dir: Path = Field(default_factory=Path.cwd, exclude=True)
+
+    def resolve_path(self, value: Path) -> Path:
+        return value if value.is_absolute() else (self.base_dir / value).resolve()
+
+    @property
+    def database_path(self) -> Path:
+        return self.resolve_path(self.storage.sqlite_path)
+
+    @property
+    def log_path(self) -> Path:
+        return self.resolve_path(self.logging.file_path)
+
+    @classmethod
+    def load(cls, config_path: str | Path | None = None, *, base_dir: str | Path | None = None) -> "Settings":
+        path = Path(config_path).expanduser() if config_path is not None else Path("config/settings.yaml")
+        root = Path(base_dir).expanduser().resolve() if base_dir is not None else (path.resolve().parent.parent if path.is_absolute() else Path.cwd())
+        if not path.is_absolute():
+            path = root / path
+        raw: dict[str, Any] = {}
+        if path.exists():
+            try:
+                loaded = yaml.safe_load(path.read_text(encoding="utf-8"))
+            except (OSError, yaml.YAMLError) as exc:
+                raise ValueError(f"Não foi possível carregar configuração {path}: {exc}") from exc
+            if loaded is not None and not isinstance(loaded, dict):
+                raise ValueError(f"Configuração deve ser um mapa YAML: {path}")
+            raw = loaded or {}
+
+        env_fields = {
+            "FLOWENGINE_PROJECT_NAME": ("project", "name"),
+            "FLOWENGINE_PROJECT_VERSION": ("project", "version"),
+            "FLOWENGINE_API_HOST": ("api", "host"),
+            "FLOWENGINE_API_PORT": ("api", "port"),
+            "FLOWENGINE_STORAGE_SQLITE_PATH": ("storage", "sqlite_path"),
+            "FLOWENGINE_STORAGE_TIMEOUT_SECONDS": ("storage", "timeout_seconds"),
+            "FLOWENGINE_LOGGING_FILE_PATH": ("logging", "file_path"),
+            "FLOWENGINE_LOGGING_LEVEL": ("logging", "level"),
+        }
+        for variable, (section, field) in env_fields.items():
+            if variable in os.environ:
+                if section in raw and not isinstance(raw[section], dict):
+                    raise ValueError(f"Seção de configuração inválida: {section}")
+                raw.setdefault(section, {})[field] = os.environ[variable]
+        try:
+            return cls.model_validate({**raw, "base_dir": root})
+        except ValidationError as exc:
+            raise ValueError(f"Configuração inválida em {path}: {exc}") from exc
