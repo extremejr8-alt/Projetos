@@ -1,0 +1,25 @@
+# Roadmap
+
+Etapas planejadas; nenhuma funcionalidade posterior à estrutura inicial é considerada implementada.
+
+1. **Fundação** — estrutura, ambiente Python, configurações e documentação. Estrutura auditada; dependências fixadas e testes básicos aprovados.
+2. **Núcleo mínimo** — definir modelos e contratos de workflows, com testes.
+3. **Execução** — desenhar e validar execução controlada, concorrência e tratamento de falhas.
+4. **Persistência e API** — avaliar SQLite e endpoints necessários, preservando operação local.
+5. **Monitoramento e segurança** — adicionar somente controles e observabilidade justificados.
+6. **Integração Finance Agent LI** — especificar contratos e integração após validação do núcleo.
+7. **Editor visual** — avaliar interface visual após estabilizar contratos e API.
+
+Critérios, escopo e ordem poderão ser ajustados com evidências e decisões futuras.
+
+## Fase 1.3 — Process lifecycle
+
+Shutdown SIGTERM/SIGINT, status via API e diagnóstico portátil implementados e testados em Linux ARM64/musl. Aprovação para implantação J4 ainda depende da validação no hardware, que não estava disponível.
+
+## Fase 1.2 — Preparação J4
+
+Auditoria host/documentação inicial concluída. Métricas são apenas do container Linux ARM64/musl e não qualificam o J4. Deployment bloqueado até validação no aparelho e correção/teste do shutdown graceful. Supervisor recomendado é específico do SO, não PID file portátil.
+
+## Fase 1.1 — Core foundation
+
+Configuração, SQLite básico, logging rotativo, lifecycle, health API e CLI implementados e cobertos por testes nesta etapa. A inicialização/check CLI foi executada com sucesso. O comando `start` tem configuração de serviço e ajuda validadas; um servidor persistente ainda precisa de validação manual. Isso não conclui motor de workflows ou persistência de domínio.
