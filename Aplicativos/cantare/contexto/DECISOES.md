@@ -190,7 +190,17 @@ Toda decisão técnica relevante deve ser registrada aqui com: **data**, **conte
 
 ---
 
-## Como Registrar Novas Decisões
+### DEC-015: Build Android Debug
+- **Data:** 14/12/2026
+- **Contexto:** Corrigir a configuração Gradle/Kotlin para produzir APK debug.
+- **Alternativas:** Manter dependências não compatíveis; alinhar imports e APIs ao Compose/Material3 já instalado.
+- **Decisão:** Manter Kotlin 1.9.22, Compose Compiler 1.5.10, Material3 1.1.2; usar `State<List<Song>>` Compose direto, retirar estado de Scaffold não utilizado.
+- **Justificativa:** Compatibilidade confirmada por `assembleDebug` bem-sucedido; sem atualizações de plugin/dependência desnecessárias.
+- **Impacto:** APK debug gerado. A interface atual permanece incompleta: criação/edição/exclusão de músicas ainda não conectadas.
+
+---
+
+## Como Registrar Novas Decisões**
 
 Use o formato:
 

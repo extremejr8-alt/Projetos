@@ -2,6 +2,21 @@
 
 ## Questões em Aberto
 
+### PEND-015: Validar APK debug em dispositivo
+- **Status:** 🔄 Aberta
+- **Pergunta:** O APK instala e inicia corretamente em um dispositivo Android API 24+?
+- **Contexto:** Build `assembleDebug` concluído, sem teste de instalação/execução.
+- **Dependências:** Dispositivo Android ou emulador disponível.
+- **Critério de decisão:** Instalar APK, abrir app, verificar tela e logs sem crash.
+- **Responsável:** Validação Android.
+- **Prazo:** Antes de distribuir APK a testadores.
+
+---
+
+Toda dúvida técnica, dependência externa, risco ou decisão pendente deve ser registrada aqui. Quando resolvida, mova para DECISOES.md com referência.
+
+---
+
 Toda dúvida técnica, dependência externa, risco ou decisão pendente deve ser registrada aqui. Quando resolvida, mova para DECISOES.md com referência.
 
 ---

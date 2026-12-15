@@ -202,4 +202,4 @@
 
 ## Última Atualização
 
-**14/12/2026** — **Etapa 5 em andamento**. Android app estruturalmente completo com APK debug instalável. Inferência real bloqueada por ausência de modelo ONNX (plataforma incompatível). Próximo: executar notebook Kaggle para exportar modelo, copiar para projeto, testar inferência real, gerar keystore, assinar Release, publicar GitHub Release.
+**14/12/2026** — Build Android debug revalidado: `assembleDebug` concluído com sucesso usando JDK 21; APK em `android/app/build/outputs/apk/debug/app-debug.apk`. Corrigidas incompatibilidades de imports/estado Compose e removidos imports/API não disponíveis. APK não foi instalado em dispositivo. A interface desta variante ainda tem ações sem implementação; inferência real continua bloqueada pela ausência de modelo ONNX.

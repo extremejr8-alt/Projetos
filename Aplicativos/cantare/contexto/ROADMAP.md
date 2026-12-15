@@ -96,7 +96,7 @@ O desenvolvimento do Cantare segue uma abordagem baseada em **validação antes 
 ---
 
 ### 4. Desenvolvimento do Aplicativo
-**Status:** ⏳ **Aguarda Etapa 3 Go**
+**Status:** ⏳ **Aguarda Etapa 3 Go** (infraestrutura Android preexistente; APK debug recompilado em 14/12/2026, ainda não validado em dispositivo)
 
 - [ ] Configuração de projeto Android (Kotlin + CMake + NDK)
 - [ ] Core C++ JNI: `audio/`, `alignment/`, `models/` modules
