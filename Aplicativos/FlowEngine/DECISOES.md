@@ -1,5 +1,13 @@
 # Decisões
 
+## 2026-12-16 — Persistência v1 com SQLite nativo
+
+Usar migrations SQL versionadas e repositories sobre a conexão `sqlite3` existente; sem ORM/dependências. WAL/FK/busy timeout mantidos. Uma RLock protege a conexão compartilhada no processo; transações SQLite serializam claims entre processos. `execution.enabled` permanece false: persistir execução não autoriza executar definição arbitrária.
+
+## 2026-12-16 — Recovery conservador e idempotência local
+
+Após restart, executions/steps em running tornam-se interrupted. Operações com lease expirado podem voltar à retry queue; nada externo é executado automaticamente. Chaves únicas deduplicam registros locais; integração futura deve reconciliar efeitos remotos e não anunciar exactly-once.
+
 ## 2026-12-15 — Pacotes Python usam `__init__.py`
 
 A solicitação listou `init.py`, mas o formato convencional e reconhecido pelo Python é `__init__.py`; foi usado para permitir importação de pacote. Sem código funcional adicional.

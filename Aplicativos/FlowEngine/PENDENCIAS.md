@@ -1,5 +1,13 @@
 # Pendências
 
+- Publicar checkpoint: 15 arquivos de Fase 1 staged; adicionar registros de continuidade, configurar upstream `origin/feature/flowengine-phase1`, autenticar com mecanismo seguro, commitar e enviar. Push HTTPS anterior falhou por ausência de username interativo.
+- Pytest ausente no Python global ativo; verificar `.venv` do projeto ou criar ambiente virtual isolado. Não condicionar publicação à aprovação dos testes.
+- Smoke ARMv7 pendente: Termux falha ao construir `pydantic-core` por target Rust não suportado; Debian PRoot venv abortou com assertion `IS_IN_SYSENTER(tracee)`. Diagnosticar ambiente suportado, depois validar exclusivamente com banco temporário.
+- Sem executor/worker de workflows; executions são apenas registros e operações precisam de consumidor seguro. `execution.enabled` deve permanecer false.
+- API de persistência ainda sem autenticação; manter somente em loopback/rede privada até implementar autorização.
+- `backup_enabled` é configuração reservada; backup automático antes de migration ainda não está implementado. Antes do DB J4, fazer backup pela SQLite backup API e validar integridade.
+- A camada de conexão síncrona usa lock de processo e SQLite; validar multi-processo e persistência real no ARMv7. Smoke no J4 bloqueado: Termux Python falha para dependência Rust `pydantic-core`; Debian proot falha ao iniciar venv por assertion nativa. Retomar após corrigir toolchain/proot, usando só DB temporário.
+- Idempotência cobre deduplicação local, não exatamente-uma-vez em integrações externas.
 - O Git local ainda não tem commit inicial; todos os arquivos do projeto permanecem untracked para revisão.
 - Definir política de atualização das versões fixadas antes de atualizar dependências.
 - `fastapi.testclient.TestClient` emite aviso upstream de depreciação para HTTPX; testes passam. Rever estratégia quando a dependência recomendar migração estável.

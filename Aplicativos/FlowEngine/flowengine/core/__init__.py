@@ -41,8 +41,12 @@ class Application:
             )
             self.logger = logging.getLogger("flowengine")
             self.logger.info("Inicializando FlowEngine")
-            self.database = DatabaseManager(self.settings.database_path, self.settings.storage.timeout_seconds)
+            self.database = DatabaseManager(self.settings.database_path, self.settings.storage.timeout_seconds, wal_enabled=self.settings.storage.wal_enabled)
             self.database.initialize()
+            if self.settings.execution.recovery_enabled and self.database.repositories is not None:
+                recovery = self.database.repositories.recover()
+                if any(recovery.values()):
+                    self.logger.warning("Recovery applied: %s", recovery)
             self.state = LifecycleState.RUNNING
             self.logger.info("FlowEngine iniciado")
         except Exception:

@@ -1,5 +1,11 @@
 # Status
 
+- 2026-12-16: checkpoint Fase 1 preservado em `feature/flowengine-phase1`, base `0f96e29`; 15 arquivos staged, diff-check limpo. Pytest não disponível no Python global ativo; suíte não foi executada nesta retomada. Publicação pendente de autenticação GitHub funcional.
+- 2026-12-16: persistência v1 e documentação implementadas em branch isolada. Host: 31 testes passaram, `pip check` e compileall limpos; aviso upstream TestClient/HTTPX.
+- Segurança: configuração rejeita bind fora de loopback sem autenticação. `execution.enabled` permanece false.
+- J4: conexão ARMv7 confirmada, Python 3.14 nativo não instalou `pydantic-core` (sem target Rust); tentativa Debian PRoot falhou em assertion do proot. Nenhum teste de aplicação ARMv7 concluído.
+- J4 baseline: RAM disponível 469–521 MiB entre amostras; n8n, task-runner e Headroom vivos. Sem alterações deliberadas nos serviços ou DBs. Comparação posterior com produção ainda pendente.
+
 - 2026-12-15: estrutura inicial criada em `Aplicativos/FlowEngine/`.
 - Python 3.14.11, pip 26.3.1 no ambiente virtual; Git 2.54.1.
 - `.venv` criado e as seis dependências solicitadas instaladas.
