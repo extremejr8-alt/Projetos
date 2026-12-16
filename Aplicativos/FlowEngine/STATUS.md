@@ -1,5 +1,7 @@
 # Status
 
+- 2026-12-16 J4: Debian PRoot ARMv7/Python 3.13.5 diagnostic. Venv aborts with seccomp-enabled login (`tracee/event.c:723`, `IS_IN_SYSENTER(tracee)`); same command succeeds with `PROOT_NO_SECCOMP=1`. Debian venv/ensurepip/setuptools/wheel/dev headers/libpython installed; no system modifications.
+- J4 pip tags support cp313 manylinux ARMv7; `pydantic-core==2.41.5` wheel ARMv7 baixado. PyYAML 6.0.5 sem wheel ARMv7, source 137 KiB baixado e metadados preparados; build ainda não executado. RAM disponível 391–466 MiB; swap disponível 662–777 MiB; disco 7.1 GiB livre. `n8n`/task-runner/Headroom vistos ativos, não tocados. Sem instalação/testes de app ou DB.
 - 2026-12-16: commit local `cc680c2` em `feature/flowengine-phase1`; inclui 15 arquivos da Fase 1 e quatro registros de continuidade. `.venv/bin/python -m pytest -q`: 31 passaram, 1 aviso upstream. Push falhou: GitHub HTTPS sem credencial; credential helper sem entrada e sem SSH agent. Publicação remota pendente.
 - 2026-12-16: persistência v1 e documentação implementadas em branch isolada. Host: 31 testes passaram, `pip check` e compileall limpos; aviso upstream TestClient/HTTPX.
 - Segurança: configuração rejeita bind fora de loopback sem autenticação. `execution.enabled` permanece false.

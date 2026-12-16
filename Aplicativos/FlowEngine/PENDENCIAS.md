@@ -1,7 +1,7 @@
 # Pendências
 
 - Publicar commit local `cc680c2` para `origin/feature/flowengine-phase1`. Upstream local correto; push HTTPS falhou: `could not read Username for 'https://github.com': No such device or address`. Credential helper sem credential GitHub; nenhum SSH agent/identidade GitHub disponível. Sem merge na main.
-- Smoke ARMv7 pendente: Termux falha ao construir `pydantic-core` por target Rust não suportado; Debian PRoot venv abortou com assertion `IS_IN_SYSENTER(tracee)`. Diagnosticar ambiente suportado, depois validar exclusivamente com banco temporário.
+- Smoke ARMv7 pendente. Venv exige `PROOT_NO_SECCOMP=1`; `pydantic-core` wheel ARMv7 disponível. PyYAML 6.0.5 só source; avaliar build no venv com pressão de RAM (466 MiB available observados) ou alternativa Debian justificada antes de instalar. Depois executar testes e SQLite temporário.
 - Sem executor/worker de workflows; executions são apenas registros e operações precisam de consumidor seguro. `execution.enabled` deve permanecer false.
 - API de persistência ainda sem autenticação; manter somente em loopback/rede privada até implementar autorização.
 - `backup_enabled` é configuração reservada; backup automático antes de migration ainda não está implementado. Antes do DB J4, fazer backup pela SQLite backup API e validar integridade.
