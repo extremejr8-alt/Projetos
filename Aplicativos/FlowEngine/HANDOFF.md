@@ -11,6 +11,10 @@
 
 ## GitHub
 
+- SSH verificado: `ssh -T -i ~/.ssh/id_ed25519_github -o IdentitiesOnly=yes git@github.com` autenticou como `extremejr8-alt`. Fingerprint do host Ed25519 validado contra documentação oficial GitHub (`SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU`).
+- Remote `origin` configurado em `git@github.com:extremejr8-alt/Projetos.git`; `core.sshCommand` força exclusivamente `~/.ssh/id_ed25519_github` com `IdentitiesOnly=yes`.
+- Publicado branch `feature/flowengine-phase1`, sem force push. SHA remoto verificado via fetch: `2409735fc89824db0d122e09a338339f9f955b48`; contém `cc680c2` e `2409735`. Branch acompanha `origin/feature/flowengine-phase1`; árvore limpa.
+
 - Remote `origin`: HTTPS GitHub. `git push --dry-run` anterior falhou: `fatal: could not read Username for 'https://github.com': No such device or address`.
 - `credential.helper=store` configurado globalmente, mas `git credential fill` não encontra credential para github.com (falha: `could not read Username for 'https://github.com': No such device or address`). `ssh-add -l` não mostra identidade; SSH batch para GitHub indisponível. A chave `id_ed25519_j4` é exclusivamente para J4 e não deve ser usada em GitHub.
 - Commit local criado: `cc680c2` (`feat(flowengine): add SQLite persistence foundation`), inclui persistência e registros. Push tentado após commit, falhou pela mesma falta de username HTTPS. Branch permanece local; upstream configurado corretamente, mas remoto não existe/foi confirmado.
