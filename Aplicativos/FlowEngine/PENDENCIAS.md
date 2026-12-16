@@ -1,8 +1,12 @@
 # Pendências
 
-- Publicar commit local `cc680c2` para `origin/feature/flowengine-phase1`. Upstream local correto; push HTTPS falhou: `could not read Username for 'https://github.com': No such device or address`. Credential helper sem credential GitHub; nenhum SSH agent/identidade GitHub disponível. Sem merge na main.
-- Persistência ARMv7 ainda sem smoke: checkout remoto `6a87d81` no J4 contém storage legado sem migrations/repositories embora docs mencionem; comparar git tree/paths e preparar cópia correta em temp. Não usar DB produção.
-- Pydantic exige `pydantic-core==2.50.5`; 2.41.5 é incompatível, 2.50.5 wheel ARMv7 instalada. PyYAML 6.0.5 puro compilado/instalado em venv com sucesso. Executar suíte de Fase 1 e CRUD/recovery/integrity SQLite temporário no checkout correto.
+- Validar concorrência e persistência SQLite multi-processo no ARMv7 sob carga representativa antes de deployment real.
+- API permanece sem autenticação: manter bind loopback até autorização segura.
+- Backup automático antes de migrations não implementado; antes de qualquer DB de produção, fazer backup SQLite API e validar integrity.
+- Não há worker/executor; `execution.enabled` permanece false. Idempotência local não garante exactly-once em efeitos externos.
+- Repetir testes de paginação/filtros e backoff com casos de limite/API completos; aviso upstream Starlette/TestClient recomenda revisão quando dependências estabilizarem.
+- Supervisão/boot e operação persistente no Android não validadas; não configurar autostart nesta fase.
+- Recuperar e confirmar consumo/estado WAHA, 9router e Tailscale por observabilidade específica; não foram verificados individualmente nesta sessão. n8n/task-runner/Headroom observados ativos.
 - Sem executor/worker de workflows; executions são apenas registros e operações precisam de consumidor seguro. `execution.enabled` deve permanecer false.
 - API de persistência ainda sem autenticação; manter somente em loopback/rede privada até implementar autorização.
 - `backup_enabled` é configuração reservada; backup automático antes de migration ainda não está implementado. Antes do DB J4, fazer backup pela SQLite backup API e validar integridade.
