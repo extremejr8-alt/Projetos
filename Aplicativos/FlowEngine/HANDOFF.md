@@ -12,7 +12,8 @@
 ## GitHub
 
 - Remote `origin`: HTTPS GitHub. `git push --dry-run` anterior falhou: `fatal: could not read Username for 'https://github.com': No such device or address`.
-- `credential.helper=store` configurado globalmente; verificar existência e funcionamento sem exibir segredos. SSH disponível localmente apenas com identidade identificada como J4; não a usar para GitHub.
+- `credential.helper=store` configurado globalmente, mas `git credential fill` não encontra credential para github.com (falha: `could not read Username for 'https://github.com': No such device or address`). `ssh-add -l` não mostra identidade; SSH batch para GitHub indisponível. A chave `id_ed25519_j4` é exclusivamente para J4 e não deve ser usada em GitHub.
+- Commit local criado: `cc680c2` (`feat(flowengine): add SQLite persistence foundation`), inclui persistência e registros. Push tentado após commit, falhou pela mesma falta de username HTTPS. Branch permanece local; upstream configurado corretamente, mas remoto não existe/foi confirmado.
 - Investigar credencial existente de forma não reveladora, SSH agent/config e conexão SSH GitHub. Não solicitar, imprimir, copiar nem gravar tokens/chaves em texto.
 - Assim que houver autenticação segura, configurar upstream correto, commitar o checkpoint com HANDOFF/CHANGELOG/STATUS/PENDENCIAS, enviar branch `feature/flowengine-phase1` e confirmar SHA remoto. Nunca fazer merge em main.
 

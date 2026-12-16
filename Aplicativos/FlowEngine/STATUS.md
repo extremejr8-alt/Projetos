@@ -1,6 +1,6 @@
 # Status
 
-- 2026-12-16: checkpoint Fase 1 preservado em `feature/flowengine-phase1`, base `0f96e29`; 15 arquivos staged, diff-check limpo. Pytest não disponível no Python global ativo; suíte não foi executada nesta retomada. Publicação pendente de autenticação GitHub funcional.
+- 2026-12-16: commit local `cc680c2` em `feature/flowengine-phase1`; inclui 15 arquivos da Fase 1 e quatro registros de continuidade. `.venv/bin/python -m pytest -q`: 31 passaram, 1 aviso upstream. Push falhou: GitHub HTTPS sem credencial; credential helper sem entrada e sem SSH agent. Publicação remota pendente.
 - 2026-12-16: persistência v1 e documentação implementadas em branch isolada. Host: 31 testes passaram, `pip check` e compileall limpos; aviso upstream TestClient/HTTPX.
 - Segurança: configuração rejeita bind fora de loopback sem autenticação. `execution.enabled` permanece false.
 - J4: conexão ARMv7 confirmada, Python 3.14 nativo não instalou `pydantic-core` (sem target Rust); tentativa Debian PRoot falhou em assertion do proot. Nenhum teste de aplicação ARMv7 concluído.

@@ -1,7 +1,6 @@
 # Pendências
 
-- Publicar checkpoint: 15 arquivos de Fase 1 staged; adicionar registros de continuidade, configurar upstream `origin/feature/flowengine-phase1`, autenticar com mecanismo seguro, commitar e enviar. Push HTTPS anterior falhou por ausência de username interativo.
-- Pytest ausente no Python global ativo; verificar `.venv` do projeto ou criar ambiente virtual isolado. Não condicionar publicação à aprovação dos testes.
+- Publicar commit local `cc680c2` para `origin/feature/flowengine-phase1`. Upstream local correto; push HTTPS falhou: `could not read Username for 'https://github.com': No such device or address`. Credential helper sem credential GitHub; nenhum SSH agent/identidade GitHub disponível. Sem merge na main.
 - Smoke ARMv7 pendente: Termux falha ao construir `pydantic-core` por target Rust não suportado; Debian PRoot venv abortou com assertion `IS_IN_SYSENTER(tracee)`. Diagnosticar ambiente suportado, depois validar exclusivamente com banco temporário.
 - Sem executor/worker de workflows; executions são apenas registros e operações precisam de consumidor seguro. `execution.enabled` deve permanecer false.
 - API de persistência ainda sem autenticação; manter somente em loopback/rede privada até implementar autorização.
