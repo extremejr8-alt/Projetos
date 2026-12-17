@@ -10,7 +10,7 @@
 - Cobrir limites e tempos de backoff, retry max_attempts, claim/recovery lease expirado/esgotado, API filtros/paginação e todas transições inválidas.
 - Crash/restart após commits de execução/step/op, durante retry e antes/depois conclusão; confirmar estado idempotente sem duplicação local.
 - `BEGIN IMMEDIATE` resolveu race observada; analisar impacto de serialização e busy timeout sob concorrência real. Não aumentar timeout sem evidência.
-- Executar no J4 novos testes de crash pós-commit, retry cap e validação de delays, ainda host-only.
+- Novos testes crash pós-commit, retry cap e delays passaram em J4 SHA `5da0047`.
 - CHECK `execution_steps.status` foi adicionado no schema v1, ainda precisa J4 retest. Validar possíveis DB preexistentes antes de rollout; neste estágio nenhum DB de produção foi migrado.
 - SQLite local dedup/lease não garante exactly-once de efeitos externos; processo pode cair após efeito remoto antes de confirmação local. Integrações exigem idempotency/reconciliation do destino.
 - Backup pré-migration e supervisão de boot continuam pendentes; não usar DB produção.

@@ -2,7 +2,8 @@
 
 ## Fase 1.4 — em andamento
 
-- Host suite atual (CHECK step status + crash após sucesso) 42 passed, 1 warning; schema v1 ainda não deployed. J4 testado até `f1c90fc` antes dos últimos testes/constraint.
+- Host suite atual (CHECK step status + crash após sucesso) 42 passed, 1 warning; schema v1 ainda não deployed.
+- J4 ARMv7 no SHA `5da0047`: 42 passed, 1 upstream warning em 39.39s; `pip check` limpo. Inclui CHECK de step, crash depois de conclusão/recovery.
 
 - J4 ARMv7 checkout isolado `360bea2`: 40 passed, 1 warning upstream, 42.50s; `pip check` clean. Baseline before test RAM available 650 MiB, swap 949 MiB free, disk 7.3 GiB. Confirmed 9router/Headroom active, no changes. Load not run yet.
 - API cancel race correction committed `c5de8fc`, J4 ARMv7 suite retested: 40 passed/1 upstream warning, 41.44s; `pip check` clean.
