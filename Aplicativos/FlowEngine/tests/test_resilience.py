@@ -97,6 +97,9 @@ def test_invalid_step_status_and_foreign_step_are_rejected(tmp_path):
             repo.finish_step("step", "nonsense")
         with pytest.raises(ValueError, match="does not belong"):
             repo.enqueue("ex", "local", {}, step_id="missing")
+        with pytest.raises(sqlite3.IntegrityError):
+            with db.transaction() as conn:
+                conn.execute("UPDATE execution_steps SET status='invalid' WHERE id='step'")
         assert repo.finish_step("step", "completed")
 
 
@@ -197,6 +200,28 @@ def test_retry_exponential_cap_max_attempts_and_expired_lease_recovery(tmp_path)
         assert recovery["operations_retry"] == 1
         assert repo.claim_operation("recovered-worker")["id"] == expiring["id"]
         assert db.connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+
+
+def test_restart_recovery_preserves_completed_operation_and_completed_execution(tmp_path):
+    database = tmp_path / "crash-after-success.db"
+    _seed(database)
+    worker = """
+        import os, sys
+        from flowengine.storage import DatabaseManager
+        db=DatabaseManager(sys.argv[1]); db.initialize(); r=db.repositories
+        op=r.enqueue('ex','local',{},idempotency_key='completed-op')
+        r.claim_operation('worker'); r.finish_operation(op['id'])
+        r.set_execution_status('ex','completed',output={'ok':True})
+        os._exit(25)
+    """
+    result = subprocess.run([sys.executable, "-c", textwrap.dedent(worker), str(database)], cwd=PROJECT, env={**os.environ, "PYTHONPATH": str(PROJECT)}, timeout=20)
+    assert result.returncode == 25
+    with DatabaseManager(database) as db:
+        repo=db.repositories
+        assert repo.recover(force=True)=={"executions_interrupted":0,"steps_interrupted":0,"operations_retry":0,"operations_failed":0}
+        assert repo.get_execution("ex")["status"]=="completed"
+        assert repo.list_operations("completed")[0]["idempotency_key"]=="completed-op"
+        assert db.connection.execute("PRAGMA integrity_check").fetchone()[0]=="ok"
 
 
 def test_restart_recovery_after_committed_execution_step_and_pending_operation(tmp_path):

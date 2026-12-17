@@ -11,7 +11,7 @@
 - Crash/restart após commits de execução/step/op, durante retry e antes/depois conclusão; confirmar estado idempotente sem duplicação local.
 - `BEGIN IMMEDIATE` resolveu race observada; analisar impacto de serialização e busy timeout sob concorrência real. Não aumentar timeout sem evidência.
 - Executar no J4 novos testes de crash pós-commit, retry cap e validação de delays, ainda host-only.
-- Constraints `execution_steps.status` ainda não CHECK schema; transições create_step/status permitidas precisam ser validadas. Schema v1 requer migration futura se constraint for necessária.
+- CHECK `execution_steps.status` foi adicionado no schema v1, ainda precisa J4 retest. Validar possíveis DB preexistentes antes de rollout; neste estágio nenhum DB de produção foi migrado.
 - SQLite local dedup/lease não garante exactly-once de efeitos externos; processo pode cair após efeito remoto antes de confirmação local. Integrações exigem idempotency/reconciliation do destino.
 - Backup pré-migration e supervisão de boot continuam pendentes; não usar DB produção.
 

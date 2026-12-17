@@ -9,6 +9,7 @@
 - API cancel retorna 409 quando update condicional perde corrida terminal; suite ARMv7 retestada em `c5de8fc`, 40 passou.
 - Carga J4 temporária concorrência 1/2/4: throughput 25.24/32.57/46.59 ops/s; 160 inserts max, WAL/integrity OK, peak RSS harness 10,376 KiB, sem erros/OOM. Teste concorrência targeted ARMv7: 9 passou.
 - Retry delays inválidos (<1) agora rejeitados; testes cobrem cap/max attempts, expired lease e crash depois de commits/recovery forçado.
+- DB agora impõe CHECK de estados válidos em execution_steps.status; crash-after-completion também coberto host. Necessário J4 retest após schema edit.
 - Não é aprovação Fase 1.4: carga sustentada e crash points da finalização de operação ainda pendentes.
 
 ## Unreleased — 2026-12-16

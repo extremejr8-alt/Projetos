@@ -2,6 +2,8 @@
 
 ## Fase 1.4 — em andamento
 
+- Host suite atual (CHECK step status + crash após sucesso) 42 passed, 1 warning; schema v1 ainda não deployed. J4 testado até `f1c90fc` antes dos últimos testes/constraint.
+
 - J4 ARMv7 checkout isolado `360bea2`: 40 passed, 1 warning upstream, 42.50s; `pip check` clean. Baseline before test RAM available 650 MiB, swap 949 MiB free, disk 7.3 GiB. Confirmed 9router/Headroom active, no changes. Load not run yet.
 - API cancel race correction committed `c5de8fc`, J4 ARMv7 suite retested: 40 passed/1 upstream warning, 41.44s; `pip check` clean.
 - Controlled J4 temp DB load: multiprocess writers concurrency 1/2/4, 40 writes each: respectively 40/80/160 durable records, 25.24/32.57/46.59 records/s, wall 1.585/2.456/3.434s; WAL and integrity_check `ok` every run. Load harness peak RSS 10,376 KiB. RAM available 652→648 MiB; swap used stayed 601 MiB (934 MiB free), disk 7.2 GiB. No observed errors/OOM. DBs only under `/root/flowengine-diag-tmp/load-14`.

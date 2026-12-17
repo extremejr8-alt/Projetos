@@ -29,7 +29,8 @@ def _initial_schema(connection: sqlite3.Connection) -> None:
         );
         CREATE TABLE execution_steps (
             id TEXT PRIMARY KEY, execution_id TEXT NOT NULL REFERENCES executions(id) ON DELETE CASCADE,
-            node_id TEXT NOT NULL, node_type TEXT NOT NULL, status TEXT NOT NULL,
+            node_id TEXT NOT NULL, node_type TEXT NOT NULL,
+            status TEXT NOT NULL CHECK(status IN ('pending','running','completed','failed','cancelled','interrupted')),
             input_data TEXT, output_data TEXT, error TEXT, attempt INTEGER NOT NULL DEFAULT 1,
             started_at TEXT, finished_at TEXT, duration_ms INTEGER,
             UNIQUE(execution_id, node_id, attempt)

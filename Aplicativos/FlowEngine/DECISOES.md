@@ -1,5 +1,9 @@
 # Decisões
 
+## 2026-12-17 — CHECK de estados de steps
+
+Adicionar `CHECK` ao schema v1 para o conjunto de estados de step validado pelo repository. Schema v1 ainda não está deployed em produção (execution desativado, testes isolados); não requer migration corretiva. Guardrail de DB protege contra callers que contornem Python.
+
 ## 2026-12-17 — Concorrência da fila e terminalidade
 
 `enqueue` inicia `BEGIN IMMEDIATE` antes de validar/criar a chave idempotente. A restrição UNIQUE já impede duplicata física; reserva serializada garante que concorrentes devolvam a mesma operação em vez de vazar `IntegrityError`. Chave terminal não pode ser reutilizada; reconcile explicitamente. Resultados terminais de execution e step não podem ser sobrescritos. Guarantees são locais ao SQLite; chamadas externas ainda podem repetir após crash entre efeito remoto e confirmação local.
