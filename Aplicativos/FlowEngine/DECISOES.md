@@ -1,5 +1,14 @@
 # Decisões
 
+## 2026-12-17 — Workflow Loader e Validator (Fase 1.5.1)
+
+Novo módulo `flowengine.workflow` com separação clara: `loader.py` (carregamento seguro YAML), `models.py` (Pydantic models com `extra="forbid"`), `validator.py` (validação semântica com DFS para ciclos), `exceptions.py` (hierarquia tipada).
+- Loader usa exclusivamente `yaml.safe_load`; sem `unsafe_load` ou construtores customizados. Limites de 1 MiB para arquivo e conteúdo. Path traversal bloqueado via `base_dir` resolve + `relative_to`. Encoding UTF-8 forçado.
+- Models definem contrato inicial: id, name, version, metadata, nodes, connections, inputs, outputs, execution config. 10 node types `core.*` registrados; expansão via registro, não hardcoded.
+- Validator detecta ciclos (DFS com cores WHITE/GRAY/BLACK), profundidade máxima, nós início/fim, referências inválidas, IDs duplicados. Avisas (não erros) para nós inalcançáveis e overlap inputs/outputs.
+- Exceções incluem location (arquivo/linha) e details para debugging; não expõem stack traces internos na API.
+- `execution.enabled` permanece false; Loader/Validator não executam código, apenas validam estrutura.
+
 ## 2026-12-17 — Paginação repository determinística
 
 Listagem repository rejeita `limit < 1` e `offset < 0`; ordering por timestamp usa ID como desempate determinístico. API já impõe limites 1..100. Sem alteração de contrato ou paginação de events.

@@ -1,11 +1,21 @@
 # Status
 
-## Fase 1.4 — em andamento
+## Fase 1.5.1 — Workflow Loader e Validator (concluída)
 
-- Host suite atual (CHECK step status + crash após sucesso) 42 passed, 1 warning; schema v1 ainda não deployed.
-- J4 ARMv7 no SHA `5da0047`→`0d8eceb`: 43 passed, 1 upstream warning em 39.14s; `pip check` limpo. Inclui CHECK de step, crash depois de conclusão/recovery, matriz completa filtros/paginação.
-- Matriz de repositories host+J4: workflows/executions/operations/events/workflow_versions; status, filtros combinados event, páginas first/middle/last/empty, limites inválidos, ordenação estável por `(created_at DESC,id DESC)`, concorrência.
-- Carga sustentada J4 5 min (300.9s): 6559 inserts, 21,8 ops/s, p50=11,1ms p95=66,5ms p99=159,9ms, integrity=ok, WAL, peak RSS harness 35,8 MiB, max WAL 4,6 MiB, zero erros, RAM/swap estáveis.
+- Novo módulo `flowengine.workflow`: loader, models, validator, exceptions.
+- Loader: `load_workflow_from_file()`, `load_workflow_from_content()`; `yaml.safe_load`; limites 1 MiB; encoding UTF-8; path traversal bloqueado; arquivos vazios/inválidos rejeitados.
+- Models: `WorkflowDefinition` com metadata, nodes, connections, inputs, outputs, execution config; 10 node types registrados (`core.*`); validação Pydantic com `extra="forbid"`.
+- Validator: `WorkflowValidator` com limites configuráveis; detecção de ciclos (DFS), profundidade max, nós início/fim, avisos de overlap inputs/outputs.
+- Exceções: hierarquia tipada (LoadError, ValidationError, SecurityError, FormatError, CycleError, etc.).
+- Testes: 39 testes em `tests/test_workflow_loader.py` — todos passam.
+- Suite completa: 82 testes passam; `pip check` limpo; `git diff --check` limpo.
+- `execution.enabled: false` mantido.
+
+## Fase 1.4 — aprovada
+
+- J4 ARMv7 no SHA `5da0047`→`0d8eceb`: 43 passed, 1 upstream warning em 39.14s; `pip check` limpo.
+- Matriz de repositories host+J4: workflows/executions/operations/events/workflow_versions; status, filtros combinados event, páginas first/middle/last/empty, limites inválidos, ordenação estável.
+- Carga sustentada J4 5 min (300.9s): 6559 inserts, 21,8 ops/s, p50=11,1ms p95=66,5ms p99=159,9ms, integrity=ok, WAL, peak RSS 35,8 MiB, max WAL 4,6 MiB, zero erros.
 
 - J4 ARMv7 checkout isolado `360bea2`: 40 passed, 1 warning upstream, 42.50s; `pip check` clean. Baseline before test RAM available 650 MiB, swap 949 MiB free, disk 7.3 GiB. Confirmed 9router/Headroom active, no changes. Load not run yet.
 - API cancel race correction committed `c5de8fc`, J4 ARMv7 suite retested: 40 passed/1 upstream warning, 41.44s; `pip check` clean.

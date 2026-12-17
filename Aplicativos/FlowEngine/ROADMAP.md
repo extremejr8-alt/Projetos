@@ -12,9 +12,18 @@ Etapas planejadas; nenhuma funcionalidade posterior à estrutura inicial é cons
 
 Critérios, escopo e ordem poderão ser ajustados com evidências e decisões futuras.
 
-## Fase 1.4 — Resiliência, concorrência e recuperação (em andamento)
+## Fase 1.5.1 — Workflow Loader e Validator (concluída)
 
-Host tests cover multiprocess WAL reads/writes, idempotency races, terminal state guards, abrupt transaction rollback and busy timeout. A real concurrent same-key race was fixed with `BEGIN IMMEDIATE`. J4 tests/load and retry/recovery boundaries remain mandatory; not approved.
+- Loader: carregamento seguro de YAML (arquivo e memória), limites de tamanho, encoding, proteção contra path traversal, `yaml.safe_load` obrigatório.
+- Models: `WorkflowDefinition`, `WorkflowNode`, `WorkflowConnection`, `WorkflowMetadata`, `WorkflowInputOutput`, `WorkflowExecutionConfig`; registro de tipos de nós (`core.start`, `core.end`, `core.task`, `core.condition`, `core.parallel`, `core.merge`, `core.delay`, `core.http`, `core.transform`, `core.subworkflow`).
+- Validator: IDs únicos, tipos válidos, referências de conexão, detecção de ciclos (DFS), profundidade do grafo, nós de início/fim, avisos de inputs/outputs sobrepostos.
+- Exceções tipadas: `WorkflowLoadError`, `WorkflowValidationError`, `WorkflowSecurityError`, `WorkflowFormatError`, `WorkflowCycleError`, etc.
+- Testes: 39 testes cobrindo YAML válido/inválido, arquivo inexistente, vazio, encoding, IDs duplicados, tipos desconhecidos, referências inválidas, ciclos (2/3 nós), workflow sem nós, múltiplos caminhos, ordenação topológica, inputs/outputs inválidos, arquivos grandes, path traversal.
+- Suite completa: 82 testes passam; `pip check` limpo; `execution.enabled: false` mantido.
+
+## Fase 1.4 — Resiliência, concorrência e recuperação (aprovada)
+
+Host tests cover multiprocess WAL reads/writes, idempotency races, terminal state guards, abrupt transaction rollback and busy timeout. A real concurrent same-key race was fixed with `BEGIN IMMEDIATE`. J4 ARMv7: 43 passed, carga sustentada 5 min (6559 ops, 21.8 ops/s, p50=11.1ms p95=66.5ms p99=159.9ms), integrity ok, zero erros.
 
 ## Fase 1 — Persistência inicial (parcial)
 

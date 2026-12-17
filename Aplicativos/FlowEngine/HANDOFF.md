@@ -1,24 +1,20 @@
 # Handoff — 2026-12-17
 
-## Fase 1.4 em andamento
+## Fase 1.5.1 — Workflow Loader e Validator (concluída)
 
-- Baseline solicitado `1035c99f2fdcf23b57ca95505f88460f76178708`; checkout correto `/tmp/flowengine-phase1`, branch `feature/flowengine-phase1`, inicialmente limpo/sincronizado. Não usar worktree `/workspace/Projetos` (main), nem `/root/Projetos` no J4.
-- Inspecionado armazenamento/migrations/repositories/core/config e instruções/documentos FlowEngine. SQLite v1: WAL opcional, FK, busy timeout, uma conexão por manager, RLock intra-processo; UNIQUE idempotency em ambas tabelas; claim protegido por transação; recovery conservador. Sem DB produção aberto.
-- Host tests `tests/test_resilience.py`: processes writers, WAL readers simultâneos, 8 same-key enqueues, duplicate replay, completion races, abrupt `os._exit` transacional, locked timeout 200ms, rollback e integrity. Encontrada corrida real: lookup idempotency ocorria antes da reserva de escrita; 8 concorrentes resultavam em UNIQUE IntegrityError em vez de replay. `BEGIN IMMEDIATE` adicionado antes de validação/lookup; reteste concorrente passou.
-- Correções adicionais: status terminal execution não sobrescrevível; finish_step usa update condicional em transação e não permite duplicidade/estado inválido; enqueue valida step dentro do write transaction. Decisão documentada em DECISOES.
-- Host após últimas alterações: suite completa 42 passed, 1 upstream warning; resilience direcionado 9 passed; `pip check`, compileall e diff check OK. Ambiente local Python 3.14.4 (não ARMv7).
-- J4 atualizado até SHA `c5de8fc` no checkout temporário `/root/flowengine-diag-tmp/phase1-14-cancel`; suite completa 40 passed, 1 warning, 41.44s. `pip check` limpo; versões ARMv7 iguais ao alvo. Baseline antes da suíte anterior: RAM available 650 MiB, swap livre 949 MiB, disco 7.3 GiB. Scan confirmou 9router e Headroom; WAHA/Tailscale/n8n não vistos nesse scan. Nenhum serviço alterado.
-- API cancel update condicional validado em J4 suite.
-- Carga J4 em temp DB, multiprocess writers, 40 writes/processo: concorrência 1/2/4 gerou 40/80/160 registros, throughput 25.24/32.57/46.59 ops/s, wall 1.585/2.456/3.434s, integrity_check OK, WAL. Harness peak RSS 10,376 KiB; RAM available 652→648 MiB, swap 601 MiB used/934 MiB free estável, disco 7.2 GiB. Nenhum erro/OOM. Serviços 9router/Headroom observados vivos antes/depois; n8n/Waha/Tailscale não vistos, sem tocar processos.
-- Cobertura WAL readers/writer corrigida para loop de leitura contínua 150ms sincronizado; teste targeted no J4 `tests/test_resilience.py`: 9 passed, 9.30s.
-- Carga é curta e local, não representa plateau/sustained stress. Ainda não approval; pendem maior duração cuidadosa, recovery/crash points e timing/recovery/API matrix.
-- Commits Fase 1.4 publicados: `e925247`, `81e1d27`, `3e06851`, `e5dbd99`, `360bea2`, `c5de8fc`, `807eda4`, `0e1306c`, `f1c90fc`, `5da0047`. HEAD remoto `5da0047a589b93bc8b2c3dafafc8ff8ce151f419`; documentação destes resultados ainda em atualização.
-- Próximo: validar suite e migração/testes retry, recovery/crash em J4 com checkout atualizado em diretório temp dedicado; depois carga gradual temporária concorrência 1/2/4/8, teto baixo, métricas e verificação serviços baseline. Não usar DB data/flowengine.db. Se recurso cair ou serviço sofrer, parar só o teste.
-- Crash após commits (execution running, step running, op processing; completed execution/operation; abrupt `os._exit`) testado host e J4. Reopen + `recover(force=True)` interrompe running e requeue uma operação; mantém terminal concluída; integrity ok. Retry cap/exhaustion/invalid delay e lease expirado cobertos. J4 SHA `5da0047`: 42 passed, 1 warning, 39.39s; `pip check` limpo.
-- Matriz repository host+J4 validada: workflows/executions/operations/events/workflow_versions; status, filtros combinados event, páginas first/middle/last/empty, limites inválidos, ordenação estável por `(created_at DESC,id DESC)`, concorrência reader/writer.
-- Repositories rejeitam limit<1/offset<0; API valida 1..100. J4 passou 43 testes.
-- Carga sustentada J4 5 min completa: 6559 inserts, 21,8 ops/s, p50=11,1ms p95=66,5ms p99=159,9ms, integrity=ok, WAL, peak RSS 35,8 MiB, max WAL 4,6 MiB, zero erros, RAM/swap estáveis.
-- Crash local serializa idempotência via BEGIN IMMEDIATE; efeitos externos não cobertos por exactly-once. Serviços/dados preservados.
+- Novo módulo `flowengine.workflow`: `loader.py`, `models.py`, `validator.py`, `exceptions.py`, `__init__.py`.
+- Loader: `load_workflow_from_file()` e `load_workflow_from_content()`; usa `yaml.safe_load`; limites de 1 MiB (arquivo/conteúdo); encoding UTF-8; bloqueia path traversal via `base_dir`; rejeita arquivos vazios, YAML inválido, não-mappings.
+- Models: `WorkflowDefinition` (id, name, version, metadata, nodes, connections, inputs, outputs, execution); `WorkflowNode` (id, type, config, description); `WorkflowConnection` (from, to, condition); `WorkflowInputOutput`; `WorkflowExecutionConfig`; registro de 10 node types `core.*`; `extra="forbid"` em todos modelos.
+- Validator: `WorkflowValidator` com limites configuráveis (max_nodes=1000, max_connections=2000, max_depth=100); IDs únicos, tipos válidos, referências de conexão, detecção de ciclos (DFS), profundidade do grafo, nós de início/fim, avisos de overlap inputs/outputs.
+- Exceções: hierarquia tipada — `WorkflowError`, `WorkflowLoadError`, `WorkflowValidationError`, `WorkflowSecurityError`, `WorkflowNotFoundError`, `WorkflowFormatError`, `WorkflowSchemaError`, `WorkflowNodeError`, `WorkflowConnectionError`, `WorkflowCycleError`.
+- Testes: 39 testes em `tests/test_workflow_loader.py` cobrindo YAML válido/inválido, arquivo inexistente, vazio, encoding, IDs duplicados, tipos desconhecidos, referências inválidas, ciclos (2/3 nós/self-loop), workflow sem nós, múltiplos caminhos, ordenação, inputs/outputs inválidos, arquivos grandes, path traversal.
+- Suite completa: 82 testes passam; `pip check` limpo; `git diff --check` limpo; `execution.enabled: false` mantido.
+
+## Fase 1.4 — aprovada
+
+- J4 ARMv7 no SHA `5da0047`→`0d8eceb`: 43 passed, 1 upstream warning em 39.14s; `pip check` limpo.
+- Matriz de repositories host+J4: workflows/executions/operations/events/workflow_versions; status, filtros combinados event, páginas first/middle/last/empty, limites inválidos, ordenação estável.
+- Carga sustentada J4 5 min (300.9s): 6559 inserts, 21,8 ops/s, p50=11,1ms p95=66,5ms p99=159,9ms, integrity=ok, WAL, peak RSS 35,8 MiB, max WAL 4,6 MiB, zero erros.
 
 ## Estado
 

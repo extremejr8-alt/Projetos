@@ -1,19 +1,30 @@
 # Changelog
 
-## Unreleased — 2026-12-17 — Fase 1.4 (parcial)
+## Unreleased — 2026-12-17 — Fase 1.5.1
+
+- Novo módulo `flowengine.workflow`: Loader, Models, Validator, Exceptions.
+- Loader: `load_workflow_from_file()`, `load_workflow_from_content()`; `yaml.safe_load` obrigatório; limites 1 MiB; encoding UTF-8; path traversal bloqueado via `base_dir`; rejeita arquivos vazios, YAML inválido, não-mappings.
+- Models: `WorkflowDefinition`, `WorkflowNode`, `WorkflowConnection`, `WorkflowMetadata`, `WorkflowInputOutput`, `WorkflowExecutionConfig`; 10 node types `core.*` registrados; `extra="forbid"` em todos modelos Pydantic.
+- Validator: `WorkflowValidator` com limites configuráveis (max_nodes=1000, max_connections=2000, max_depth=100); IDs únicos, tipos válidos, referências de conexão, detecção de ciclos (DFS), profundidade do grafo, nós de início/fim, avisos de overlap inputs/outputs.
+- Exceções: hierarquia tipada — `WorkflowError`, `WorkflowLoadError`, `WorkflowValidationError`, `WorkflowSecurityError`, `WorkflowNotFoundError`, `WorkflowFormatError`, `WorkflowSchemaError`, `WorkflowNodeError`, `WorkflowConnectionError`, `WorkflowCycleError`.
+- Testes: 39 testes em `tests/test_workflow_loader.py` — YAML válido/inválido, arquivo inexistente, vazio, encoding, IDs duplicados, tipos desconhecidos, referências inválidas, ciclos (2/3 nós/self-loop), workflow sem nós, múltiplos caminhos, ordenação topológica, inputs/outputs inválidos, arquivos grandes, path traversal.
+- Suite completa: 82 testes passam; `pip check` limpo; `git diff --check` limpo.
+- `execution.enabled: false` mantido.
+
+## Unreleased — 2026-12-17 — Fase 1.4 (aprovada)
 
 - Adicionados testes de resiliência multiprocess WAL read/write, idempotência simultânea, replay/reuso terminal, conclusão concorrente, crash abrupto em transação, busy timeout/rollback/integridade.
 - Corrigido race: `enqueue` agora toma reserva de escrita `BEGIN IMMEDIATE` antes de verificar/criar key. 8 processes com mesma key passam; uma operação local persistida.
 - Impedida sobrescrita de estados terminais de execution/step e atualização repetida de step; validação da relação step/execution dentro da transação.
-- Host: 40 testes passaram, 1 deprecation upstream; `pip check`, compileall ok. J4 em SHA 360bea2: 40 passaram, 42.50s; `pip check` limpo. Carga J4 ainda pendente.
+- Host: 40 testes passaram, 1 deprecation upstream; `pip check`, compileall ok. J4 em SHA 360bea2: 40 passaram, 42.50s; `pip check` limpo.
 - API cancel retorna 409 quando update condicional perde corrida terminal; suite ARMv7 retestada em `c5de8fc`, 40 passou.
 - Carga J4 temporária concorrência 1/2/4: throughput 25.24/32.57/46.59 ops/s; 160 inserts max, WAL/integrity OK, peak RSS harness 10,376 KiB, sem erros/OOM. Teste concorrência targeted ARMv7: 9 passou.
 - Retry delays inválidos (<1) agora rejeitados; testes cobrem cap/max attempts, expired lease e crash depois de commits/recovery forçado.
-- DB agora impõe CHECK de estados válidos em execution_steps.status; crash-after-completion também coberto host. Necessário J4 retest após schema edit.
+- DB agora impõe CHECK de estados válidos em execution_steps.status; crash-after-completion também coberto host.
 - J4 ARMv7 SHA `5da0047`: suite 42 passou, 1 aviso upstream, `pip check` limpo. Inclui schema CHECK e recovery de execução/op terminal após crash.
 - Repository paginação rejeita limite/offset inválidos, ordena com chave única de desempate; matriz host+J4 cobre event filters, status, limites, páginas e empties (43 suite passou ARMv7).
 - Carga sustentada J4 5 min: 6559 ops, 21,8 ops/s, p50=11,1ms p95=66,5ms p99=159,9ms, integrity=ok, zero erros, RSS 35,8 MiB, WAL 4,6 MiB.
-- Fase 1.4 critérios atendidos: carga sustentada prudente + matriz filtros/paginação J4 comprovadas. Aguarda aprovação formal.
+- Fase 1.4 critérios atendidos: carga sustentada prudente + matriz filtros/paginação J4 comprovadas. Aprovada.
 
 ## Unreleased — 2026-12-16
 
