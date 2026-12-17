@@ -159,6 +159,10 @@ class Repositories:
             row = self.db.execute("SELECT started_at, finished_at FROM execution_steps WHERE id=?", (step_id,)).fetchone()
             if row is None or row["finished_at"] is not None:
                 return False
+            if status == "pending" and row["started_at"] is not None:
+                return False
+            if status == "running" and row["started_at"] is not None:
+                return False
             timestamp = now()
             started = row["started_at"] or timestamp
             duration = max(0, int((datetime.fromisoformat(timestamp) - datetime.fromisoformat(started)).total_seconds() * 1000))
@@ -174,15 +178,20 @@ class Repositories:
     def enqueue(self, execution_id: str, operation_type: str, payload: Any, *, step_id: str | None = None, idempotency_key: str | None = None, max_attempts: int = 5) -> dict[str, Any]:
         if max_attempts < 1:
             raise ValueError("max_attempts must be >= 1")
+        if step_id is not None and not self.db.execute("SELECT 1 FROM execution_steps WHERE id=? AND execution_id=?", (step_id, execution_id)).fetchone():
+            raise ValueError("step does not belong to execution")
         timestamp, op_id = now(), str(uuid4())
         with self.lock, self.db:
+            self.db.execute("BEGIN IMMEDIATE")
             if idempotency_key:
                 existing_key = self.db.execute("SELECT operation_type,execution_id,step_id FROM idempotency_keys WHERE idempotency_key=?", (idempotency_key,)).fetchone()
                 if existing_key and (existing_key["operation_type"], existing_key["execution_id"], existing_key["step_id"]) != (operation_type, execution_id, step_id):
                     raise ValueError("idempotency key already belongs to a different operation")
                 existing = self.db.execute("SELECT * FROM pending_operations WHERE idempotency_key=?", (idempotency_key,)).fetchone()
-                if existing:
+                if existing and existing["status"] in {"pending", "retry", "processing"}:
                     return dict(existing)
+                if existing:
+                    raise ValueError("idempotency key already finalized; reconcile before reuse")
                 if existing_key:
                     raise ValueError("idempotency key already finalized; reconcile before reuse")
                 self.db.execute("INSERT INTO idempotency_keys(idempotency_key,operation_type,execution_id,step_id,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?)", (idempotency_key, operation_type, execution_id, step_id, "pending", timestamp, timestamp))

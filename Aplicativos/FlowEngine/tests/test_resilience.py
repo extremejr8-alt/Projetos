@@ -81,6 +81,21 @@ def test_concurrent_same_idempotency_key_has_one_durable_operation(tmp_path):
         assert db.connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
 
 
+def test_repeated_idempotency_key_after_completed_or_failed_operation(tmp_path):
+    database = tmp_path / "idempotency-terminal.db"
+    with DatabaseManager(database) as db:
+        repo = db.repositories
+        repo.create_workflow("test", "nodes: []", workflow_id="wf")
+        repo.create_execution("wf", execution_id="ex")
+        for key in ("completed", "failed"):
+            operation = repo.enqueue("ex", "local", {"key": key}, idempotency_key=key, max_attempts=1)
+            claimed = repo.claim_operation("worker")
+            assert claimed["id"] == operation["id"]
+            assert repo.finish_operation(operation["id"], error=("no" if key == "failed" else None))
+            with pytest.raises(ValueError, match="finalized"):
+                repo.enqueue("ex", "local", {"changed": True}, idempotency_key=key)
+
+
 def test_competing_execution_completion_and_step_finish_are_single_write(tmp_path):
     database = tmp_path / "completion.db"
     with DatabaseManager(database) as db:
@@ -117,7 +132,9 @@ def test_readers_continue_during_wal_writes(tmp_path):
         import sys
         from flowengine.storage import DatabaseManager
         with DatabaseManager(sys.argv[1], timeout_seconds=5) as db:
-            for n in range(50): db.repositories.create_execution('wf', execution_id=f'write-{n}')
+            for n in range(50):
+                db.repositories.create_execution('wf', execution_id=f'write-{n}')
+                db.repositories.list_executions(limit=1)
     """
     reader = """
         import sys
