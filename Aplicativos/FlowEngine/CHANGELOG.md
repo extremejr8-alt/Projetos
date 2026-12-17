@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — 2026-12-17 — Fase 1.5.5 (Correção Entry Point CLI)
+
+- **Testes**: adicionado `test_24_entrypoint_metadata_and_console_script` em `tests/test_worker_and_cli.py` cobrindo metadata `console_scripts`, executável `.venv/bin/flowengine`, `python -m flowengine --help` e `flowengine validate examples/simple.yaml` (suite total: 245 passed).
+- **Validação de instalação limpa**: `pip install -e .` em ambiente virtual isolado no host aarch64 e J4 ARMv7 (`armv7l`, Python 3.13.5) cria `.venv/bin/flowengine` funcional.
+
 ## Unreleased — 2026-12-17 — Fase 1.5.5
 
 - **Worker / Consumer** (`flowengine.worker`): `WorkflowWorker`, `WorkerSettings`, `WorkerMetrics`, `WorkerProcess`, `NonRetryableOperationError` consumindo `pending_operations` do SQLite com reserva atômica, leases, concorrência configurável, backoff exponencial, classificação de erros, `release_lease` e graceful shutdown.

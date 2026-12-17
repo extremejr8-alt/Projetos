@@ -69,6 +69,8 @@
 
 ## Fase 1.5.5 — Worker / Consumer e CLI de Testes ✅ CONCLUÍDA (2026-12-17)
 
+- Entry point `flowengine = "flowengine.cli:main"` e `flowengine/__main__.py` validados após reinstalação limpa (`pip install -e .`) em venv isolado no host aarch64 e J4 ARMv7 (`245 passed`, `.venv/bin/flowengine` presente).
+
 - Worker (`flowengine.worker`) e CLI (`flowengine.cli`) implementados e validados no host aarch64 e J4 ARMv7 (`244 passed`, `MAX_RSS=45.24 MiB`, `execution.enabled: false`).
 - **Próximos passos (Fase 1.5.6+)**:
   - Implementação dos nós schema-only (`core.parallel`, `core.merge`, `core.http`, `core.subworkflow`).

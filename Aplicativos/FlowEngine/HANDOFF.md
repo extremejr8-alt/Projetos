@@ -1,5 +1,12 @@
 # Handoff — 2026-12-17
 
+## Correção Entry Point CLI — Fase 1.5.5 (2026-12-17)
+
+- **Causa raiz**: O repositório inspecionado no J4 estava em `main` (`6c4abc9`), sem o checkout da branch `feature/flowengine-phase1.5.5` nem reinstalação editable pós-adição de `[project.scripts]` e `flowengine/__main__.py`.
+- **Correção e Validação**:
+  - Adicionado `test_24_entrypoint_metadata_and_console_script` em `tests/test_worker_and_cli.py` validando `entry_points(group="console_scripts")`, `.venv/bin/flowengine --help`, `python -m flowengine --help`, `flowengine validate examples/simple.yaml` e código de saída de erro.
+  - Reinstalação limpa (`pip install -e .`) testada em venv isolado no host aarch64 e no J4 ARMv7 (`armv7l`, Python 3.13.5), confirmando criação de `.venv/bin/flowengine`.
+
 ## Fase 1.5.5 — Worker / Consumer e CLI de Testes (concluída)
 
 - **Branch**: `feature/flowengine-phase1.5.5` (criada a partir de `feature/flowengine-phase1.5.4`, commit `487965a`).

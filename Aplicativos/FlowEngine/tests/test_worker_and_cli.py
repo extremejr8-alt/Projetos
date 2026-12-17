@@ -524,3 +524,42 @@ def test_23_execution_isolation_across_worker_runs(tmp_path: Path):
         r2 = db.repositories.get_execution(e2)["output_data"]
         assert r1["greeting"] == "Hi First"
         assert r2["greeting"] == "Hi Second"
+
+
+# ---------------------------------------------------------------------------
+# 24+: Entry point, console script, python -m flowengine & clean install
+# ---------------------------------------------------------------------------
+
+
+def test_24_entrypoint_metadata_and_console_script():
+    import importlib.metadata as meta
+    import shutil
+    import subprocess
+    import sys
+
+    eps = [ep for ep in meta.entry_points(group="console_scripts") if ep.name == "flowengine"]
+    assert eps, "console_scripts entry point 'flowengine' missing from package metadata"
+    assert eps[0].value == "flowengine.cli:main"
+
+    bin_dir = Path(sys.executable).parent
+    cli_bin = bin_dir / "flowengine"
+    if not cli_bin.exists():
+        found = shutil.which("flowengine")
+        assert found is not None, f"flowengine executable not found in {bin_dir} or PATH"
+        cli_bin = Path(found)
+
+    res_help = subprocess.run([str(cli_bin), "--help"], capture_output=True, text=True)
+    assert res_help.returncode == 0
+    assert "FlowEngine CLI" in res_help.stdout
+
+    res_mod = subprocess.run([sys.executable, "-m", "flowengine", "--help"], capture_output=True, text=True)
+    assert res_mod.returncode == 0
+    assert "FlowEngine CLI" in res_mod.stdout
+
+    example_yaml = Path(__file__).resolve().parent.parent / "examples" / "simple.yaml"
+    res_val = subprocess.run([str(cli_bin), "validate", str(example_yaml)], capture_output=True, text=True)
+    assert res_val.returncode == 0
+    assert "Validation: successful" in res_val.stdout
+
+    res_bad = subprocess.run([str(cli_bin), "validate", str(Path(__file__).resolve().parent.parent / "nonexistent.yaml")], capture_output=True, text=True)
+    assert res_bad.returncode == 1

@@ -1,5 +1,14 @@
 # Status
 
+### Correção Entry Point CLI (2026-12-17)
+
+- **Causa raiz**: O repositório no J4 estava na branch `main` (commit `6c4abc9`) enquanto o código da Fase 1.5.5 estava em `feature/flowengine-phase1.5.5` (commit `a3243dc`), e no host o `.venv` foi instalado sem `setuptools` prévio no ambiente offline.
+- **Correção**:
+  - `pyproject.toml`: `[project.scripts]` com `flowengine = "flowengine.cli:main"` validado em instalação editable e não-editável.
+  - `flowengine/__main__.py`: encaminha `python -m flowengine` para `flowengine.cli:main`.
+  - `tests/test_worker_and_cli.py`: adicionado `test_24_entrypoint_metadata_and_console_script` (245 testes totais).
+  - Reinstalação limpa validada em `.venv` isolado no host e no J4 ARMv7 (`armv7l`, Python 3.13.5).
+
 ## Fase 1.5.5 — Worker / Consumer e CLI de Testes (concluída — 2026-12-17)
 
 - `flowengine.worker`: `WorkflowWorker`, `WorkerSettings`, `WorkerMetrics`, `WorkerProcess`, `NonRetryableOperationError`.
