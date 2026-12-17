@@ -1,5 +1,9 @@
 # Decisões
 
+## 2026-12-17 — Paginação repository determinística
+
+Listagem repository rejeita `limit < 1` e `offset < 0`; ordering por timestamp usa ID como desempate determinístico. API já impõe limites 1..100. Sem alteração de contrato ou paginação de events.
+
 ## 2026-12-17 — CHECK de estados de steps
 
 Adicionar `CHECK` ao schema v1 para o conjunto de estados de step validado pelo repository. Schema v1 ainda não está deployed em produção (execution desativado, testes isolados); não requer migration corretiva. Guardrail de DB protege contra callers que contornem Python.

@@ -37,6 +37,48 @@ def _seed(database: Path) -> None:
         db.repositories.create_execution("wf", execution_id="ex")
 
 
+def test_repository_filters_pages_order_and_empty_results(tmp_path):
+    database = tmp_path / "pagination.db"
+    with DatabaseManager(database) as db:
+        repo = db.repositories
+        repo.create_workflow("test", "nodes: []", workflow_id="wf")
+        for index in range(5):
+            repo.create_execution("wf", execution_id=f"ex-{index}")
+        operation_ids = []
+        for index in range(5):
+            operation_ids.append(repo.enqueue("ex-0", f"kind-{index}", {}, idempotency_key=f"key-{index}")["id"])
+        with db.transaction() as conn:
+            for operation_id, status in zip(operation_ids, ("processing", "pending", "pending", "completed", "failed")):
+                conn.execute("UPDATE pending_operations SET status=? WHERE id=?", (status, operation_id))
+        executions = repo.list_executions(limit=2)
+        assert len(executions) == 2
+        pages = repo.list_executions(limit=2, offset=0) + repo.list_executions(limit=2, offset=2) + repo.list_executions(limit=2, offset=4)
+        assert len(pages) == 5 and len({row["id"] for row in pages}) == 5
+        assert [row["id"] for row in repo.list_executions(limit=2, offset=4)] == ["ex-0"]
+        assert repo.list_executions(status="missing") == []
+        assert len(repo.list_operations("pending", limit=10)) == 2
+        assert len(repo.list_operations("completed", limit=10)) == 1
+        assert len(repo.list_operations("failed", limit=10)) == 1
+        assert repo.list_operations("missing") == []
+        repo.event("filter-test", "entity-a", "event.one", {"index": 1})
+        repo.event("filter-test", "entity-b", "event.two", {"index": 2})
+        repo.event("other", "entity-a", "event.three", {"index": 3})
+        assert len(repo.events("filter-test")) == 2
+        assert len(repo.events(entity_id="entity-a")) == 2
+        assert len(repo.events("filter-test", "entity-a")) == 1
+        assert repo.events("absent") == []
+        assert len(repo.workflow_versions("wf")) == 1
+        first = repo.list_operations(limit=2, offset=0)
+        second = repo.list_operations(limit=2, offset=2)
+        last = repo.list_operations(limit=2, offset=4)
+        assert len(first) == 2 and len(second) == 2 and len(last) == 1
+        assert len({row["id"] for row in first + second + last}) == 5
+        assert len(repo.list_operations(limit=2, offset=99)) == 0
+        for call in (lambda: repo.list_executions(limit=0), lambda: repo.list_executions(offset=-1), lambda: repo.list_operations(limit=0), lambda: repo.list_operations(offset=-1), lambda: repo.list_workflows(limit=0), lambda: repo.list_workflows(offset=-1)):
+            with pytest.raises(ValueError): call()
+        assert db.connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+
+
 def test_wal_process_writers_and_concurrent_readers(tmp_path):
     database = tmp_path / "readers-writers.db"
     _seed(database)

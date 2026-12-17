@@ -76,8 +76,10 @@ class Repositories:
             return row_dict(self.db.execute("SELECT * FROM workflows WHERE id=?", (workflow_id,)).fetchone())
 
     def list_workflows(self, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
+        if limit < 1 or offset < 0:
+            raise ValueError("limit must be >= 1 and offset must be >= 0")
         with self.lock:
-            rows = self.db.execute("SELECT * FROM workflows ORDER BY created_at DESC LIMIT ? OFFSET ?", (limit, offset)).fetchall()
+            rows = self.db.execute("SELECT * FROM workflows ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?", (limit, offset)).fetchall()
             return [dict(row) for row in rows]
 
     def update_workflow(self, workflow_id: str, *, name: str | None = None, description: str | None = None, definition_yaml: str | None = None, enabled: bool | None = None) -> dict[str, Any] | None:
@@ -124,11 +126,13 @@ class Repositories:
             return row_dict(self.db.execute("SELECT * FROM executions WHERE id=?", (execution_id,)).fetchone())
 
     def list_executions(self, status: str | None = None, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
+        if limit < 1 or offset < 0:
+            raise ValueError("limit must be >= 1 and offset must be >= 0")
         query, params = "SELECT * FROM executions", []
         if status:
             query += " WHERE status=?"
             params.append(status)
-        query += " ORDER BY created_at DESC LIMIT ? OFFSET ?"
+        query += " ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
         params.extend((limit, offset))
         with self.lock:
             return [row_dict(row) for row in self.db.execute(query, params).fetchall()]  # type: ignore[misc]
@@ -238,11 +242,13 @@ class Repositories:
             return True
 
     def list_operations(self, status: str | None = None, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
+        if limit < 1 or offset < 0:
+            raise ValueError("limit must be >= 1 and offset must be >= 0")
         query, params = "SELECT * FROM pending_operations", []
         if status:
             query += " WHERE status=?"
             params.append(status)
-        query += " ORDER BY created_at DESC LIMIT ? OFFSET ?"
+        query += " ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
         params.extend((limit, offset))
         with self.lock:
             return [dict(row) for row in self.db.execute(query, params).fetchall()]

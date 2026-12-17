@@ -19,7 +19,8 @@
 - API permanece sem autenticação: manter bind loopback até autorização segura.
 - Backup automático antes de migrations não implementado; antes de qualquer DB de produção, fazer backup SQLite API e validar integrity.
 - Não há worker/executor; `execution.enabled` permanece false. Idempotência local não garante exactly-once em efeitos externos.
-- Repetir testes de paginação/filtros e backoff com casos de limite/API completos; aviso upstream Starlette/TestClient recomenda revisão quando dependências estabilizarem.
+- Matriz host de filtros/paginação ampliada; rodar no J4 atualizado. Events não oferecem paginação no contrato atual.
+- Repetir backoff na API completa; aviso upstream Starlette/TestClient recomenda revisão quando dependências estabilizarem.
 - Supervisão/boot e operação persistente no Android não validadas; não configurar autostart nesta fase.
 - Recuperar e confirmar consumo/estado WAHA, 9router e Tailscale por observabilidade específica; não foram verificados individualmente nesta sessão. n8n/task-runner/Headroom observados ativos.
 - Sem executor/worker de workflows; executions são apenas registros e operações precisam de consumidor seguro. `execution.enabled` deve permanecer false.
