@@ -1,5 +1,24 @@
 # Handoff — 2026-12-17
 
+## Fase 1.5.4 — Execution Engine (concluída)
+
+- **Branch**: `feature/flowengine-phase1.5.4` (criada a partir de `feature/flowengine-phase1.5.3`, commit `b219d27`).
+- **Módulos novos**:
+  - `flowengine.runtime.graph`: `WorkflowGraph` e `GraphEdge` — construção do grafo DAG, ordenação topológica determinística (Kahn), detecção de ciclos (`WorkflowCycleError`) e referências ausentes (`WorkflowConnectionError`).
+  - `flowengine.runtime.engine`: `WorkflowEngine`, `ExecutionResult`, `StepExecutionRecord` — motor modular independente de FastAPI/SQLite.
+  - `flowengine.runtime.__init__`: exporta `WorkflowEngine`, `WorkflowGraph`, `ExecutionResult`, `StepExecutionRecord`, `GraphEdge`, `ExecutionContext`, `create_execution_context`.
+- **Alterações de segurança**:
+  - `flowengine.nodes.core_nodes.ConditionNode._evaluate_expression`: substituído `eval()` por avaliador `ast.parse` restrito a literais, comparações, operadores lógicos e placeholders `{{ var }}`.
+- **Comportamento**:
+  - Usa exclusivamente `NodeInterface` e `NodeRegistry` (incluindo nós customizados registrados dinamicamente).
+  - Suporta `core.start`, `core.end`, `core.task`, `core.condition`, `core.delay`, `core.transform`.
+  - Falha explicitamente para os 4 nós sem implementação (`core.parallel`, `core.merge`, `core.http`, `core.subworkflow`) e tipos desconhecidos.
+  - Roteamento condicional marca ramos não tomados como `skipped` (com propagação em cascata) e preserva reconvergência quando há ao menos uma aresta ativa.
+  - Suporta `continue_on_error` (False para falha imediata; True para prosseguir) e cancelamento via `cancel_event` ou `asyncio.CancelledError`.
+- **Validação**:
+  - Host aarch64 (Python 3.14.11): `221 passed, 0 failed` (25.89s), `pip check` limpo, `execution.enabled: false`.
+  - J4 ARMv7 (`armv7l`, Python 3.13.5, Debian PRoot): `221 passed, 0 failed` (62.88s, wall 67.90s), `MAX_RSS_MIB=48.04` MiB, `pip check` limpo, `execution.enabled: false`.
+
 ## Fase 1.5.3 — Execution Context, Node Interface e Node Registry (concluída)
 
 - **Módulos novos**:

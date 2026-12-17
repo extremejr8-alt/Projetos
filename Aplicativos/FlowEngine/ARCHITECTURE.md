@@ -63,6 +63,16 @@ Phase 1.5.3 adds the execution infrastructure:
   - `/api/v1/workflows/validate` returns implementation compatibility info.
   - `/api/v1/workflows/schema` includes available/missing implementation lists.
 
+Phase 1.5.4 adds the modular execution engine:
+
+- `flowengine.runtime.graph`: `WorkflowGraph` DAG representation with Kahn topological ordering, cycle detection, and edge/node queries.
+- `flowengine.runtime.engine`: `WorkflowEngine` (`execute_sync`, `execute_async`) independent of FastAPI and SQLite:
+  - Resolves and runs nodes exclusively through `NodeRegistry` and `NodeInterface`.
+  - Transports step payloads across connections and `ExecutionContext`.
+  - Evaluates conditional routing (`ConditionNode`, AST-based without `eval()`) and propagates `skipped` status to untaken branches.
+  - Fails explicitly on schema-only nodes (`core.parallel`, `core.merge`, `core.http`, `core.subworkflow`) and unknown types.
+  - Supports `continue_on_error` and cooperative/async cancellation.
+
 SQLite schema is migration version 1 (`schema_migrations`), initialized before readiness. It stores workflows and immutable YAML versions, executions, steps, pending operations with leases/retries, idempotency keys, and sanitized event metadata. `DatabaseManager` owns one connection per process with WAL, foreign keys, busy timeout, and an in-process reentrant lock; SQLite's `BEGIN IMMEDIATE`/write transactions serialize independent processes. Synchronous API routes use FastAPI's threadpool. Startup recovery marks running executions/steps interrupted and expires only abandoned operation leases; it never replays an external call by itself. `/health` returns 503 unless lifecycle and database checks pass. System info exposes schema version and basic counters, never payloads/config paths.
 
 Dependencies: Python standard library SQLite/logging, Pydantic, PyYAML, FastAPI/Uvicorn; tests use pytest and HTTPX. No Redis/PostgreSQL. No workflow scheduler, task execution, plugins, or external integrations. `execution.enabled` remains `false`.

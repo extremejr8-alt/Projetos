@@ -434,50 +434,100 @@ class ConditionNode(NodeInterface):
 
     def _evaluate_expression(self, context: ExecutionContext, expression: str) -> bool:
         """
-        Evaluate a safe, limited expression.
+        Evaluate a safe, limited expression without eval().
 
         Supported syntax:
         - {{ variable }} - variable substitution
         - {{ variable.path }} - nested access
-        - Comparison: ==, !=, >, <, >=, <=
+        - Comparison: ==, !=, >, <, >=, <=, in, not in
         - Logic: and, or, not
         - Parentheses for grouping
         - Literals: true, false, null, numbers, strings
-
-        This is a very limited evaluator - no function calls, no attribute access beyond dict/list.
         """
-        # Simple implementation: substitute variables then use a safe eval
-        # For production, consider using a proper expression library like `simpleeval`
-        try:
-            # Substitute {{ variable }} patterns
-            import re
+        import ast
+        import operator
+        import re
 
-            def replace_var(match):
+        try:
+            placeholders: dict[str, Any] = {
+                "true": True,
+                "false": False,
+                "null": None,
+                "True": True,
+                "False": False,
+                "None": None,
+            }
+            counter = 0
+
+            def replace_var(match: re.Match[str]) -> str:
+                nonlocal counter
                 var_name = match.group(1).strip()
-                value = self._get_variable_value(context, var_name)
-                if value is None:
-                    return "null"
-                if isinstance(value, str):
-                    return f'"{value}"'
-                if isinstance(value, bool):
-                    return "true" if value else "false"
-                if isinstance(value, (int, float)):
-                    return str(value)
-                if isinstance(value, (dict, list)):
-                    return str(value).replace("'", '"')
-                return "null"
+                placeholder = f"__var_{counter}__"
+                counter += 1
+                placeholders[placeholder] = self._get_variable_value(context, var_name)
+                return placeholder
 
             expr = re.sub(r"\{\{\s*([^}]+)\s*\}\}", replace_var, expression)
+            tree = ast.parse(expr, mode="eval")
 
-            # Replace keywords
-            expr = expr.replace(" and ", " and ").replace(" or ", " or ").replace(" not ", " not ")
-            expr = expr.replace("true", "True").replace("false", "False").replace("null", "None")
+            cmp_ops = {
+                ast.Eq: operator.eq,
+                ast.NotEq: operator.ne,
+                ast.Lt: operator.lt,
+                ast.LtE: operator.le,
+                ast.Gt: operator.gt,
+                ast.GtE: operator.ge,
+                ast.In: lambda a, b: a in b,
+                ast.NotIn: lambda a, b: a not in b,
+            }
 
-            # Very restricted eval - only allow specific operations
-            # This is a simplified version; in production use a proper expression evaluator
-            allowed_names = {"True": True, "False": False, "None": None}
-            result = eval(expr, {"__builtins__": {}}, allowed_names)
-            return bool(result)
+            def eval_node(node: ast.AST) -> Any:
+                if isinstance(node, ast.Expression):
+                    return eval_node(node.body)
+                if isinstance(node, ast.Constant):
+                    return node.value
+                if isinstance(node, ast.Name):
+                    if node.id not in placeholders:
+                        raise ValueError(f"Unknown identifier: {node.id}")
+                    return placeholders[node.id]
+                if isinstance(node, ast.List):
+                    return [eval_node(elt) for elt in node.elts]
+                if isinstance(node, ast.Tuple):
+                    return tuple(eval_node(elt) for elt in node.elts)
+                if isinstance(node, ast.UnaryOp):
+                    if isinstance(node.op, ast.Not):
+                        return not eval_node(node.operand)
+                    if isinstance(node.op, ast.USub):
+                        return -eval_node(node.operand)
+                    if isinstance(node.op, ast.UAdd):
+                        return +eval_node(node.operand)
+                    raise ValueError(f"Unsupported unary op: {type(node.op).__name__}")
+                if isinstance(node, ast.BoolOp):
+                    if isinstance(node.op, ast.And):
+                        for value_node in node.values:
+                            if not eval_node(value_node):
+                                return False
+                        return True
+                    if isinstance(node.op, ast.Or):
+                        for value_node in node.values:
+                            if eval_node(value_node):
+                                return True
+                        return False
+                    raise ValueError(f"Unsupported bool op: {type(node.op).__name__}")
+                if isinstance(node, ast.Compare):
+                    left = eval_node(node.left)
+                    for op, comparator in zip(node.ops, node.comparators):
+                        op_fn = cmp_ops.get(type(op))
+                        if op_fn is None:
+                            raise ValueError(f"Unsupported comparison: {type(op).__name__}")
+                        right = eval_node(comparator)
+                        if not op_fn(left, right):
+                            return False
+                        left = right
+                    return True
+                raise ValueError(f"Unsupported AST node: {type(node).__name__}")
+
+            return bool(eval_node(tree))
         except Exception:
             return False
 

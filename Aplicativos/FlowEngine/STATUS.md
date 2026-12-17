@@ -1,5 +1,25 @@
 # Status
 
+## Fase 1.5.4 — Execution Engine (concluída — 2026-12-17)
+
+- `flowengine.runtime.graph`: `WorkflowGraph` (DAG, ordenação topológica via Kahn, detecção de ciclos/referências inválidas, consulta de predecessores/sucessores/start/end).
+- `flowengine.runtime.engine`: `WorkflowEngine` modular e independente de FastAPI.
+  - Execução síncrona (`execute_sync`) e assíncrona (`execute_async`) usando exclusivamente `NodeInterface` e `NodeRegistry`.
+  - Suporte aos 6 nós implementados (`core.start`, `core.end`, `core.task`, `core.condition`, `core.delay`, `core.transform`).
+  - Rejeição explícita em preflight para os 4 nós schema-only (`core.parallel`, `core.merge`, `core.http`, `core.subworkflow`) e tipos desconhecidos.
+  - Fluxo de dados entre nós via conexões e `ExecutionContext` (`node_results`, `variables`, `outputs`).
+  - Roteamento condicional via `ConditionNode` com `next_nodes`, propagando estado `skipped` para ramos não seguidos.
+  - Avaliação de expressões no `ConditionNode` migrada para parser AST seguro (sem `eval()`).
+  - Tratamento de erros (`continue_on_error` False/True) e cancelamento (`threading.Event`/`asyncio.Event`/`asyncio.CancelledError`).
+  - Estados de execução (`pending`, `running`, `completed`, `failed`, `cancelled`) e de passo (`pending`, `running`, `completed`, `failed`, `skipped`, `cancelled`).
+- Testes: 23 novos testes em `tests/test_execution_engine.py`.
+- Suite completa: 221 testes passam (host aarch64 e J4 ARMv7); `pip check` limpo; `execution.enabled: false` mantido.
+
+### Validação Fase 1.5.4 — Host aarch64 & J4 ARMv7 (2026-12-17) ✅ APROVADA
+
+- **Host aarch64 (Python 3.14.11)**: `221 passed, 0 failed` (25.89s), `pip check` limpo, `execution.enabled: false`.
+- **J4 ARMv7 (`armv7l`, Debian PRoot, Python 3.13.5)**: `221 passed, 0 failed` (62.88s, wall 67.90s), `MAX_RSS_MIB=48.04` MiB, `pip check` limpo, `execution.enabled: false`, RAM disponível 580 MiB, Swap livre 889 MiB.
+
 ## Fase 1.5.3 — Execution Context, Node Interface e Node Registry (concluída — 2026-12-17)
 
 - `flowengine.runtime.execution_context`: `ExecutionContext` isolado por execução.

@@ -12,6 +12,15 @@ Etapas planejadas; nenhuma funcionalidade posterior à estrutura inicial é cons
 
 Critérios, escopo e ordem poderão ser ajustados com evidências e decisões futuras.
 
+## Fase 1.5.4 — Execution Engine (concluída)
+
+- `flowengine.runtime.graph`: `WorkflowGraph` com ordenação topológica (Kahn) e consultas de adjacência.
+- `flowengine.runtime.engine`: `WorkflowEngine` (`execute_sync` / `execute_async`) independente de FastAPI, usando exclusivamente `NodeInterface` e `NodeRegistry`.
+- Suporte completo aos 6 core nodes; falha explícita para os 4 nós schema-only (`core.parallel`, `core.merge`, `core.http`, `core.subworkflow`).
+- Roteamento condicional, estado `skipped`, tratamento de erros (`continue_on_error`) e cancelamento.
+- `ConditionNode._evaluate_expression` migrado para AST seguro (sem `eval()`).
+- Testes: 23 novos em `tests/test_execution_engine.py`; suite completa `221 passed` em host aarch64 e J4 ARMv7 (`MAX_RSS_MIB=48.04` MiB); `execution.enabled: false` mantido.
+
 ## Fase 1.5.3 — Execution Context, Node Interface e Node Registry (concluída)
 
 - `flowengine.runtime.execution_context`: Contexto isolado por execução (ExecutionContext).

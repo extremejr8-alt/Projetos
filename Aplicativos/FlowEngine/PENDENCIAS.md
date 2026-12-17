@@ -67,12 +67,13 @@
   - [x] Banco produção não acessado
   - [x] Serviços `9router` e `headroom` inalterados
 
-## Fase 1.5.4 — Próximos passos
+## Fase 1.5.4 — Execution Engine ✅ CONCLUÍDA (2026-12-17)
 
-- Runtime de execução de workflows (engine, scheduler, task runners).
-- Worker/consumer para processar operações enfileiradas.
-- Testes de integração completos: Loader → Validator → API → Repository → Runtime.
-- Documentação de contratos de execução (inputs/outputs, step results, error handling).
+- Motor de execução (`flowengine.runtime.engine` e `flowengine.runtime.graph`) implementado e validado no host aarch64 e J4 ARMv7 (`221 passed`, `MAX_RSS_MIB=48.04` MiB, `execution.enabled: false`).
+- **Próximos passos (Fase 1.5.5+)**:
+  - Worker/consumer para processar operações enfileiradas e persistência de `executions`/`execution_steps` via `WorkflowEngine`.
+  - Implementação dos nós schema-only (`core.parallel`, `core.merge`, `core.http`, `core.subworkflow`).
+  - Testes de integração completos: Loader → Validator → API → Repository → Runtime.
 
 ## Fase 1.4 — aprovada
 

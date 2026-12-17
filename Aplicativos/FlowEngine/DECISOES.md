@@ -1,5 +1,13 @@
 # Decisões
 
+## 2026-12-17 — Execution Engine Modular (Fase 1.5.4)
+
+- **Motor desacoplado de FastAPI e SQLite** (`flowengine.runtime.engine`, `flowengine.runtime.graph`): `WorkflowEngine` recebe `WorkflowDefinition` e usa apenas `NodeRegistry`, `NodeInterface` e `ExecutionContext`, mantendo `execution.enabled: false` na API/configuração.
+- **Ordenação topológica determinística**: `WorkflowGraph` usa algoritmo de Kahn preservando a ordem declarativa dos nós para desempate, lançando `WorkflowCycleError` em ciclos.
+- **Preflight explícito para nós não implementados**: `core.parallel`, `core.merge`, `core.http` e `core.subworkflow` falham explicitamente antes da execução com mensagem clara, evitando efeitos parciais.
+- **Roteamento condicional e `skipped`**: conexões com `condition` são ativadas conforme `NodeExecutionResult.next_nodes`; nós cujas arestas de entrada estão todas inativas recebem status `skipped`.
+- **Remoção de `eval()` em `ConditionNode`**: `_evaluate_expression` passou a usar `ast.parse(..., mode="eval")` com whitelist estrita de nós AST (comparações, operadores booleanos e literais).
+
 ## 2026-12-17 — Execution Context, Node Interface e Node Registry (Fase 1.5.3)
 
 **Execution Context** (`flowengine.runtime.execution_context`):

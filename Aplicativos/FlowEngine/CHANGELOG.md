@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — 2026-12-17 — Fase 1.5.4
+
+- **Workflow Graph** (`flowengine.runtime.graph`): `WorkflowGraph` e `GraphEdge` com ordenação topológica determinística (algoritmo de Kahn), detecção de ciclos (`WorkflowCycleError`) e validação de referências (`WorkflowConnectionError`).
+- **Execution Engine** (`flowengine.runtime.engine`): `WorkflowEngine`, `ExecutionResult` e `StepExecutionRecord`, independente de FastAPI:
+  - Execução síncrona (`execute_sync`) e assíncrona (`execute_async`) exclusivamente via `NodeInterface` e `NodeRegistry`.
+  - Fluxo de dados entre nós por conexões e `ExecutionContext`.
+  - Roteamento condicional via `ConditionNode` com estado `skipped` para ramos não executados.
+  - Falha explícita para os 4 nós schema-only (`core.parallel`, `core.merge`, `core.http`, `core.subworkflow`) e tipos desconhecidos.
+  - Tratamento de falhas (`continue_on_error`) e cancelamento (`cancel_event` / `asyncio.CancelledError`).
+- **ConditionNode sem `eval()`**: `ConditionNode._evaluate_expression` reescrito com `ast.parse` restrito.
+- **Testes**: 23 novos testes em `tests/test_execution_engine.py`; suite completa `221 passed` no host aarch64 e J4 ARMv7 (`MAX_RSS_MIB=48.04` MiB); `execution.enabled: false` mantido.
+
 ## Unreleased — 2026-12-17 — Fase 1.5.3
 
 - **Execution Context** (`flowengine.runtime.execution_context`): `ExecutionContext` isolado por execução com thread-safe RLock; variáveis, node_results, outputs, estados (pending/queued/running/completed/failed/cancelled/interrupted), timestamps, serialização JSON/dict; factory `create_execution_context`.
