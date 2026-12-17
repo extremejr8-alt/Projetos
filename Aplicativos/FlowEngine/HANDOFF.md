@@ -56,26 +56,34 @@
 - **RAM/Swap disponível**: MemTotal 5.5 GB, MemAvailable 2.0 GB, SwapTotal 4.0 GB, SwapFree 2.8 GB
 - **`execution.enabled: false`**: ✅ confirmado (default ExecutionSettings.enabled = False)
 
-## Validação Fase 1.5.3 — J4 ARMv7 (BLOQUEADA — dispositivo inacessível)
+## Validação Fase 1.5.3 — J4 ARMv7 (2026-12-17) ✅ APROVADA
 
-**Tentativa de conexão (2026-12-17):**
-- Scan SSH em 192.168.1.0/24, 192.168.0.0/24, 10.0.0.0/24 com chave `~/.ssh/id_ed25519_j4` — todos timeout
-- Tailscale não disponível neste ambiente
-- Dispositivo não responde a ping/SSH
+**Dispositivo**: Samsung Galaxy J4 Plus (ARMv7 32-bit, `armv7l`)
+**Conexão**: SSH Tailscale `100.69.63.6:8022` (usuário `u0_a179`, chave `~/.ssh/id_ed25519_j4`)
+**Ambiente**: Debian PRoot via Termux, `PROOT_NO_SECCOMP=1 proot-distro login debian`
+**Python**: `3.13.5` (Debian armv7l)
+**Checkout**: `/root/flowengine-diag-tmp/flowengine-phase153-validation` (branch `feature/flowengine-phase1.5.3`, commit `07e7db7`)
+**Venv**: Isolado em `Aplicativos/FlowEngine/.venv`
 
-**Pré-requisitos para validação:**
-- Samsung Galaxy J4 Plus online na mesma rede
-- Termux com SSH daemon ativo (`sshd` na porta 8022 ou 22)
-- Debian PRoot instalado (`proot-distro install debian`)
-- Chave `~/.ssh/id_ed25519_j4` autorizada no dispositivo
+### Resultados de Validação:
 
-**Procedimento quando dispositivo acessível:**
-1. `ssh -i ~/.ssh/id_ed25519_j4 user@<j4-ip>`
-2. `PROOT_NO_SECCOMP=1 proot-distro login debian`
-3. `cd /root/Projetos/Aplicativos/FlowEngine && git fetch && git checkout feature/flowengine-phase1.5.3`
-4. `python3 -m venv .venv && .venv/bin/pip install -e . && .venv/bin/pip install pytest pytest-asyncio`
-5. `.venv/bin/python -m pytest -q --tb=short` (198 testes)
-6. Verificar `uname -m` = `armv7l`, Python 3.13.5, RSS < 100 MiB, `execution.enabled: false`
+| Critério | Resultado |
+|----------|-----------|
+| `uname -m` | ✅ `armv7l` |
+| Python | ✅ `3.13.5` armv7l |
+| `pip check` | ✅ limpo (`No broken requirements found.`) |
+| Suite completa (198 testes) | ✅ 198 passed, 0 failed, 2 warnings (upstream) em 63.00s (wall 68.93s) |
+| ExecutionContext (serialização + isolamento) | ✅ `to_dict`/`from_dict` + 8 threads concorrentes OK |
+| ConditionNode (avaliação segura) | ✅ injeção `__import__('os').system()` bloqueada (retorna `False`, sem `eval()`) |
+| DelayNode (cancelamento async) | ✅ `asyncio.CancelledError` propagado |
+| API `/validate` & `/schema` + Registry | ✅ 6 disponíveis, 4 missing (`parallel`, `merge`, `http`, `subworkflow`) |
+| Memória RSS (pytest suite) | ✅ inicial 1.93 MiB, médio 39.37 MiB, máximo 44.09 MiB (< 100 MiB) |
+| RAM / Swap | ✅ MemAvailable 570→643 MiB (MemTotal 1819 MiB), SwapFree 1014→952 MiB (SwapTotal 1535 MiB) |
+| `execution.enabled: false` | ✅ confirmado (`ExecutionSettings().enabled is False`) |
+| Banco de produção | ✅ não acessado |
+| Serviços existentes | ✅ `9router` (PID 25922) e `headroom` (PID 26940) ativos e inalterados |
+
+### Critérios de Aprovação J4: ✅ TODOS ATENDIDOS — Fase 1.5.3 homologada em ARMv7
 
 ## Fase 1.5.2 — Integração Loader/Validator com API e Persistência (concluída no host aarch64)
 

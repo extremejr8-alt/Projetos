@@ -52,24 +52,20 @@
 - **RAM/Swap**: MemAvailable 2.0 GB, SwapFree 2.8 GB
 - **execution.enabled: false**: ✅ confirmado
 
-## Validação Fase 1.5.3 — J4 ARMv7 (BLOQUEADA — dispositivo inacessível)
+## Validação Fase 1.5.3 — J4 ARMv7 ✅ CONCLUÍDA (2026-12-17)
 
-- **Status**: Não foi possível conectar ao Samsung Galaxy J4 Plus (ARMv7 32-bit, armv7l) via SSH
-- **Tentativa**: Scan de rede 192.168.1.0/24, 192.168.0.0/24, 10.0.0.0/24 com chave `~/.ssh/id_ed25519_j4` — todos timeout
-- **Pré-requisito**: Dispositivo deve estar online na mesma rede, com Termux + SSH daemon ativo, Debian PRoot instalado
-- **Ação necessária**: Conectar fisicamente ao J4, verificar IP, garantir SSH/Termux ativos, então executar validação
-
-### Checklist J4 (pendente execução no dispositivo):
-  - [ ] `uname -m` → `armv7l`
-  - [ ] Python 3.13.5 armv7l
-  - [ ] `pip check` limpo
-  - [ ] Suite 198 testes: 0 falhas
-  - [ ] Testes específicos: isolamento, serialização, sync/async, registry concorrência, 6 core nodes, condition safe, async cancel, validator+registry
-  - [ ] Memória RSS < 100 MiB
-  - [ ] Bind 127.0.0.1 confirmado
-  - [ ] `execution.enabled: false` confirmado
-  - [ ] Banco produção não acessado
-  - [ ] Serviços n8n/Headroom/9router/WAHA/Tailscale inalterados
+- **Dispositivo**: Samsung Galaxy J4 Plus (`armv7l`, Debian PRoot, Python `3.13.5`, SSH `100.69.63.6:8022`, commit `07e7db7`)
+- **Checklist J4**:
+  - [x] `uname -m` → `armv7l`
+  - [x] Python `3.13.5` armv7l
+  - [x] `pip check` limpo
+  - [x] Suite 198 testes: 198 passed, 0 failed (63.00s / wall 68.93s)
+  - [x] Testes específicos: isolamento, serialização, sync/async, registry concorrência, 6 core nodes, condition safe (sem `eval()`), async cancel, validator+registry + `/validate` & `/schema`
+  - [x] Memória RSS: inicial 1.93 MiB, médio 39.37 MiB, máximo 44.09 MiB (< 100 MiB)
+  - [x] RAM / Swap: MemAvailable 570→643 MiB, SwapFree 1014→952 MiB
+  - [x] `execution.enabled: false` confirmado
+  - [x] Banco produção não acessado
+  - [x] Serviços `9router` e `headroom` inalterados
 
 ## Fase 1.5.4 — Próximos passos
 

@@ -43,23 +43,16 @@
 - **RAM/Swap disponível**: MemTotal 5.5 GB, MemAvailable 2.0 GB, SwapTotal 4.0 GB, SwapFree 2.8 GB
 - **`execution.enabled: false`**: ✅ confirmado (default ExecutionSettings.enabled = False)
 
-## Validação Fase 1.5.3 — J4 ARMv7 (BLOQUEADA — dispositivo inacessível)
+## Validação Fase 1.5.3 — J4 ARMv7 (2026-12-17) ✅ APROVADA
 
-**Tentativa (2026-12-17):**
-- Scan SSH em 192.168.1.0/24, 192.168.0.0/24, 10.0.0.0/24 com chave `~/.ssh/id_ed25519_j4` — timeout em todos IPs
-- Tailscale indisponível neste ambiente
-- Samsung Galaxy J4 Plus não responde a ping/SSH
-
-**Pré-requisitos para desbloqueio:**
-- J4 Plus online, mesma rede, Termux SSH daemon ativo (porta 8022/22)
-- Debian PRoot instalado (`proot-distro install debian`)
-- Chave `~/.ssh/id_ed25519_j4` autorizada no dispositivo
-
-**Quando acessível, executar:**
-1. SSH + `PROOT_NO_SECCOMP=1 proot-distro login debian`
-2. Checkout branch `feature/flowengine-phase1.5.3` @ ddc339d
-3. Venv isolado, `pip install -e .`, pytest suite 198 testes
-4. Confirmar: `armv7l`, Python 3.13.5, RSS < 100 MiB, `execution.enabled: false`, produção preservada
+- **Dispositivo**: Samsung Galaxy J4 Plus (ARMv7 32-bit, `armv7l`) via SSH `100.69.63.6:8022` + Debian PRoot (`PROOT_NO_SECCOMP=1`)
+- **Python**: `3.13.5` armv7l; venv isolado; `pip check` limpo
+- **Commit**: `07e7db7` (branch `feature/flowengine-phase1.5.3`)
+- **Suite completa**: 198 passed, 0 failed, 2 warnings (upstream) em 63.00s (wall 68.93s)
+- **Validações específicas**: ExecutionContext (serialização + 8 threads concorrentes), ConditionNode seguro (injeção bloqueada, sem `eval()`), DelayNode cancelamento async, API `/validate` & `/schema` + Registry (6 disponíveis, 4 schema-only) — todos aprovados
+- **Memória RSS (pytest)**: inicial 1.93 MiB, médio 39.37 MiB, máximo 44.09 MiB (< 100 MiB)
+- **RAM / Swap**: MemAvailable 570→643 MiB, SwapFree 1014→952 MiB
+- **Segurança / Preservação**: `execution.enabled: false` confirmado; banco de produção não acessado; `9router` e `headroom` ativos e inalterados
 
 ## Unreleased — 2026-12-17 — Fase 1.5.2
 
