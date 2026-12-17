@@ -138,7 +138,7 @@ class Repositories:
             raise ValueError("invalid execution status")
         timestamp = now()
         with self.lock, self.db:
-            result = self.db.execute("UPDATE executions SET status=?,error=?,output_data=?,started_at=CASE WHEN ?='running' THEN COALESCE(started_at,?) ELSE started_at END,finished_at=CASE WHEN ? IN ('completed','failed','cancelled','interrupted') THEN ? ELSE finished_at END,updated_at=? WHERE id=?", (status, error, dump(output) if output is not None else None, status, timestamp, status, timestamp, timestamp, execution_id))
+            result = self.db.execute("UPDATE executions SET status=?,error=?,output_data=?,started_at=CASE WHEN ?='running' THEN COALESCE(started_at,?) ELSE started_at END,finished_at=CASE WHEN ? IN ('completed','failed','cancelled','interrupted') THEN ? ELSE finished_at END,updated_at=? WHERE id=? AND (status NOT IN ('completed','failed','cancelled','interrupted') OR status=?)", (status, error, dump(output) if output is not None else None, status, timestamp, status, timestamp, timestamp, execution_id, status))
             if result.rowcount:
                 self.event("execution", execution_id, f"execution.{status}", {"error": error} if error else None)
         return result.rowcount == 1
@@ -153,9 +153,11 @@ class Repositories:
             return row_dict(row)  # type: ignore[return-value]
 
     def finish_step(self, step_id: str, status: str, *, output_data: Any = None, error: str | None = None) -> bool:
+        if status not in {"pending", "running", "completed", "failed", "cancelled", "interrupted"}:
+            raise ValueError("invalid step status")
         with self.lock:
-            row = self.db.execute("SELECT started_at FROM execution_steps WHERE id=?", (step_id,)).fetchone()
-            if row is None:
+            row = self.db.execute("SELECT started_at, finished_at FROM execution_steps WHERE id=?", (step_id,)).fetchone()
+            if row is None or row["finished_at"] is not None:
                 return False
             timestamp = now()
             started = row["started_at"] or timestamp
