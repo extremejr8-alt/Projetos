@@ -178,11 +178,11 @@ class Repositories:
     def enqueue(self, execution_id: str, operation_type: str, payload: Any, *, step_id: str | None = None, idempotency_key: str | None = None, max_attempts: int = 5) -> dict[str, Any]:
         if max_attempts < 1:
             raise ValueError("max_attempts must be >= 1")
-        if step_id is not None and not self.db.execute("SELECT 1 FROM execution_steps WHERE id=? AND execution_id=?", (step_id, execution_id)).fetchone():
-            raise ValueError("step does not belong to execution")
         timestamp, op_id = now(), str(uuid4())
         with self.lock, self.db:
             self.db.execute("BEGIN IMMEDIATE")
+            if step_id is not None and not self.db.execute("SELECT 1 FROM execution_steps WHERE id=? AND execution_id=?", (step_id, execution_id)).fetchone():
+                raise ValueError("step does not belong to execution")
             if idempotency_key:
                 existing_key = self.db.execute("SELECT operation_type,execution_id,step_id FROM idempotency_keys WHERE idempotency_key=?", (idempotency_key,)).fetchone()
                 if existing_key and (existing_key["operation_type"], existing_key["execution_id"], existing_key["step_id"]) != (operation_type, execution_id, step_id):

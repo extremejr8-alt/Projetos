@@ -7,7 +7,7 @@ import sys
 import textwrap
 import time
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from threading import Barrier, Event
 from pathlib import Path
 
 import pytest
@@ -136,15 +136,17 @@ def test_readers_continue_during_wal_writes(tmp_path):
                 db.repositories.create_execution('wf', execution_id=f'write-{n}')
                 db.repositories.list_executions(limit=1)
     """
-    reader = """
-        import sys
-        from flowengine.storage import DatabaseManager
-        with DatabaseManager(sys.argv[1], timeout_seconds=5) as db:
+    start = Event()
+    def read_while_writing():
+        with DatabaseManager(database) as db:
+            start.wait(timeout=5)
             for _ in range(100): db.repositories.list_executions(limit=10)
-    """
     with ThreadPoolExecutor(max_workers=5) as pool:
-        futures = [pool.submit(_run_worker, database, writer)] + [pool.submit(_run_worker, database, reader) for _ in range(4)]
-        for future in futures: future.result()
+        writer_future = pool.submit(_run_worker, database, writer)
+        readers = [pool.submit(read_while_writing) for _ in range(4)]
+        start.set()
+        writer_future.result()
+        for future in readers: future.result()
     with DatabaseManager(database) as db:
         assert db.connection.execute("SELECT count(*) FROM executions").fetchone()[0] == 50
         assert db.connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
