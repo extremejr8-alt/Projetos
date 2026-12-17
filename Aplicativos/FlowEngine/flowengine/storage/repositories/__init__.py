@@ -10,6 +10,10 @@ from uuid import uuid4
 import yaml
 
 from flowengine.monitoring import redact
+from flowengine.workflow import (
+    validate_workflow_dict,
+    WorkflowValidationError,
+)
 
 
 def safe_event(value: Any) -> Any:
@@ -57,14 +61,27 @@ class Repositories:
     def event(self, entity_type: str, entity_id: str, event_type: str, details: Any = None) -> None:
         self.db.execute("INSERT INTO event_log(entity_type,entity_id,event_type,details,created_at) VALUES(?,?,?,?,?)", (entity_type, entity_id, event_type, dump(safe_event(details)) if details is not None else None, now()))
 
-    def create_workflow(self, name: str, definition_yaml: str, description: str = "", workflow_id: str | None = None, enabled: bool = True) -> dict[str, Any]:
-        try:
-            parsed = yaml.safe_load(definition_yaml)
-        except yaml.YAMLError as exc:
-            raise ValueError("Invalid workflow YAML") from exc
-        if not isinstance(parsed, dict):
-            raise ValueError("Workflow definition must be a YAML mapping")
-        workflow_id, timestamp = workflow_id or str(uuid4()), now()
+    def create_workflow(self, name: str, definition_yaml: str, description: str = "", workflow_id: str | None = None, enabled: bool = True, *, validate: bool = True) -> dict[str, Any]:
+        workflow_id = workflow_id or str(uuid4())
+        if validate:
+            try:
+                workflow_def = validate_workflow_dict(
+                    yaml.safe_load(definition_yaml),
+                    source=f"workflow:{workflow_id}",
+                    validate_semantics=True,
+                )
+            except yaml.YAMLError as exc:
+                raise ValueError("Invalid workflow YAML") from exc
+            except WorkflowValidationError as exc:
+                raise ValueError(str(exc)) from exc
+        else:
+            try:
+                parsed = yaml.safe_load(definition_yaml)
+            except yaml.YAMLError as exc:
+                raise ValueError("Invalid workflow YAML") from exc
+            if not isinstance(parsed, dict):
+                raise ValueError("Workflow definition must be a YAML mapping")
+        timestamp = now()
         with self.lock, self.db:
             self.db.execute("INSERT INTO workflows VALUES(?,?,?,?,?,?,?,?)", (workflow_id, name, description, 1, definition_yaml, int(enabled), timestamp, timestamp))
             self.db.execute("INSERT INTO workflow_versions VALUES(?,?,?,?)", (workflow_id, 1, definition_yaml, timestamp))
@@ -82,18 +99,30 @@ class Repositories:
             rows = self.db.execute("SELECT * FROM workflows ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?", (limit, offset)).fetchall()
             return [dict(row) for row in rows]
 
-    def update_workflow(self, workflow_id: str, *, name: str | None = None, description: str | None = None, definition_yaml: str | None = None, enabled: bool | None = None) -> dict[str, Any] | None:
+    def update_workflow(self, workflow_id: str, *, name: str | None = None, description: str | None = None, definition_yaml: str | None = None, enabled: bool | None = None, validate: bool = True) -> dict[str, Any] | None:
         with self.lock:
             current = self.get_workflow(workflow_id)
             if current is None:
                 return None
             new_definition = definition_yaml if definition_yaml is not None else current["definition_yaml"]
-            try:
-                parsed = yaml.safe_load(new_definition)
-            except yaml.YAMLError as exc:
-                raise ValueError("Invalid workflow YAML") from exc
-            if not isinstance(parsed, dict):
-                raise ValueError("Workflow definition must be a YAML mapping")
+            if validate:
+                try:
+                    workflow_def = validate_workflow_dict(
+                        yaml.safe_load(new_definition),
+                        source=f"workflow:{workflow_id}",
+                        validate_semantics=True,
+                    )
+                except yaml.YAMLError as exc:
+                    raise ValueError("Invalid workflow YAML") from exc
+                except WorkflowValidationError as exc:
+                    raise ValueError(str(exc)) from exc
+            else:
+                try:
+                    parsed = yaml.safe_load(new_definition)
+                except yaml.YAMLError as exc:
+                    raise ValueError("Invalid workflow YAML") from exc
+                if not isinstance(parsed, dict):
+                    raise ValueError("Workflow definition must be a YAML mapping")
             version = current["version"] + (new_definition != current["definition_yaml"])
             with self.db:
                 timestamp = now()
@@ -106,6 +135,50 @@ class Repositories:
     def workflow_versions(self, workflow_id: str) -> list[dict[str, Any]]:
         with self.lock:
             return [dict(row) for row in self.db.execute("SELECT * FROM workflow_versions WHERE workflow_id=? ORDER BY version", (workflow_id,))]
+
+    def validate_workflow_definition(self, definition_yaml: str) -> dict[str, Any]:
+        """Validate a workflow definition without persisting it."""
+        try:
+            parsed = yaml.safe_load(definition_yaml)
+        except yaml.YAMLError as exc:
+            raise ValueError("Invalid workflow YAML") from exc
+        if not isinstance(parsed, dict):
+            raise ValueError("Workflow definition must be a YAML mapping")
+
+        try:
+            workflow_def = validate_workflow_dict(parsed, source="<validation>", validate_semantics=True)
+        except WorkflowValidationError as exc:
+            return {"valid": False, "errors": [str(exc)], "warnings": []}
+
+        # Get warnings from validator
+        from flowengine.workflow import WorkflowValidator
+        validator = WorkflowValidator()
+        result = validator.validate(workflow_def)
+
+        return {
+            "valid": result.valid,
+            "errors": result.errors,
+            "warnings": result.warnings,
+            "node_count": len(workflow_def.nodes),
+            "connection_count": len(workflow_def.connections),
+            "node_types": sorted({n.type for n in workflow_def.nodes}),
+        }
+
+    def delete_workflow(self, workflow_id: str) -> bool:
+        """Delete a workflow and its versions."""
+        with self.lock:
+            current = self.get_workflow(workflow_id)
+            if current is None:
+                return False
+            # Check if workflow has any executions
+            executions = self.db.execute("SELECT 1 FROM executions WHERE workflow_id=?", (workflow_id,)).fetchone()
+            if executions:
+                raise ValueError("Cannot delete workflow with existing executions")
+            with self.db:
+                self.db.execute("DELETE FROM workflow_versions WHERE workflow_id=?", (workflow_id,))
+                self.db.execute("DELETE FROM workflows WHERE id=?", (workflow_id,))
+                self.event("workflow", workflow_id, "workflow.deleted", {"name": current["name"]})
+        return True
 
     def create_execution(self, workflow_id: str, *, trigger_type: str = "manual", trigger_data: Any = None, input_data: Any = None, execution_id: str | None = None) -> dict[str, Any]:
         execution_id = execution_id or str(uuid4())

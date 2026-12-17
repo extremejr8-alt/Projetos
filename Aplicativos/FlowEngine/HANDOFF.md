@@ -1,5 +1,16 @@
 # Handoff — 2026-12-17
 
+## Fase 1.5.2 — Integração Loader/Validator com API e Persistência (concluída)
+
+- Endpoints REST: `POST/GET/PUT/DELETE /api/v1/workflows`, `POST /api/v1/workflows/validate`, `GET /api/v1/workflows/schema`.
+- Validação obrigatória em criação/atualização: sintática, estrutural e semântica antes de persistir.
+- Repository `create_workflow`/`update_workflow` com `validate=True` (default); `validate_workflow_definition` standalone.
+- `delete_workflow` com verificação de integridade (bloqueia se houver execuções).
+- JSON Schema automático via `WorkflowDefinition.model_json_schema()`; OpenAPI via modelos Pydantic.
+- Testes: 4 novos testes API (validate, schema, delete, delete com execuções) + 82 anteriores = 86 testes.
+- Suite completa: 86 testes passam; `pip check` limpo; `git diff --check` limpo.
+- `execution.enabled: false` mantido.
+
 ## Fase 1.5.1 — Workflow Loader e Validator (concluída)
 
 - Novo módulo `flowengine.workflow`: `loader.py`, `models.py`, `validator.py`, `exceptions.py`, `__init__.py`.

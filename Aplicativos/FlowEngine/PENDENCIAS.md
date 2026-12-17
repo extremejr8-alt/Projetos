@@ -1,19 +1,23 @@
 # Pendências
 
-## Fase 1.5.1 — Workflow Loader e Validator (concluída)
+## Fase 1.5.2 — Integração Loader/Validator com API e Persistência (concluída)
 
-- Loader, Models, Validator, Exceptions implementados e testados (39 testes).
-- Suite completa: 82 testes passam; `pip check` limpo; `git diff --check` limpo.
+- Endpoints REST: `POST/GET/PUT/DELETE /api/v1/workflows`, `POST /api/v1/workflows/validate`, `GET /api/v1/workflows/schema` implementados.
+- Validação obrigatória em criação/atualização: sintática, estrutural e semântica antes de persistir.
+- Repository `create_workflow`/`update_workflow` com `validate=True` (default); `validate_workflow_definition` standalone.
+- `delete_workflow` com verificação de integridade (bloqueia se houver execuções).
+- JSON Schema automático via `WorkflowDefinition.model_json_schema()`; OpenAPI via modelos Pydantic.
+- Testes: 4 novos testes API (validate, schema, delete, delete com execuções) + 82 anteriores = 86 testes.
+- Suite completa: 86 testes passam; `pip check` limpo; `git diff --check` limpo.
 - `execution.enabled: false` mantido.
 
-## Fase 1.5.2 — Próximos passos
+## Fase 1.5.3 — Próximos passos
 
-- Integrar Loader/Validator com API de workflows (endpoints de criação/atualização devem validar definition_yaml).
-- Adicionar endpoint de validação standalone (`POST /api/v1/workflows/validate`).
-- Persistir workflows validados no banco (já feito via `create_workflow` que usa `yaml.safe_load`).
-- Definir schema JSON/OpenAPI para workflow definition.
-- Testes de integração Loader+Validator+API.
+- Runtime de execução de workflows (engine, scheduler, task runners).
+- Worker/consumer para processar operações enfileiradas.
+- Testes de integração completos: Loader → Validator → API → Repository → Runtime.
 - Validação no J4 ARMv7.
+- Documentação de contratos de execução (inputs/outputs, step results, error handling).
 
 ## Fase 1.4 — aprovada
 

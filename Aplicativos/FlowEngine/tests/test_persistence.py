@@ -17,6 +17,62 @@ from flowengine.storage.migrations import apply, current_version
 from flowengine.storage.repositories import Repositories
 
 
+# Valid workflow definitions for testing (compatible with Phase 1.5.1 schema)
+VALID_WORKFLOW_YAML = """
+id: test-workflow
+name: Test Workflow
+version: "1"
+nodes:
+  - id: start
+    type: core.start
+    config: {}
+  - id: task
+    type: core.task
+    config:
+      command: echo hello
+  - id: end
+    type: core.end
+    config: {}
+connections:
+  - from: start
+    to: task
+  - from: task
+    to: end
+"""
+
+VALID_WORKFLOW_YAML_V2 = """
+id: test-workflow
+name: Test Workflow
+version: "1"
+nodes:
+  - id: start
+    type: core.start
+    config: {}
+  - id: task
+    type: core.task
+    config:
+      command: echo world
+  - id: end
+    type: core.end
+    config: {}
+connections:
+  - from: start
+    to: task
+  - from: task
+    to: end
+"""
+
+MINIMAL_WORKFLOW_YAML = """
+id: minimal
+name: Minimal Workflow
+version: "1"
+nodes:
+  - id: only
+    type: core.start
+    config: {}
+"""
+
+
 def test_database_migrations_idempotence_existing_db_and_rollback(tmp_path):
     path = tmp_path / "existing.db"
     connection = sqlite3.connect(path)
@@ -50,11 +106,11 @@ def test_database_migrations_idempotence_existing_db_and_rollback(tmp_path):
 def test_workflow_yaml_versions_execution_steps_and_events(tmp_path):
     with DatabaseManager(tmp_path / "flow.db") as db:
         repo = db.repositories
-        workflow = repo.create_workflow("demo", "nodes: []", workflow_id="wf")
+        workflow = repo.create_workflow("demo", VALID_WORKFLOW_YAML, workflow_id="wf")
         assert workflow["version"] == 1
         with pytest.raises(ValueError):
             repo.update_workflow("wf", definition_yaml="[invalid: yaml")
-        assert repo.update_workflow("wf", definition_yaml="nodes:\n  - id: a\n    type: noop")["version"] == 2
+        assert repo.update_workflow("wf", definition_yaml=VALID_WORKFLOW_YAML_V2)["version"] == 2
         assert [row["version"] for row in repo.workflow_versions("wf")] == [1, 2]
         execution = repo.create_execution("wf", input_data={"x": 1}, execution_id="ex")
         assert execution["workflow_version"] == 2
@@ -69,7 +125,7 @@ def test_workflow_yaml_versions_execution_steps_and_events(tmp_path):
 def test_idempotency_claim_lease_retry_exhaustion_and_concurrency(tmp_path):
     with DatabaseManager(tmp_path / "ops.db") as db:
         repo = db.repositories
-        repo.create_workflow("wf", "nodes: []", workflow_id="wf")
+        repo.create_workflow("wf", MINIMAL_WORKFLOW_YAML, workflow_id="wf")
         repo.create_execution("wf", execution_id="ex")
         first = repo.enqueue("ex", "http", {"url": "local"}, idempotency_key="same", max_attempts=2)
         duplicate = repo.enqueue("ex", "http", {"url": "different"}, idempotency_key="same")
@@ -112,7 +168,7 @@ def test_idempotency_claim_lease_retry_exhaustion_and_concurrency(tmp_path):
 def test_recovery_interruption_preserves_external_operation_and_metrics(tmp_path):
     with DatabaseManager(tmp_path / "recover.db") as db:
         repo = db.repositories
-        repo.create_workflow("wf", "nodes: []", workflow_id="wf")
+        repo.create_workflow("wf", MINIMAL_WORKFLOW_YAML, workflow_id="wf")
         repo.create_execution("wf", execution_id="ex")
         repo.set_execution_status("ex", "running")
         repo.create_step("ex", "node", "external", status="running", step_id="step")
@@ -135,7 +191,7 @@ def test_api_workflow_execution_pagination_and_metrics(tmp_path):
     config = tmp_path / "settings.yaml"
     config.write_text(f"storage:\n  sqlite_path: '{tmp_path / 'api.db'}'\nlogging:\n  file_path: '{tmp_path / 'app.log'}'\n", encoding="utf-8")
     with TestClient(create_app(Application(config, base_dir=tmp_path))) as client:
-        response = client.post("/api/v1/workflows", json={"id":"wf","name":"demo","definition_yaml":"nodes: []"})
+        response = client.post("/api/v1/workflows", json={"id":"wf","name":"demo","definition_yaml": MINIMAL_WORKFLOW_YAML})
         assert response.status_code == 201
         assert client.post("/api/v1/workflows", json={"name":"bad","definition_yaml":"[]"}).status_code == 422
         assert client.get("/api/v1/workflows?limit=1").json()[0]["id"] == "wf"
@@ -155,11 +211,12 @@ def test_api_workflow_execution_pagination_and_metrics(tmp_path):
 
 def test_recovery_survives_process_restart(tmp_path):
     database = tmp_path / "subprocess.db"
-    script = """
+    minimal_yaml = MINIMAL_WORKFLOW_YAML.replace('\n', ' ').replace('"', '\\"')
+    script = f"""
 from flowengine.storage import DatabaseManager
 import sys
 with DatabaseManager(sys.argv[1]) as db:
- r=db.repositories; r.create_workflow('wf','nodes: []',workflow_id='wf'); r.create_execution('wf',execution_id='ex'); r.set_execution_status('ex','running'); r.create_step('ex','n','external',status='running',step_id='s'); r.enqueue('ex','external',{},step_id='s',idempotency_key='key'); r.claim_operation('dead-worker',lease_seconds=1)
+ r=db.repositories; r.create_workflow('wf',{repr(MINIMAL_WORKFLOW_YAML)},workflow_id='wf'); r.create_execution('wf',execution_id='ex'); r.set_execution_status('ex','running'); r.create_step('ex','n','external',status='running',step_id='s'); r.enqueue('ex','external',{{}},step_id='s',idempotency_key='key'); r.claim_operation('dead-worker',lease_seconds=1)
 """
     import os
     env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1])}
@@ -171,3 +228,90 @@ with DatabaseManager(sys.argv[1]) as db:
         assert recovered == {"executions_interrupted": 1, "steps_interrupted": 1, "operations_retry": 1, "operations_failed": 0}
         assert db.repositories.get_execution("ex")["status"] == "interrupted"
         assert db.repositories.list_operations("retry")[0]["attempts"] == 1
+
+
+def test_api_workflow_validate_endpoint(tmp_path):
+    """Test the standalone workflow validation endpoint."""
+    config = tmp_path / "settings.yaml"
+    config.write_text(f"storage:\n  sqlite_path: '{tmp_path / 'api.db'}'\nlogging:\n  file_path: '{tmp_path / 'app.log'}'\n", encoding="utf-8")
+    with TestClient(create_app(Application(config, base_dir=tmp_path))) as client:
+        # Valid workflow
+        response = client.post("/api/v1/workflows/validate", json={"definition_yaml": VALID_WORKFLOW_YAML})
+        assert response.status_code == 200
+        data = response.json()
+        assert data["valid"] is True
+        assert data["errors"] == []
+        assert data["node_count"] == 3
+        assert data["connection_count"] == 2
+        assert "core.start" in data["node_types"]
+        assert "core.task" in data["node_types"]
+        assert "core.end" in data["node_types"]
+
+        # Invalid workflow (missing required fields)
+        response = client.post("/api/v1/workflows/validate", json={"definition_yaml": "nodes: []"})
+        assert response.status_code == 200
+        data = response.json()
+        assert data["valid"] is False
+        assert len(data["errors"]) > 0
+
+        # Invalid YAML syntax
+        response = client.post("/api/v1/workflows/validate", json={"definition_yaml": "[invalid: yaml"})
+        assert response.status_code == 422
+
+
+def test_api_workflow_schema_endpoint(tmp_path):
+    """Test the workflow schema endpoint."""
+    config = tmp_path / "settings.yaml"
+    config.write_text(f"storage:\n  sqlite_path: '{tmp_path / 'api.db'}'\nlogging:\n  file_path: '{tmp_path / 'app.log'}'\n", encoding="utf-8")
+    with TestClient(create_app(Application(config, base_dir=tmp_path))) as client:
+        response = client.get("/api/v1/workflows/schema")
+        assert response.status_code == 200
+        data = response.json()
+        assert "schema" in data
+        assert "node_types" in data
+        assert isinstance(data["schema"], dict)
+        assert "core.start" in data["node_types"]
+        assert "core.task" in data["node_types"]
+        assert "core.end" in data["node_types"]
+        assert len(data["node_types"]) == 10
+
+
+def test_api_workflow_delete_endpoint(tmp_path):
+    """Test the workflow deletion endpoint."""
+    config = tmp_path / "settings.yaml"
+    config.write_text(f"storage:\n  sqlite_path: '{tmp_path / 'api.db'}'\nlogging:\n  file_path: '{tmp_path / 'app.log'}'\n", encoding="utf-8")
+    with TestClient(create_app(Application(config, base_dir=tmp_path))) as client:
+        # Create a workflow
+        response = client.post("/api/v1/workflows", json={"id": "wf-delete", "name": "To Delete", "definition_yaml": VALID_WORKFLOW_YAML})
+        assert response.status_code == 201
+
+        # Delete the workflow
+        response = client.delete("/api/v1/workflows/wf-delete")
+        assert response.status_code == 204
+
+        # Verify it's gone
+        response = client.get("/api/v1/workflows/wf-delete")
+        assert response.status_code == 404
+
+        # Delete non-existent workflow
+        response = client.delete("/api/v1/workflows/nonexistent")
+        assert response.status_code == 404
+
+
+def test_api_workflow_delete_with_executions_fails(tmp_path):
+    """Test that workflow with executions cannot be deleted."""
+    config = tmp_path / "settings.yaml"
+    config.write_text(f"storage:\n  sqlite_path: '{tmp_path / 'api.db'}'\nlogging:\n  file_path: '{tmp_path / 'app.log'}'\n", encoding="utf-8")
+    with TestClient(create_app(Application(config, base_dir=tmp_path))) as client:
+        # Create a workflow
+        response = client.post("/api/v1/workflows", json={"id": "wf-with-exec", "name": "With Execution", "definition_yaml": VALID_WORKFLOW_YAML})
+        assert response.status_code == 201
+
+        # Create an execution
+        response = client.post("/api/v1/executions", json={"workflow_id": "wf-with-exec", "input_data": {"x": 1}})
+        assert response.status_code == 201
+
+        # Try to delete - should fail with 409
+        response = client.delete("/api/v1/workflows/wf-with-exec")
+        assert response.status_code == 409
+        assert "executions" in response.json()["detail"].lower()

@@ -12,6 +12,17 @@ Etapas planejadas; nenhuma funcionalidade posterior à estrutura inicial é cons
 
 Critérios, escopo e ordem poderão ser ajustados com evidências e decisões futuras.
 
+## Fase 1.5.2 — Integração Loader/Validator com API e Persistência (concluída)
+
+- Endpoints REST completos: `POST/GET/PUT/DELETE /api/v1/workflows`, `POST /api/v1/workflows/validate`, `GET /api/v1/workflows/schema`.
+- Validação obrigatória em criação/atualização: sintática, estrutural e semântica antes de persistir.
+- Repository `create_workflow`/`update_workflow` com parâmetro `validate=True` (default); `validate_workflow_definition` para validação standalone.
+- `delete_workflow` com verificação de integridade (bloqueia se houver execuções associadas).
+- JSON Schema gerado automaticamente dos modelos Pydantic (`WorkflowDefinition.model_json_schema()`).
+- OpenAPI documentado via modelos de request/response Pydantic.
+- Testes: 4 novos testes de API (validate, schema, delete, delete com execuções) + 82 anteriores = 86 testes.
+- Suite completa: 86 testes passam; `pip check` limpo; `execution.enabled: false` mantido.
+
 ## Fase 1.5.1 — Workflow Loader e Validator (concluída)
 
 - Loader: carregamento seguro de YAML (arquivo e memória), limites de tamanho, encoding, proteção contra path traversal, `yaml.safe_load` obrigatório.

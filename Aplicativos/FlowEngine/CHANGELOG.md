@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — 2026-12-17 — Fase 1.5.2
+
+- Endpoints REST completos: `POST/GET/PUT/DELETE /api/v1/workflows`, `POST /api/v1/workflows/validate`, `GET /api/v1/workflows/schema`.
+- Validação obrigatória em criação/atualização: sintática, estrutural e semântica antes de persistir.
+- Repository `create_workflow`/`update_workflow` com parâmetro `validate=True` (default); `validate_workflow_definition` para validação standalone.
+- `delete_workflow` com verificação de integridade referencial (bloqueia se houver execuções associadas).
+- JSON Schema gerado automaticamente via `WorkflowDefinition.model_json_schema()`; node types expostos via registro.
+- OpenAPI documentado via modelos Pydantic de request/response (`WorkflowInput`, `WorkflowValidateRequest`, `WorkflowValidateResponse`, `WorkflowSchemaResponse`).
+- Testes: 4 novos testes API (validate, schema, delete, delete com execuções) + 82 anteriores = 86 testes.
+- Suite completa: 86 testes passam; `pip check` limpo; `git diff --check` limpo.
+- `execution.enabled: false` mantido.
+
 ## Unreleased — 2026-12-17 — Fase 1.5.1
 
 - Novo módulo `flowengine.workflow`: Loader, Models, Validator, Exceptions.

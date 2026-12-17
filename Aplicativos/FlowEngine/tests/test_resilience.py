@@ -17,6 +17,16 @@ from flowengine.storage import DatabaseManager
 
 PROJECT = Path(__file__).resolve().parents[1]
 
+MINIMAL_WORKFLOW_YAML = """
+id: minimal
+name: Minimal Workflow
+version: "1"
+nodes:
+  - id: only
+    type: core.start
+    config: {}
+"""
+
 
 def _run_worker(database: Path, script: str, *args: str, timeout: int = 30) -> str:
     result = subprocess.run(
@@ -33,7 +43,7 @@ def _run_worker(database: Path, script: str, *args: str, timeout: int = 30) -> s
 
 def _seed(database: Path) -> None:
     with DatabaseManager(database) as db:
-        db.repositories.create_workflow("test", "nodes: []", workflow_id="wf")
+        db.repositories.create_workflow("test", MINIMAL_WORKFLOW_YAML, workflow_id="wf")
         db.repositories.create_execution("wf", execution_id="ex")
 
 
@@ -41,7 +51,7 @@ def test_repository_filters_pages_order_and_empty_results(tmp_path):
     database = tmp_path / "pagination.db"
     with DatabaseManager(database) as db:
         repo = db.repositories
-        repo.create_workflow("test", "nodes: []", workflow_id="wf")
+        repo.create_workflow("test", MINIMAL_WORKFLOW_YAML, workflow_id="wf")
         for index in range(5):
             repo.create_execution("wf", execution_id=f"ex-{index}")
         operation_ids = []
@@ -136,7 +146,7 @@ def test_invalid_step_status_and_foreign_step_are_rejected(tmp_path):
     database = tmp_path / "invalid-state.db"
     with DatabaseManager(database) as db:
         repo = db.repositories
-        repo.create_workflow("test", "nodes: []", workflow_id="wf")
+        repo.create_workflow("test", MINIMAL_WORKFLOW_YAML, workflow_id="wf")
         repo.create_execution("wf", execution_id="ex")
         repo.create_step("ex", "node", "task", step_id="step")
         with pytest.raises(ValueError, match="invalid step status"):
@@ -153,7 +163,7 @@ def test_idempotency_replay_while_pending_retry_and_processing(tmp_path):
     database = tmp_path / "idempotency-replay.db"
     with DatabaseManager(database) as db:
         repo = db.repositories
-        repo.create_workflow("test", "nodes: []", workflow_id="wf")
+        repo.create_workflow("test", MINIMAL_WORKFLOW_YAML, workflow_id="wf")
         repo.create_execution("wf", execution_id="ex")
         for key in ("pending", "processing", "retry"):
             first = repo.enqueue("ex", "local", {"original": True}, idempotency_key=key)
@@ -171,7 +181,7 @@ def test_idempotency_replay_during_retry_and_after_terminal(tmp_path):
     database = tmp_path / "replay.db"
     with DatabaseManager(database) as db:
         repo = db.repositories
-        repo.create_workflow("test", "nodes: []", workflow_id="wf")
+        repo.create_workflow("test", MINIMAL_WORKFLOW_YAML, workflow_id="wf")
         repo.create_execution("wf", execution_id="ex")
         first = repo.enqueue("ex", "local", {}, idempotency_key="retry", max_attempts=1)
         assert repo.claim_operation("worker")["id"] == first["id"]
@@ -215,7 +225,7 @@ def test_retry_exponential_cap_max_attempts_and_expired_lease_recovery(tmp_path)
     database = tmp_path / "retry-bounds.db"
     with DatabaseManager(database) as db:
         repo = db.repositories
-        repo.create_workflow("test", "nodes: []", workflow_id="wf")
+        repo.create_workflow("test", MINIMAL_WORKFLOW_YAML, workflow_id="wf")
         repo.create_execution("wf", execution_id="ex")
         operation = repo.enqueue("ex", "local", {}, idempotency_key="retry", max_attempts=4)
         with pytest.raises(ValueError, match="retry delays"):

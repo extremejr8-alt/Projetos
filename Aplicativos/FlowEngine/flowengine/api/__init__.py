@@ -7,6 +7,7 @@ from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from flowengine.core import Application
+from flowengine.workflow import WorkflowDefinition, get_valid_node_types
 
 
 class WorkflowInput(BaseModel):
@@ -15,6 +16,24 @@ class WorkflowInput(BaseModel):
     description: str = Field(default="", max_length=2000)
     definition_yaml: str = Field(min_length=1, max_length=262144)
     enabled: bool = True
+
+
+class WorkflowValidateRequest(BaseModel):
+    definition_yaml: str = Field(min_length=1, max_length=262144)
+
+
+class WorkflowValidateResponse(BaseModel):
+    valid: bool
+    errors: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    node_count: int = 0
+    connection_count: int = 0
+    node_types: list[str] = Field(default_factory=list)
+
+
+class WorkflowSchemaResponse(BaseModel):
+    schema: dict[str, Any]
+    node_types: list[str]
 
 
 class ExecutionInput(BaseModel):
@@ -67,6 +86,18 @@ def create_app(application: Application | None = None) -> FastAPI:
     def list_workflows(limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0)):
         return repositories().list_workflows(limit, offset)
 
+    @api.get("/api/v1/workflows/schema", response_model=WorkflowSchemaResponse)
+    def workflow_schema():
+        schema = WorkflowDefinition.model_json_schema()
+        return {"schema": schema, "node_types": sorted(get_valid_node_types())}
+
+    @api.post("/api/v1/workflows/validate", response_model=WorkflowValidateResponse)
+    def validate_workflow(data: WorkflowValidateRequest):
+        try:
+            return repositories().validate_workflow_definition(data.definition_yaml)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     @api.get("/api/v1/workflows/{workflow_id}")
     def get_workflow(workflow_id: str):
         result = repositories().get_workflow(workflow_id)
@@ -89,6 +120,15 @@ def create_app(application: Application | None = None) -> FastAPI:
         if repositories().get_workflow(workflow_id) is None:
             raise HTTPException(status_code=404, detail="Workflow not found")
         return repositories().workflow_versions(workflow_id)
+
+    @api.delete("/api/v1/workflows/{workflow_id}", status_code=204)
+    def delete_workflow(workflow_id: str):
+        try:
+            deleted = repositories().delete_workflow(workflow_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Workflow not found")
 
     @api.post("/api/v1/executions", status_code=201)
     def create_execution(data: ExecutionInput):

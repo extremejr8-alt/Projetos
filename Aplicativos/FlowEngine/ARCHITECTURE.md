@@ -17,6 +17,23 @@ Phase 1.5.1 adds the workflow loader and validator:
   - Validator: node ID uniqueness, type registry, connection reference integrity, cycle detection (DFS), graph depth limits, start/end node detection, input/output overlap warnings.
   - Exceptions: typed hierarchy for load, validation, security, format, schema, node, connection, and cycle errors.
 
+Phase 1.5.2 integrates the workflow loader/validator with the API and persistence layer:
+
+- `flowengine.api`: Extended with workflow management endpoints:
+  - `POST /api/v1/workflows` — create workflow with full validation
+  - `GET /api/v1/workflows` — list workflows with pagination
+  - `GET /api/v1/workflows/{id}` — get workflow by ID
+  - `PUT /api/v1/workflows/{id}` — update workflow with validation
+  - `DELETE /api/v1/workflows/{id}` — delete workflow (integrity checks)
+  - `POST /api/v1/workflows/validate` — validate definition without persisting
+  - `GET /api/v1/workflows/schema` — JSON Schema + node type registry
+- `flowengine.storage.repositories`: validation integrated into create/update workflows:
+  - `create_workflow` and `update_workflow` accept `validate` parameter (default: True)
+  - Semantic validation (cycles, references, depth) occurs before persistence
+  - `validate_workflow_definition` method for standalone validation
+  - `delete_workflow` with referential integrity check (blocks if executions exist)
+- Request/Response models with Pydantic for OpenAPI documentation
+
 SQLite schema is migration version 1 (`schema_migrations`), initialized before readiness. It stores workflows and immutable YAML versions, executions, steps, pending operations with leases/retries, idempotency keys, and sanitized event metadata. `DatabaseManager` owns one connection per process with WAL, foreign keys, busy timeout, and an in-process reentrant lock; SQLite's `BEGIN IMMEDIATE`/write transactions serialize independent processes. Synchronous API routes use FastAPI's threadpool. Startup recovery marks running executions/steps interrupted and expires only abandoned operation leases; it never replays an external call by itself. `/health` returns 503 unless lifecycle and database checks pass. System info exposes schema version and basic counters, never payloads/config paths.
 
 Dependencies: Python standard library SQLite/logging, Pydantic, PyYAML, FastAPI/Uvicorn; tests use pytest and HTTPX. No Redis/PostgreSQL. No workflow scheduler, task execution, plugins, or external integrations.

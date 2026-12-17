@@ -1,5 +1,27 @@
 # Decisões
 
+## 2026-12-17 — Integração Loader/Validator com API e Persistência (Fase 1.5.2)
+
+Endpoints REST completos para gerenciamento de workflows com validação integrada:
+- `POST /api/v1/workflows` — cria workflow com validação completa (sintática + semântica) antes de persistir.
+- `PUT /api/v1/workflows/{id}` — atualiza workflow com validação completa; incrementa versão apenas se definition_yaml mudou.
+- `DELETE /api/v1/workflows/{id}` — exclui workflow com verificação de integridade referencial (bloqueia se houver execuções).
+- `POST /api/v1/workflows/validate` — validação standalone sem persistência; retorna valid, errors, warnings, node_count, connection_count, node_types.
+- `GET /api/v1/workflows/schema` — JSON Schema automático via `WorkflowDefinition.model_json_schema()` + lista de node types registrados.
+
+Repository integrado:
+- `create_workflow` e `update_workflow` aceitam parâmetro `validate: bool = True` (default); validação ocorre dentro da transação antes do INSERT/UPDATE.
+- `validate_workflow_definition` método standalone para uso via API de validação.
+- `delete_workflow` verifica execuções associadas antes de excluir; levanta `ValueError` se houver.
+
+Modelos Pydantic de request/response para OpenAPI automático:
+- `WorkflowInput`, `WorkflowValidateRequest`, `WorkflowValidateResponse`, `WorkflowSchemaResponse`.
+- Validação de tamanho de payload (max 262144 chars para definition_yaml).
+
+Ordem de rotas: endpoints estáticos (`/schema`, `/validate`) registrados antes de rotas com parâmetros (`/{workflow_id}`) para evitar conflito de path matching no FastAPI.
+
+`execution.enabled` permanece false; nenhum código de workflow é executado.
+
 ## 2026-12-17 — Workflow Loader e Validator (Fase 1.5.1)
 
 Novo módulo `flowengine.workflow` com separação clara: `loader.py` (carregamento seguro YAML), `models.py` (Pydantic models com `extra="forbid"`), `validator.py` (validação semântica com DFS para ciclos), `exceptions.py` (hierarquia tipada).
