@@ -6,6 +6,7 @@ import subprocess
 import sys
 import textwrap
 import time
+from datetime import datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Barrier, Event, Thread
@@ -83,6 +84,20 @@ def test_concurrent_idempotency_enqueues_one_operation(tmp_path):
         assert db.connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
 
 
+def test_invalid_step_status_and_foreign_step_are_rejected(tmp_path):
+    database = tmp_path / "invalid-state.db"
+    with DatabaseManager(database) as db:
+        repo = db.repositories
+        repo.create_workflow("test", "nodes: []", workflow_id="wf")
+        repo.create_execution("wf", execution_id="ex")
+        repo.create_step("ex", "node", "task", step_id="step")
+        with pytest.raises(ValueError, match="invalid step status"):
+            repo.finish_step("step", "nonsense")
+        with pytest.raises(ValueError, match="does not belong"):
+            repo.enqueue("ex", "local", {}, step_id="missing")
+        assert repo.finish_step("step", "completed")
+
+
 def test_idempotency_replay_while_pending_retry_and_processing(tmp_path):
     database = tmp_path / "idempotency-replay.db"
     with DatabaseManager(database) as db:
@@ -142,6 +157,41 @@ def test_racing_terminal_execution_and_duplicate_step_completion(tmp_path):
         for worker in workers: worker.start()
         for worker in workers: worker.join()
         assert sorted(outcomes) == [False, True]
+        assert db.connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+
+
+def test_retry_exponential_cap_max_attempts_and_expired_lease_recovery(tmp_path):
+    database = tmp_path / "retry-bounds.db"
+    with DatabaseManager(database) as db:
+        repo = db.repositories
+        repo.create_workflow("test", "nodes: []", workflow_id="wf")
+        repo.create_execution("wf", execution_id="ex")
+        operation = repo.enqueue("ex", "local", {}, idempotency_key="retry", max_attempts=4)
+        expected_delays = (2, 4, 5)
+        for attempt, delay in enumerate(expected_delays, 1):
+            claimed = repo.claim_operation(f"worker-{attempt}")
+            assert claimed["attempts"] == attempt
+            before = datetime.now(timezone.utc)
+            assert repo.finish_operation(operation["id"], error="transient", initial_delay=2, max_delay=5)
+            row = repo.list_operations("retry")[0]
+            retry_at = datetime.fromisoformat(row["next_retry_at"])
+            assert before + timedelta(seconds=delay - 1) < retry_at <= datetime.now(timezone.utc) + timedelta(seconds=delay + 1)
+            with db.transaction() as conn:
+                conn.execute("UPDATE pending_operations SET next_retry_at=? WHERE id=?", ((datetime.now(timezone.utc)-timedelta(seconds=1)).isoformat(), operation["id"]))
+        claimed = repo.claim_operation("worker-last")
+        assert claimed["attempts"] == 4
+        assert repo.finish_operation(operation["id"], error="exhausted")
+        assert repo.list_operations("failed")[0]["attempts"] == 4
+        assert repo.claim_operation("no-more") is None
+
+        expiring = repo.enqueue("ex", "local", {}, idempotency_key="expired")
+        claimed = repo.claim_operation("crashed-worker", lease_seconds=1)
+        assert claimed["id"] == expiring["id"]
+        with db.transaction() as conn:
+            conn.execute("UPDATE pending_operations SET lease_until=? WHERE id=?", ((datetime.now(timezone.utc)-timedelta(seconds=1)).isoformat(), expiring["id"]))
+        recovery = repo.recover()
+        assert recovery["operations_retry"] == 1
+        assert repo.claim_operation("recovered-worker")["id"] == expiring["id"]
         assert db.connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
 
 
