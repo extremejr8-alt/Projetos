@@ -3,8 +3,9 @@
 ## Fase 1.4 — em andamento
 
 - Host suite atual (CHECK step status + crash após sucesso) 42 passed, 1 warning; schema v1 ainda não deployed.
-- J4 ARMv7 no SHA `5da0047`: 42 passed, 1 upstream warning em 39.39s; `pip check` limpo. Inclui CHECK de step, crash depois de conclusão/recovery.
-- Matriz de repositories agora inclui status em executions/operations, filtros combinados de events, workflow_versions, páginas/offsets/empty/invalid, ordenação estável por `(created_at DESC,id DESC)` e concorrência. Host matriz + regressão: 43 passed; alterações atuais precisam J4.
+- J4 ARMv7 no SHA `5da0047`→`0d8eceb`: 43 passed, 1 upstream warning em 39.14s; `pip check` limpo. Inclui CHECK de step, crash depois de conclusão/recovery, matriz completa filtros/paginação.
+- Matriz de repositories host+J4: workflows/executions/operations/events/workflow_versions; status, filtros combinados event, páginas first/middle/last/empty, limites inválidos, ordenação estável por `(created_at DESC,id DESC)`, concorrência.
+- Carga sustentada J4 5 min (300.9s): 6559 inserts, 21,8 ops/s, p50=11,1ms p95=66,5ms p99=159,9ms, integrity=ok, WAL, peak RSS harness 35,8 MiB, max WAL 4,6 MiB, zero erros, RAM/swap estáveis.
 
 - J4 ARMv7 checkout isolado `360bea2`: 40 passed, 1 warning upstream, 42.50s; `pip check` clean. Baseline before test RAM available 650 MiB, swap 949 MiB free, disk 7.3 GiB. Confirmed 9router/Headroom active, no changes. Load not run yet.
 - API cancel race correction committed `c5de8fc`, J4 ARMv7 suite retested: 40 passed/1 upstream warning, 41.44s; `pip check` clean.

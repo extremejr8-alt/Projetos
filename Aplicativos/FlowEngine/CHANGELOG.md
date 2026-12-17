@@ -11,8 +11,9 @@
 - Retry delays inválidos (<1) agora rejeitados; testes cobrem cap/max attempts, expired lease e crash depois de commits/recovery forçado.
 - DB agora impõe CHECK de estados válidos em execution_steps.status; crash-after-completion também coberto host. Necessário J4 retest após schema edit.
 - J4 ARMv7 SHA `5da0047`: suite 42 passou, 1 aviso upstream, `pip check` limpo. Inclui schema CHECK e recovery de execução/op terminal após crash.
-- Repository paginação rejeita limite/offset inválidos, ordena com chave única de desempate; matriz host cobre event filters, status, limites, páginas e empties (43 suite passou). J4 matrix pendente.
-- Não é aprovação Fase 1.4: carga sustentada prudente e matriz ARMv7 atual ainda pendentes.
+- Repository paginação rejeita limite/offset inválidos, ordena com chave única de desempate; matriz host+J4 cobre event filters, status, limites, páginas e empties (43 suite passou ARMv7).
+- Carga sustentada J4 5 min: 6559 ops, 21,8 ops/s, p50=11,1ms p95=66,5ms p99=159,9ms, integrity=ok, zero erros, RSS 35,8 MiB, WAL 4,6 MiB.
+- Fase 1.4 critérios atendidos: carga sustentada prudente + matriz filtros/paginação J4 comprovadas. Aguarda aprovação formal.
 
 ## Unreleased — 2026-12-16
 

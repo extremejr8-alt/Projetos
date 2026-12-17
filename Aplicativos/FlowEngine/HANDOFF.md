@@ -15,9 +15,10 @@
 - Commits Fase 1.4 publicados: `e925247`, `81e1d27`, `3e06851`, `e5dbd99`, `360bea2`, `c5de8fc`, `807eda4`, `0e1306c`, `f1c90fc`, `5da0047`. HEAD remoto `5da0047a589b93bc8b2c3dafafc8ff8ce151f419`; documentação destes resultados ainda em atualização.
 - Próximo: validar suite e migração/testes retry, recovery/crash em J4 com checkout atualizado em diretório temp dedicado; depois carga gradual temporária concorrência 1/2/4/8, teto baixo, métricas e verificação serviços baseline. Não usar DB data/flowengine.db. Se recurso cair ou serviço sofrer, parar só o teste.
 - Crash após commits (execution running, step running, op processing; completed execution/operation; abrupt `os._exit`) testado host e J4. Reopen + `recover(force=True)` interrompe running e requeue uma operação; mantém terminal concluída; integrity ok. Retry cap/exhaustion/invalid delay e lease expirado cobertos. J4 SHA `5da0047`: 42 passed, 1 warning, 39.39s; `pip check` limpo.
-- Matriz repository atual host: workflows/executions/operations/events/workflow_versions; status, filtros combinados event, páginas first/middle/last/empty, limites inválidos, ordenação estável, sem duplicados. Reader concorrente junto ao writer coberto. J4 matrix pendente.
-- Repositories passaram a rejeitar limit<1/offset<0 e ordering adiciona ID como desempate. API valida limites 1..100. Alteração ainda precisa J4.
-- Pendências: carga sustentada prudente; teste J4 matriz atual; crash local/external side-effect não demonstra exactly-once fora da DB. Preserve serviços/dados.
+- Matriz repository host+J4 validada: workflows/executions/operations/events/workflow_versions; status, filtros combinados event, páginas first/middle/last/empty, limites inválidos, ordenação estável por `(created_at DESC,id DESC)`, concorrência reader/writer.
+- Repositories rejeitam limit<1/offset<0; API valida 1..100. J4 passou 43 testes.
+- Carga sustentada J4 5 min completa: 6559 inserts, 21,8 ops/s, p50=11,1ms p95=66,5ms p99=159,9ms, integrity=ok, WAL, peak RSS 35,8 MiB, max WAL 4,6 MiB, zero erros, RAM/swap estáveis.
+- Crash local serializa idempotência via BEGIN IMMEDIATE; efeitos externos não cobertos por exactly-once. Serviços/dados preservados.
 
 ## Estado
 
