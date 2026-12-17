@@ -1,5 +1,23 @@
 # Handoff — 2026-12-17
 
+## Fase 1.5.5 — Worker / Consumer e CLI de Testes (concluída)
+
+- **Branch**: `feature/flowengine-phase1.5.5` (criada a partir de `feature/flowengine-phase1.5.4`, commit `487965a`).
+- **Módulos novos / alterados**:
+  - `flowengine/worker/consumer.py` & `__init__.py`: `WorkflowWorker`, `WorkerSettings`, `WorkerMetrics`, `WorkerProcess`, `NonRetryableOperationError`.
+  - `flowengine/cli.py` & `flowengine/__main__.py`: CLI pública (`validate`, `run`, `executions list`, `executions show`).
+  - `flowengine/storage/repositories/__init__.py`: `finish_operation` com `backoff_multiplier` e `non_retryable`; novo `release_lease`.
+  - `flowengine/config/__init__.py`: suporte a `FLOWENGINE_EXECUTION_ENABLED`.
+  - `manage.py`: subcomando `worker`; `pyproject.toml`: script `flowengine = "flowengine.cli:main"`.
+  - `examples/simple.yaml`: workflow de exemplo.
+- **Uso rápido da CLI**:
+  1. Validar: `.venv/bin/python -m flowengine validate examples/simple.yaml`
+  2. Habilitar execução local explicitamente e rodar: `FLOWENGINE_EXECUTION_ENABLED=true .venv/bin/python -m flowengine --db /tmp/flow.db run examples/simple.yaml --input '{"name": "J4"}'`
+  3. Consultar: `.venv/bin/python -m flowengine --db /tmp/flow.db executions list` e `executions show <id>`
+- **Validação**:
+  - Host aarch64 (Python 3.14.11): `244 passed` (29.65s), `pip check` limpo, `git diff --check` limpo, `execution.enabled: false`.
+  - J4 ARMv7 (`armv7l`, Python 3.13.5): `244 passed` (71.85s, wall 76.94s), RSS init `0.01 MiB` / avg `40.47 MiB` / max `45.24 MiB` (`ru_maxrss 48.80 MiB`), `MemAvailable 637 MiB`, `SwapFree 878 MiB`, `pip check` limpo, `execution.enabled: false`.
+
 ## Fase 1.5.4 — Execution Engine (concluída)
 
 - **Branch**: `feature/flowengine-phase1.5.4` (criada a partir de `feature/flowengine-phase1.5.3`, commit `b219d27`).

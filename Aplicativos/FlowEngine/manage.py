@@ -48,12 +48,18 @@ def service_status(base_url: str, timeout: float = 2.0) -> tuple[str, str]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="FlowEngine management")
-    parser.add_argument("command", choices=("start", "check", "status", "version"))
+    parser.add_argument("command", choices=("start", "check", "status", "version", "worker"))
     parser.add_argument("--url", help="Service base URL for status (default: configured API address)")
+    parser.add_argument("--config", help="Path to settings.yaml")
+    parser.add_argument("--base-dir", help="Base directory for configuration")
     args = parser.parse_args(argv)
     if args.command == "version":
         print(__version__)
         return 0
+    if args.command == "worker":
+        from flowengine.worker import WorkerProcess
+
+        return WorkerProcess(args.config, base_dir=args.base_dir).run()
     if args.command == "status":
         if args.url:
             base_url = args.url

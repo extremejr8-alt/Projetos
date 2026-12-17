@@ -67,6 +67,13 @@
   - [x] Banco produção não acessado
   - [x] Serviços `9router` e `headroom` inalterados
 
+## Fase 1.5.5 — Worker / Consumer e CLI de Testes ✅ CONCLUÍDA (2026-12-17)
+
+- Worker (`flowengine.worker`) e CLI (`flowengine.cli`) implementados e validados no host aarch64 e J4 ARMv7 (`244 passed`, `MAX_RSS=45.24 MiB`, `execution.enabled: false`).
+- **Próximos passos (Fase 1.5.6+)**:
+  - Implementação dos nós schema-only (`core.parallel`, `core.merge`, `core.http`, `core.subworkflow`).
+  - Integração opcional de disparo assíncrono via API HTTP quando `execution.enabled: true`.
+
 ## Fase 1.5.4 — Execution Engine ✅ CONCLUÍDA (2026-12-17)
 
 - Motor de execução (`flowengine.runtime.engine` e `flowengine.runtime.graph`) implementado e validado no host aarch64 e J4 ARMv7 (`221 passed`, `MAX_RSS_MIB=48.04` MiB, `execution.enabled: false`).

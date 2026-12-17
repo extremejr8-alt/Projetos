@@ -292,16 +292,16 @@ class Repositories:
             self.event("operation", row["id"], "operation.claimed", {"worker": worker_id, "attempt": row["attempts"] + 1})
             return dict(self.db.execute("SELECT * FROM pending_operations WHERE id=?", (row["id"],)).fetchone())
 
-    def finish_operation(self, operation_id: str, *, error: str | None = None, initial_delay: int = 2, max_delay: int = 300) -> bool:
-        if initial_delay < 1 or max_delay < 1:
-            raise ValueError("retry delays must be >= 1")
+    def finish_operation(self, operation_id: str, *, error: str | None = None, initial_delay: int = 2, max_delay: int = 300, backoff_multiplier: int = 2, non_retryable: bool = False) -> bool:
+        if initial_delay < 1 or max_delay < 1 or backoff_multiplier < 1:
+            raise ValueError("retry delays and multiplier must be >= 1")
         with self.lock:
             row = self.db.execute("SELECT * FROM pending_operations WHERE id=?", (operation_id,)).fetchone()
             if row is None or row["status"] != "processing" or row["lease_until"] is None:
                 return False
             timestamp = now()
-            if error and row["attempts"] < row["max_attempts"]:
-                delay = min(max_delay, initial_delay * (2 ** max(0, row["attempts"] - 1)))
+            if error and not non_retryable and row["attempts"] < row["max_attempts"]:
+                delay = min(max_delay, initial_delay * (backoff_multiplier ** max(0, row["attempts"] - 1)))
                 status, retry_at = "retry", (datetime.now(timezone.utc) + timedelta(seconds=delay)).isoformat(timespec="milliseconds")
             else:
                 status, retry_at = ("failed" if error else "completed"), timestamp
@@ -313,6 +313,20 @@ class Repositories:
                     self.db.execute("UPDATE idempotency_keys SET status=?,result_reference=?,updated_at=? WHERE idempotency_key=?", (status, operation_id if status == "completed" else None, timestamp, row["idempotency_key"]))
                 self.event("operation", operation_id, "operation.retry" if status == "retry" else f"operation.{status}", {"attempt": row["attempts"], "error": error} if error else {"attempt": row["attempts"]})
             return True
+
+    def release_lease(self, operation_id: str, worker_id: str | None = None) -> bool:
+        """Release a processing lease back to pending/retry without counting as a failure."""
+        timestamp = now()
+        with self.lock, self.db:
+            query = "UPDATE pending_operations SET status='retry',lease_until=NULL,lease_owner=NULL,next_retry_at=?,updated_at=? WHERE id=? AND status='processing'"
+            params: list[Any] = [timestamp, timestamp, operation_id]
+            if worker_id is not None:
+                query += " AND lease_owner=?"
+                params.append(worker_id)
+            changed = self.db.execute(query, params)
+            if changed.rowcount:
+                self.event("operation", operation_id, "operation.lease_released", {"worker": worker_id} if worker_id else None)
+            return changed.rowcount == 1
 
     def list_operations(self, status: str | None = None, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
         if limit < 1 or offset < 0:

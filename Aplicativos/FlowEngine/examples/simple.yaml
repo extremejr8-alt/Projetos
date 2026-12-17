@@ -1,0 +1,22 @@
+id: simple-example
+name: Simple Example Workflow
+version: "1"
+metadata:
+  description: Example workflow demonstrating start, transform, and end nodes
+nodes:
+  - id: start
+    type: core.start
+    config: {}
+  - id: greet
+    type: core.transform
+    config:
+      mappings:
+        greeting: "Hello, {{ input.name }}!"
+  - id: end
+    type: core.end
+    config: {}
+connections:
+  - from: start
+    to: greet
+  - from: greet
+    to: end

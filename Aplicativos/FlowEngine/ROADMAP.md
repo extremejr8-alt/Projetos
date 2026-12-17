@@ -12,6 +12,14 @@ Etapas planejadas; nenhuma funcionalidade posterior à estrutura inicial é cons
 
 Critérios, escopo e ordem poderão ser ajustados com evidências e decisões futuras.
 
+## Fase 1.5.5 — Worker / Consumer e CLI de Testes (concluída)
+
+- `flowengine.worker`: `WorkflowWorker` consome `pending_operations` do SQLite com reserva atômica (`claim_operation`), controle de leases, concorrência configurável, backoff exponencial, classificação de erros recuperáveis/não recuperáveis, `release_lease` e graceful shutdown.
+- `flowengine.cli` / `flowengine/__main__.py` / `manage.py worker`:
+  - `validate`, `run`, `executions list`, `executions show` com redação de dados sensíveis.
+  - `execution.enabled: false` preservado por padrão; execução local explícita via `FLOWENGINE_EXECUTION_ENABLED=true` ou `execution.enabled: true` em config.
+- Exemplo `examples/simple.yaml` e 23 novos testes em `tests/test_worker_and_cli.py` (suite completa: 244 testes).
+
 ## Fase 1.5.4 — Execution Engine (concluída)
 
 - `flowengine.runtime.graph`: `WorkflowGraph` com ordenação topológica (Kahn) e consultas de adjacência.

@@ -73,6 +73,16 @@ Phase 1.5.4 adds the modular execution engine:
   - Fails explicitly on schema-only nodes (`core.parallel`, `core.merge`, `core.http`, `core.subworkflow`) and unknown types.
   - Supports `continue_on_error` and cooperative/async cancellation.
 
+Phase 1.5.5 adds the worker consumer and public CLI:
+
+- `flowengine.worker`: `WorkflowWorker`, `WorkerSettings`, `WorkerMetrics`, `WorkerProcess`, `NonRetryableOperationError`:
+  - Consumes `pending_operations` from SQLite (single source of truth) via atomic `claim_operation` with lease control.
+  - Supports configurable concurrency (`max_concurrent`), exponential backoff retry (`initial_delay`, `max_delay`, `backoff_multiplier`), recoverable vs non-recoverable error classification, graceful shutdown, cooperative cancellation, and `release_lease`.
+- `flowengine.cli` (`python -m flowengine` / `flowengine` console script):
+  - `validate <workflow.yaml>`: loads YAML, validates structure/semantics, checks node implementations.
+  - `run <workflow.yaml> [--input JSON]`: respects `execution.enabled` (default `false`), persists workflow/execution/operation in SQLite, executes via `WorkflowWorker` + `WorkflowEngine`, prints step progress and redacted outputs.
+  - `executions list` / `executions show <id>`: inspects persisted executions and steps with secret redaction.
+
 SQLite schema is migration version 1 (`schema_migrations`), initialized before readiness. It stores workflows and immutable YAML versions, executions, steps, pending operations with leases/retries, idempotency keys, and sanitized event metadata. `DatabaseManager` owns one connection per process with WAL, foreign keys, busy timeout, and an in-process reentrant lock; SQLite's `BEGIN IMMEDIATE`/write transactions serialize independent processes. Synchronous API routes use FastAPI's threadpool. Startup recovery marks running executions/steps interrupted and expires only abandoned operation leases; it never replays an external call by itself. `/health` returns 503 unless lifecycle and database checks pass. System info exposes schema version and basic counters, never payloads/config paths.
 
 Dependencies: Python standard library SQLite/logging, Pydantic, PyYAML, FastAPI/Uvicorn; tests use pytest and HTTPX. No Redis/PostgreSQL. No workflow scheduler, task execution, plugins, or external integrations. `execution.enabled` remains `false`.

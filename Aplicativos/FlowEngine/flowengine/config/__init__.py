@@ -109,6 +109,7 @@ class Settings(BaseModel):
             "FLOWENGINE_STORAGE_BACKUP_ENABLED": ("storage", "backup_enabled"),
             "FLOWENGINE_LOGGING_FILE_PATH": ("logging", "file_path"),
             "FLOWENGINE_LOGGING_LEVEL": ("logging", "level"),
+            "FLOWENGINE_EXECUTION_ENABLED": ("execution", "enabled"),
         }
         for variable, (section, field) in env_fields.items():
             if variable in os.environ:

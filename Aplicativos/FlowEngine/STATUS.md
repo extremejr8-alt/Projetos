@@ -1,5 +1,20 @@
 # Status
 
+## Fase 1.5.5 — Worker / Consumer e CLI de Testes (concluída — 2026-12-17)
+
+- `flowengine.worker`: `WorkflowWorker`, `WorkerSettings`, `WorkerMetrics`, `WorkerProcess`, `NonRetryableOperationError`.
+  - Consome `pending_operations` do SQLite com reserva atômica (`claim_operation`), controle de leases, concorrência configurável (`max_concurrent`), backoff exponencial (`initial_delay`, `max_delay`, `backoff_multiplier`), classificação de erros recuperáveis/não recuperáveis, `release_lease` e graceful shutdown.
+- `flowengine.cli` / `flowengine/__main__.py` / `manage.py worker`:
+  - Comandos: `validate`, `run`, `executions list`, `executions show`, `manage.py worker`.
+  - `execution.enabled: false` mantido por padrão; execução local explícita via `FLOWENGINE_EXECUTION_ENABLED=true` ou `execution.enabled: true`.
+- `examples/simple.yaml`: workflow de exemplo pronto para validação e execução via CLI.
+- Testes: 23 novos testes em `tests/test_worker_and_cli.py`; suite completa `244 passed`.
+
+### Validação Fase 1.5.5 — Host aarch64 & J4 ARMv7 (2026-12-17) ✅ APROVADA
+
+- **Host aarch64 (Python 3.14.11)**: `244 passed, 0 failed` (29.65s), `pip check` limpo, `git diff --check` limpo, `execution.enabled: false`, demo CLI OK.
+- **J4 ARMv7 (`armv7l`, Debian PRoot, Python 3.13.5)**: `244 passed, 0 failed` (71.85s, wall 76.94s), RSS inicial `0.01 MiB`, médio `40.47 MiB`, máximo `45.24 MiB` (`ru_maxrss 48.80 MiB`), `MemAvailable 637 MiB`, `SwapFree 878 MiB`, `pip check` limpo, `execution.enabled: false`, demo CLI OK.
+
 ## Fase 1.5.4 — Execution Engine (concluída — 2026-12-17)
 
 - `flowengine.runtime.graph`: `WorkflowGraph` (DAG, ordenação topológica via Kahn, detecção de ciclos/referências inválidas, consulta de predecessores/sucessores/start/end).

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — 2026-12-17 — Fase 1.5.5
+
+- **Worker / Consumer** (`flowengine.worker`): `WorkflowWorker`, `WorkerSettings`, `WorkerMetrics`, `WorkerProcess`, `NonRetryableOperationError` consumindo `pending_operations` do SQLite com reserva atômica, leases, concorrência configurável, backoff exponencial, classificação de erros, `release_lease` e graceful shutdown.
+- **CLI pública** (`flowengine.cli`, `flowengine/__main__.py`, `manage.py worker`): comandos `validate`, `run`, `executions list`, `executions show` com redação de segredos e respeito a `execution.enabled: false` (override explícito via `FLOWENGINE_EXECUTION_ENABLED=true`).
+- **Repositories**: `finish_operation` com `backoff_multiplier` e `non_retryable`; `release_lease` para cancelamento/shutdown cooperativo.
+- **Exemplo & Testes**: `examples/simple.yaml` e 23 novos testes em `tests/test_worker_and_cli.py`; suite completa `244 passed` no host aarch64 e J4 ARMv7 (`MAX_RSS=45.24 MiB`).
+
 ## Unreleased — 2026-12-17 — Fase 1.5.4
 
 - **Workflow Graph** (`flowengine.runtime.graph`): `WorkflowGraph` e `GraphEdge` com ordenação topológica determinística (algoritmo de Kahn), detecção de ciclos (`WorkflowCycleError`) e validação de referências (`WorkflowConnectionError`).

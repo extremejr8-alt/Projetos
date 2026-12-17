@@ -1,5 +1,13 @@
 # Decisões
 
+## 2026-12-17 — Worker Consumer, Retry, Leases e CLI (Fase 1.5.5)
+
+- **SQLite como fonte única de verdade**: `WorkflowWorker` consome `pending_operations` diretamente via `Repositories.claim_operation` / `finish_operation` / `release_lease`, sem fila paralela em memória.
+- **Classificação de erros e backoff**: `finish_operation` recebeu `backoff_multiplier` e `non_retryable`; erros estruturais/validação (`WorkflowError`, `ValueError`, `KeyError`, `NonRetryableOperationError`) falham imediatamente sem retry; falhas transitórias aplicam backoff exponencial até `max_attempts`.
+- **Garantias e limites de idempotência**: reserva atômica e leases impedem processamento simultâneo local; entrega é *at-least-once* (crash entre efeito externo e `finish_operation` pode reprocessar após expiração do lease).
+- **Schema v1 preservado**: passos `skipped` do `WorkflowEngine` são persistidos em `execution_steps` com status `completed` e marcador `{"skipped": true}` em `output_data`, mantendo compatibilidade integral com `CHECK` e `schema_version == 1` da Fase 1.4.
+- **`execution.enabled: false` mantido**: CLI `run` e `WorkerProcess` recusam execução por padrão; usuário deve habilitar explicitamente via `FLOWENGINE_EXECUTION_ENABLED=true` ou `execution.enabled: true`.
+
 ## 2026-12-17 — Execution Engine Modular (Fase 1.5.4)
 
 - **Motor desacoplado de FastAPI e SQLite** (`flowengine.runtime.engine`, `flowengine.runtime.graph`): `WorkflowEngine` recebe `WorkflowDefinition` e usa apenas `NodeRegistry`, `NodeInterface` e `ExecutionContext`, mantendo `execution.enabled: false` na API/configuração.

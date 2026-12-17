@@ -18,6 +18,9 @@ dependencies = [
 [project.optional-dependencies]
 test = ["pytest==9.2.0"]
 
+[project.scripts]
+flowengine = "flowengine.cli:main"
+
 [tool.setuptools.packages.find]
 include = ["flowengine*"]
 
