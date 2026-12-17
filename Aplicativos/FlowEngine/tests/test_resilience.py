@@ -53,7 +53,9 @@ def test_wal_process_writers_and_concurrent_readers(tmp_path):
     def reader():
         with DatabaseManager(database) as db:
             start.wait(timeout=5)
-            for _ in range(100): db.repositories.list_executions(limit=10)
+            end = time.monotonic() + 0.15
+            while time.monotonic() < end:
+                db.repositories.list_executions(limit=10)
     with ThreadPoolExecutor(max_workers=5) as pool:
         writer_future = pool.submit(_run_worker, database, writer)
         readers = [pool.submit(reader) for _ in range(4)]

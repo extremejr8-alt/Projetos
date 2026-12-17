@@ -3,7 +3,7 @@
 ## Fase 1.4
 
 - Validar no J4 a correção de concorrência em cancel endpoint e a suite após SHA posterior a `360bea2`.
-- Carga J4 controlada ainda não executada.
+- Carga J4 curta 1/2/4 concluída; sustentar carga maior em duração/volume ainda pendente sob baseline safeguards.
 
 - Reproduzir concorrência/recovery no J4 ARMv7 no HEAD atualizado; os testes até aqui rodaram apenas em host Python 3.14.
 - Fazer carga gradual J4 temporária, medir throughput/latência/RSS/RAM/swap/errors/locks/recovery e confirmar serviços individualmente antes/depois. Parar em sinais de pressão.

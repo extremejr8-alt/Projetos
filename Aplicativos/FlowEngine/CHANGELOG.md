@@ -6,8 +6,9 @@
 - Corrigido race: `enqueue` agora toma reserva de escrita `BEGIN IMMEDIATE` antes de verificar/criar key. 8 processes com mesma key passam; uma operação local persistida.
 - Impedida sobrescrita de estados terminais de execution/step e atualização repetida de step; validação da relação step/execution dentro da transação.
 - Host: 40 testes passaram, 1 deprecation upstream; `pip check`, compileall ok. J4 em SHA 360bea2: 40 passaram, 42.50s; `pip check` limpo. Carga J4 ainda pendente.
-- API cancel retorna 409 quando update condicional perde corrida terminal (host-only, suite retestada; commit/J4 pendentes).
-- Não é aprovação Fase 1.4: carga J4, backoff/recovery e todos crash points ainda pendentes.
+- API cancel retorna 409 quando update condicional perde corrida terminal; suite ARMv7 retestada em `c5de8fc`, 40 passou.
+- Carga J4 temporária concorrência 1/2/4: throughput 25.24/32.57/46.59 ops/s; 160 inserts max, WAL/integrity OK, peak RSS harness 10,376 KiB, sem erros/OOM.
+- Não é aprovação Fase 1.4: carga sustentada, backoff/recovery e todos crash points ainda pendentes.
 
 ## Unreleased — 2026-12-16
 
