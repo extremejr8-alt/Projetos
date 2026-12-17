@@ -51,13 +51,16 @@ def test_repository_filters_pages_order_and_empty_results(tmp_path):
             for operation_id, status in zip(operation_ids, ("processing", "pending", "pending", "completed", "failed")):
                 conn.execute("UPDATE pending_operations SET status=? WHERE id=?", (status, operation_id))
         executions = repo.list_executions(limit=2)
+        assert [(row["created_at"], row["id"]) for row in executions] == sorted(((row["created_at"], row["id"]) for row in repo.list_executions()), reverse=True)[:2]
         assert len(executions) == 2
         pages = repo.list_executions(limit=2, offset=0) + repo.list_executions(limit=2, offset=2) + repo.list_executions(limit=2, offset=4)
         assert len(pages) == 5 and len({row["id"] for row in pages}) == 5
+        assert pages == sorted(pages, key=lambda row: (row["created_at"], row["id"]), reverse=True)
         assert [row["id"] for row in repo.list_executions(limit=2, offset=4)] == ["ex-0"]
         assert repo.list_executions(status="missing") == []
         assert len(repo.list_operations("pending", limit=10)) == 2
         assert len(repo.list_operations("completed", limit=10)) == 1
+        assert repo.list_operations(limit=2, offset=0) == sorted(repo.list_operations(), key=lambda row: (row["created_at"], row["id"]), reverse=True)[:2]
         assert len(repo.list_operations("failed", limit=10)) == 1
         assert repo.list_operations("missing") == []
         repo.event("filter-test", "entity-a", "event.one", {"index": 1})
@@ -67,7 +70,8 @@ def test_repository_filters_pages_order_and_empty_results(tmp_path):
         assert len(repo.events(entity_id="entity-a")) == 2
         assert len(repo.events("filter-test", "entity-a")) == 1
         assert repo.events("absent") == []
-        assert len(repo.workflow_versions("wf")) == 1
+        versions = repo.workflow_versions("wf")
+        assert len(versions) == 1 and versions[0]["version"] == 1
         first = repo.list_operations(limit=2, offset=0)
         second = repo.list_operations(limit=2, offset=2)
         last = repo.list_operations(limit=2, offset=4)
