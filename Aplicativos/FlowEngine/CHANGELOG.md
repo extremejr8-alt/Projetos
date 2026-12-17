@@ -21,6 +21,33 @@
 - `execution.enabled: false` mantido.
 - **Compatibilidade**: Python 3.13+, ARMv7/ARM64/x86_64; sem dependências nativas novas.
 
+## Validação Fase 1.5.3 — Host aarch64 (2026-12-17) ✅ APROVADA
+
+- **Ambiente**: Linux aarch64, Python 3.14.11, and-code (Android PRoot)
+- **Suite completa**: 198 testes passed, 0 failed, 2 warnings (upstream Starlette/HTTPX, Pydantic schema field shadow)
+- **Testes específicos**:
+  - `test_execution_context.py`: 15 passed (criação, isolamento concorrente, serialização/deserialização, variáveis, node_results, outputs, status, timestamps)
+  - `test_node_interface.py`: 17 passed (NodeInterface ABC, metadata, config_schema, inputs/outputs, execute_sync/async, validate_config, validate_inputs, format_error)
+  - `test_node_registry.py`: 21 passed (registro/consulta/remoção, duplicatas, replace, listagem, known/available/missing/unknown, check_workflow_compatibility, thread-safety, singleton)
+  - `test_core_nodes.py`: 49 passed (StartNode, EndNode, TaskNode 6 actions, ConditionNode 14 operators + expressions, DelayNode sync/async, TransformNode templates)
+  - `test_integration.py`: 10 passed (Loader → Validator → Registry, missing impl warnings, unknown types, schema endpoint info)
+- **Serialização/Deserialização ExecutionContext**: ✅ to_dict/from_dict preserva variables, node_results, outputs, status, execution_id
+- **Isolamento concorrente**: ✅ 10 threads × 100 variáveis cada, sem vazamento entre contextos
+- **Avaliação segura ConditionNode**: ✅ 14 operadores + expressões template; injeção `__import__('os').system()` retorna False (sem execução)
+- **Cancelamento assíncrono DelayNode**: ✅ `asyncio.CancelledError` propagado corretamente
+- **Validator + Registry compatibilidade**: ✅ known/available/missing/unknown/executable reportados corretamente
+- **API `/validate`**: retorna known_types, available_types, missing_implementations, unknown_types, executable
+- **API `/schema`**: inclui available_types (6), missing_implementations (4: parallel, merge, http, subworkflow)
+- **pip check**: ✅ limpo (No broken requirements)
+- **Memória RSS (pytest suite)**: 80.3 MiB peak (80,340 KB)
+- **RAM/Swap disponível**: MemTotal 5.5 GB, MemAvailable 2.0 GB, SwapTotal 4.0 GB, SwapFree 2.8 GB
+- **`execution.enabled: false`**: ✅ confirmado (default ExecutionSettings.enabled = False)
+
+## Validação Fase 1.5.3 — J4 ARMv7 (PENDENTE)
+
+- Aguarda execução no Samsung Galaxy J4 Plus (ARMv7 32-bit, armv7l) via SSH + Debian PRoot
+- Procedimento: checkout branch `feature/flowengine-phase1.5.3`, venv isolado, `pip install -e .`, pytest suite (198 testes), memory/ARMv7 checks
+
 ## Unreleased — 2026-12-17 — Fase 1.5.2
 
 - Endpoints REST completos: `POST/GET/PUT/DELETE /api/v1/workflows`, `POST /api/v1/workflows/validate`, `GET /api/v1/workflows/schema`.

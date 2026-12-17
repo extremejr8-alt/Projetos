@@ -36,6 +36,37 @@
 - **Suite**: 198 testes passam; `pip check` limpo; `execution.enabled: false` mantido.
 - **Compatibilidade**: Python 3.13+, ARMv7/ARM64/x86_64; sem deps nativas novas.
 
+## Validação Fase 1.5.3 — Host aarch64 ✅ CONCLUÍDA (2026-12-17)
+
+- **Suite completa**: 198 testes passam (0 falhas) em 20.6s
+- **Testes específicos**: 15 execution_context + 17 node_interface + 21 node_registry + 49 core_nodes + 10 integration = 112 novos
+- **Serialização/Deserialização**: ✅ to_dict/from_dict preserva estado completo
+- **Isolamento concorrente**: ✅ 10 threads × 100 variáveis, sem vazamento
+- **ConditionNode seguro**: ✅ 14 operadores + expressões; injeção `__import__('os').system()` bloqueada (retorna False)
+- **Cancelamento async DelayNode**: ✅ `asyncio.CancelledError` propagado
+- **Validator+Registry**: ✅ known/available/missing/unknown/executable corretos
+- **API `/validate`**: known_types, available_types, missing_implementations, unknown_types, executable
+- **API `/schema`**: available_types (6), missing_implementations (4: parallel, merge, http, subworkflow)
+- **pip check**: ✅ limpo
+- **Memória RSS**: 80.3 MiB peak
+- **RAM/Swap**: MemAvailable 2.0 GB, SwapFree 2.8 GB
+- **execution.enabled: false**: ✅ confirmado
+
+## Validação Fase 1.5.3 — J4 ARMv7 (PENDENTE)
+
+- Aguarda execução no Samsung Galaxy J4 Plus (ARMv7 32-bit, armv7l) via SSH + Debian PRoot
+- Checklist J4:
+  - [ ] `uname -m` → `armv7l`
+  - [ ] Python 3.13.5 armv7l
+  - [ ] `pip check` limpo
+  - [ ] Suite 198 testes: 0 falhas
+  - [ ] Testes específicos: isolamento, serialização, sync/async, registry concorrência, 6 core nodes, condition safe, async cancel, validator+registry
+  - [ ] Memória RSS < 100 MiB
+  - [ ] Bind 127.0.0.1 confirmado
+  - [ ] `execution.enabled: false` confirmado
+  - [ ] Banco produção não acessado
+  - [ ] Serviços n8n/Headroom/9router/WAHA/Tailscale inalterados
+
 ## Fase 1.5.4 — Próximos passos
 
 - Runtime de execução de workflows (engine, scheduler, task runners).
