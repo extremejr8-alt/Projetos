@@ -5,7 +5,9 @@
 - Adicionados testes de resiliência multiprocess WAL read/write, idempotência simultânea, replay/reuso terminal, conclusão concorrente, crash abrupto em transação, busy timeout/rollback/integridade.
 - Corrigido race: `enqueue` agora toma reserva de escrita `BEGIN IMMEDIATE` antes de verificar/criar key. 8 processes com mesma key passam; uma operação local persistida.
 - Impedida sobrescrita de estados terminais de execution/step e atualização repetida de step; validação da relação step/execution dentro da transação.
-- Host: 38 testes passaram, 1 deprecation upstream; `pip check`, compileall ok. Não é aprovação Fase 1.4: J4/carga/backoff e recovery completos pendentes.
+- Host: 40 testes passaram, 1 deprecation upstream; `pip check`, compileall ok. J4 em SHA 360bea2: 40 passaram, 42.50s; `pip check` limpo. Carga J4 ainda pendente.
+- API cancel retorna 409 quando update condicional perde corrida terminal (host-only, suite retestada; commit/J4 pendentes).
+- Não é aprovação Fase 1.4: carga J4, backoff/recovery e todos crash points ainda pendentes.
 
 ## Unreleased — 2026-12-16
 

@@ -117,7 +117,8 @@ def create_app(application: Application | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Execution not found")
         if execution["status"] not in {"pending", "queued", "running"}:
             raise HTTPException(status_code=409, detail="Execution is already terminal")
-        repositories().set_execution_status(execution_id, "cancelled")
+        if not repositories().set_execution_status(execution_id, "cancelled"):
+            raise HTTPException(status_code=409, detail="Execution became terminal during cancellation")
         return repositories().get_execution(execution_id)
 
     @api.get("/api/v1/executions/{execution_id}/steps")

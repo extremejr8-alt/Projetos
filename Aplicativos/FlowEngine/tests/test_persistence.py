@@ -139,11 +139,16 @@ def test_api_workflow_execution_pagination_and_metrics(tmp_path):
         assert response.status_code == 201
         assert client.post("/api/v1/workflows", json={"name":"bad","definition_yaml":"[]"}).status_code == 422
         assert client.get("/api/v1/workflows?limit=1").json()[0]["id"] == "wf"
+        assert client.get("/api/v1/workflows?limit=0").status_code == 422
         execution = client.post("/api/v1/executions", json={"workflow_id":"wf","input_data":{"a":1}})
         assert execution.status_code == 201
         eid = execution.json()["id"]
         assert client.get("/api/v1/executions?status=pending").json()[0]["id"] == eid
+        assert client.get("/api/v1/executions?status=completed").json() == []
+        assert client.get("/api/v1/executions?limit=1&offset=1").json() == []
+        assert client.get("/api/v1/executions?limit=101").status_code == 422
         assert client.post(f"/api/v1/executions/{eid}/cancel").json()["status"] == "cancelled"
+        assert client.post(f"/api/v1/executions/{eid}/cancel").status_code == 409
         metrics = client.get("/api/v1/system/metrics").json()
         assert metrics["workflows"] == 1 and metrics["schema_version"] == 1
 

@@ -1,6 +1,9 @@
 # Status
 
-## Fase 1.4 — em andamento (host)
+## Fase 1.4 — em andamento
+
+- J4 ARMv7 checkout isolado `360bea2`: 40 passed, 1 warning upstream, 42.50s; `pip check` clean. Baseline before test RAM available 650 MiB, swap 949 MiB free, disk 7.3 GiB. Confirmed 9router/Headroom active, no changes. Load not run yet.
+- Host-only API cancel race correction pending commit/retest: 409 when conditional status update loses terminal race.
 
 - Base remota inicial `1035c99f2fdcf23b57ca95505f88460f76178708`; branch isolada `feature/flowengine-phase1`, checkout `/tmp/flowengine-phase1`. Commits incrementais publicados até `3e0685113e4cea6ff972c37526f7a525925d62e8`.
 - Testes novos isolados em `tests/test_resilience.py`: multiprocess writes/read overlap, same-key enqueue race, replay pending/processing/retry and terminal policy, competing execution/step terminal updates, `os._exit` in transaction, WAL, lock timeout, rollback/integrity.
