@@ -1,5 +1,16 @@
 # Pendências
 
+## Fase 1.4
+
+- Reproduzir concorrência/recovery no J4 ARMv7 no HEAD atualizado; os testes até aqui rodaram apenas em host Python 3.14.
+- Fazer carga gradual J4 temporária, medir throughput/latência/RSS/RAM/swap/errors/locks/recovery e confirmar serviços individualmente antes/depois. Parar em sinais de pressão.
+- Cobrir limites e tempos de backoff, retry max_attempts, claim/recovery lease expirado/esgotado, API filtros/paginação e todas transições inválidas.
+- Crash/restart após commits de execução/step/op, durante retry e antes/depois conclusão; confirmar estado idempotente sem duplicação local.
+- `BEGIN IMMEDIATE` resolveu race observada; analisar impacto de serialização e busy timeout sob concorrência real. Não aumentar timeout sem evidência.
+- Constraints `execution_steps.status` ainda não CHECK schema; transições create_step/status permitidas precisam ser validadas. Schema v1 requer migration futura se constraint for necessária.
+- SQLite local dedup/lease não garante exactly-once de efeitos externos; processo pode cair após efeito remoto antes de confirmação local. Integrações exigem idempotency/reconciliation do destino.
+- Backup pré-migration e supervisão de boot continuam pendentes; não usar DB produção.
+
 - Validar concorrência e persistência SQLite multi-processo no ARMv7 sob carga representativa antes de deployment real.
 - API permanece sem autenticação: manter bind loopback até autorização segura.
 - Backup automático antes de migrations não implementado; antes de qualquer DB de produção, fazer backup SQLite API e validar integrity.

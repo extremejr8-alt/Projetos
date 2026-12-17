@@ -1,5 +1,12 @@
 # Status
 
+## Fase 1.4 — em andamento (host)
+
+- Base remota inicial `1035c99f2fdcf23b57ca95505f88460f76178708`; branch isolada `feature/flowengine-phase1`, checkout `/tmp/flowengine-phase1`. Commits incrementais publicados até `3e0685113e4cea6ff972c37526f7a525925d62e8`.
+- Testes novos isolados em `tests/test_resilience.py`: multiprocess writes/read overlap, same-key enqueue race, replay pending/processing/retry and terminal policy, competing execution/step terminal updates, `os._exit` in transaction, WAL, lock timeout, rollback/integrity.
+- Concorrência encontrou e corrigiu race idempotency: SELECT antes de write reservation vazava UNIQUE `IntegrityError`; `BEGIN IMMEDIATE` serializa lookup+insert. Terminal execution/step não são sobrescritos. Testes host após ajustes: 38 passaram; targeted resilience 7 passou; `pip check` e compileall limpos (1 aviso Starlette/HTTPX).
+- Ainda não revalidado no J4 HEAD atual; sem carga J4 até reconstruir checkout/deps atualizado. Sem uso de produção/serviços.
+
 - 2026-12-16 J4: venv aborts under PRoot seccomp (`tracee/event.c:723`, `IS_IN_SYSENTER`); succeeds with `PROOT_NO_SECCOMP=1`. PyYAML 6.0.5 pure Python ARMv7 wheel built/installed; `yaml.__with_libyaml__ == False`; RAM delta negligible (~440 to 443 MiB available), no libyaml-dev. `pydantic-core` 2.41.5 wheel installs but is incompatible: Pydantic 2.14.4 requires exactly 2.50.5; ARMv7 wheel 2.50.5 installed. Dependency imports and pip check pass; pytest 24 passed/1 warning on existing J4 main checkout (not persistence branch).
 - J4 ARMv7 validation (2026-12-16), exact remote HEAD `03a0dc8`: Debian Python 3.13.5, isolated venv; FastAPI 0.168.1, Uvicorn 0.57.0, Pydantic 2.14.4/core 2.50.5, PyYAML 6.0.5 pure (`__with_libyaml__=False`), HTTPX 0.29.0, pytest 9.2.0. Imports pass; `pip check` clean; full suite 31 passed/0 failed, 1 upstream deprecation warning.
 - SQLite temp smoke passed: migrations v1, CRUD/versioning, execution/step, retry, idempotency, recovery, integrity_check `ok`. Live test on 127.0.0.1:18763: health/info HTTP 200, externally addressed device IP refused, graceful SIGTERM/logged shutdown. execution remains disabled.

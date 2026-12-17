@@ -155,7 +155,7 @@ class Repositories:
     def finish_step(self, step_id: str, status: str, *, output_data: Any = None, error: str | None = None) -> bool:
         if status not in {"pending", "running", "completed", "failed", "cancelled", "interrupted"}:
             raise ValueError("invalid step status")
-        with self.lock:
+        with self.lock, self.db:
             row = self.db.execute("SELECT started_at, finished_at FROM execution_steps WHERE id=?", (step_id,)).fetchone()
             if row is None or row["finished_at"] is not None:
                 return False
@@ -166,8 +166,8 @@ class Repositories:
             timestamp = now()
             started = row["started_at"] or timestamp
             duration = max(0, int((datetime.fromisoformat(timestamp) - datetime.fromisoformat(started)).total_seconds() * 1000))
-            with self.db:
-                changed = self.db.execute("UPDATE execution_steps SET status=?,output_data=?,error=?,finished_at=?,duration_ms=? WHERE id=?", (status, dump(output_data) if output_data is not None else None, error, timestamp, duration, step_id))
+            changed = self.db.execute("UPDATE execution_steps SET status=?,output_data=?,error=?,finished_at=?,duration_ms=? WHERE id=? AND finished_at IS NULL", (status, dump(output_data) if output_data is not None else None, error, timestamp, duration, step_id))
+            if changed.rowcount:
                 self.event("step", step_id, "step.failed" if error else "step.completed", {"error": error} if error else None)
             return changed.rowcount == 1
 

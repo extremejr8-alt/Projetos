@@ -1,4 +1,15 @@
-# Handoff — 2026-12-16
+# Handoff — 2026-12-17
+
+## Fase 1.4 em andamento
+
+- Baseline solicitado `1035c99f2fdcf23b57ca95505f88460f76178708`; checkout correto `/tmp/flowengine-phase1`, branch `feature/flowengine-phase1`, inicialmente limpo/sincronizado. Não usar worktree `/workspace/Projetos` (main), nem `/root/Projetos` no J4.
+- Inspecionado armazenamento/migrations/repositories/core/config e instruções/documentos FlowEngine. SQLite v1: WAL opcional, FK, busy timeout, uma conexão por manager, RLock intra-processo; UNIQUE idempotency em ambas tabelas; claim protegido por transação; recovery conservador. Sem DB produção aberto.
+- Host tests `tests/test_resilience.py`: processes writers, WAL readers simultâneos, 8 same-key enqueues, duplicate replay, completion races, abrupt `os._exit` transacional, locked timeout 200ms, rollback e integrity. Encontrada corrida real: lookup idempotency ocorria antes da reserva de escrita; 8 concorrentes resultavam em UNIQUE IntegrityError em vez de replay. `BEGIN IMMEDIATE` adicionado antes de validação/lookup; reteste concorrente passou.
+- Correções adicionais: status terminal execution não sobrescrevível; finish_step usa update condicional em transação e não permite duplicidade/estado inválido; enqueue valida step dentro do write transaction. Decisão documentada em DECISOES.
+- Host após últimas alterações: suite completa 38 passed, 1 upstream warning; resilience direcionado 7 passed; `pip check`, compileall e diff check OK. Ambiente local Python 3.14.4 (não ARMv7).
+- Commits publicados: `e925247` tests+guard; `81e1d27` BEGIN IMMEDIATE+terminal idempotency; `3e06851` docs decision + cobertura leituras/replay. HEAD remoto conferido `3e0685113e4cea6ff972c37526f7a525925d62e8` antes dos ajustes finais ainda não commitados.
+- Próximo: validar suite e migração/testes retry, recovery/crash em J4 com checkout atualizado em diretório temp dedicado; depois carga gradual temporária concorrência 1/2/4/8, teto baixo, métricas e verificação serviços baseline. Não usar DB data/flowengine.db. Se recurso cair ou serviço sofrer, parar só o teste.
+- Não declarar aprovação: ainda faltam J4, backoff exato/limites e crash points de estado já commitado, revisão estados/transições API/filtros/paginação, duração e recovery metrics, auditoria services. Preserve serviço/produção.
 
 ## Estado
 

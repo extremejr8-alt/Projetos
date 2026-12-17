@@ -1,5 +1,9 @@
 # Decisões
 
+## 2026-12-17 — Concorrência da fila e terminalidade
+
+`enqueue` inicia `BEGIN IMMEDIATE` antes de validar/criar a chave idempotente. A restrição UNIQUE já impede duplicata física; reserva serializada garante que concorrentes devolvam a mesma operação em vez de vazar `IntegrityError`. Chave terminal não pode ser reutilizada; reconcile explicitamente. Resultados terminais de execution e step não podem ser sobrescritos. Guarantees são locais ao SQLite; chamadas externas ainda podem repetir após crash entre efeito remoto e confirmação local.
+
 ## 2026-12-16 — Persistência v1 com SQLite nativo
 
 Usar migrations SQL versionadas e repositories sobre a conexão `sqlite3` existente; sem ORM/dependências. WAL/FK/busy timeout mantidos. Uma RLock protege a conexão compartilhada no processo; transações SQLite serializam claims entre processos. `execution.enabled` permanece false: persistir execução não autoriza executar definição arbitrária.

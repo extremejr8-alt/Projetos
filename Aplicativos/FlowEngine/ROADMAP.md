@@ -12,6 +12,10 @@ Etapas planejadas; nenhuma funcionalidade posterior à estrutura inicial é cons
 
 Critérios, escopo e ordem poderão ser ajustados com evidências e decisões futuras.
 
+## Fase 1.4 — Resiliência, concorrência e recuperação (em andamento)
+
+Host tests cover multiprocess WAL reads/writes, idempotency races, terminal state guards, abrupt transaction rollback and busy timeout. A real concurrent same-key race was fixed with `BEGIN IMMEDIATE`. J4 tests/load and retry/recovery boundaries remain mandatory; not approved.
+
 ## Fase 1 — Persistência inicial (parcial)
 
 Schema v1, SQLite repositories, CRUD de workflows/versionamento, registros de execução/steps, queue/retries/idempotency leases, recovery conservador, API e métricas implementados nesta etapa. Execução de workflows permanece desativada e não existe worker/runner. Validação no host é requisito; validação no J4 e backup de produção antes de migration permanecem pendentes. Não declarar Fase 1 completa até validação ARMv7 e integração do motor de execução.

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — 2026-12-17 — Fase 1.4 (parcial)
+
+- Adicionados testes de resiliência multiprocess WAL read/write, idempotência simultânea, replay/reuso terminal, conclusão concorrente, crash abrupto em transação, busy timeout/rollback/integridade.
+- Corrigido race: `enqueue` agora toma reserva de escrita `BEGIN IMMEDIATE` antes de verificar/criar key. 8 processes com mesma key passam; uma operação local persistida.
+- Impedida sobrescrita de estados terminais de execution/step e atualização repetida de step; validação da relação step/execution dentro da transação.
+- Host: 38 testes passaram, 1 deprecation upstream; `pip check`, compileall ok. Não é aprovação Fase 1.4: J4/carga/backoff e recovery completos pendentes.
+
 ## Unreleased — 2026-12-16
 
 - Fase 1: persistência SQLite v1, repositories, recovery conservador, idempotência local, API e testes adicionados no checkpoint staged; validação host reportada previamente: 31 testes passaram.
