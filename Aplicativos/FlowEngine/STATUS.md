@@ -53,9 +53,23 @@
 - **RAM/Swap disponível**: MemTotal 5.5 GB, MemAvailable 2.0 GB, SwapTotal 4.0 GB, SwapFree 2.8 GB
 - **`execution.enabled: false`**: ✅ confirmado (default ExecutionSettings.enabled = False)
 
-## Validação Fase 1.5.3 — J4 ARMv7 (PENDENTE)
-- Aguarda execução no Samsung Galaxy J4 Plus (ARMv7 32-bit, armv7l) via SSH + Debian PRoot
-- Procedimento: checkout branch `feature/flowengine-phase1.5.3`, venv isolado, `pip install -e .`, pytest suite (198 testes), memory/ARMv7 checks
+## Validação Fase 1.5.3 — J4 ARMv7 (BLOQUEADA — dispositivo inacessível)
+
+**Tentativa (2026-12-17):**
+- Scan SSH 192.168.1.0/24, 192.168.0.0/24, 10.0.0.0/24 com chave `~/.ssh/id_ed25519_j4` — timeout em todos IPs
+- Tailscale indisponível
+- Dispositivo não responde
+
+**Pré-requisitos para desbloqueio:**
+- J4 Plus online, mesmo rede, Termux SSH ativo (porta 8022/22)
+- Debian PRoot instalado
+- Chave SSH autorizada
+
+**Quando acessível, executar:**
+1. SSH + `PROOT_NO_SECCOMP=1 proot-distro login debian`
+2. Checkout branch `feature/flowengine-phase1.5.3` @ ddc339d
+3. Venv isolado, `pip install -e .`, pytest suite 198 testes
+4. Confirmar: `armv7l`, Python 3.13.5, RSS < 100 MiB, `execution.enabled: false`, produção preservada
 
 ## Fase 1.5.2 — Integração Loader/Validator com API e Persistência (concluída)
 

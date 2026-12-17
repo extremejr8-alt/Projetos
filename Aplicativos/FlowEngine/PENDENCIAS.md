@@ -52,10 +52,14 @@
 - **RAM/Swap**: MemAvailable 2.0 GB, SwapFree 2.8 GB
 - **execution.enabled: false**: ✅ confirmado
 
-## Validação Fase 1.5.3 — J4 ARMv7 (PENDENTE)
+## Validação Fase 1.5.3 — J4 ARMv7 (BLOQUEADA — dispositivo inacessível)
 
-- Aguarda execução no Samsung Galaxy J4 Plus (ARMv7 32-bit, armv7l) via SSH + Debian PRoot
-- Checklist J4:
+- **Status**: Não foi possível conectar ao Samsung Galaxy J4 Plus (ARMv7 32-bit, armv7l) via SSH
+- **Tentativa**: Scan de rede 192.168.1.0/24, 192.168.0.0/24, 10.0.0.0/24 com chave `~/.ssh/id_ed25519_j4` — todos timeout
+- **Pré-requisito**: Dispositivo deve estar online na mesma rede, com Termux + SSH daemon ativo, Debian PRoot instalado
+- **Ação necessária**: Conectar fisicamente ao J4, verificar IP, garantir SSH/Termux ativos, então executar validação
+
+### Checklist J4 (pendente execução no dispositivo):
   - [ ] `uname -m` → `armv7l`
   - [ ] Python 3.13.5 armv7l
   - [ ] `pip check` limpo
