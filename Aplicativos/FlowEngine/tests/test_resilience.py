@@ -169,6 +169,8 @@ def test_retry_exponential_cap_max_attempts_and_expired_lease_recovery(tmp_path)
         repo.create_workflow("test", "nodes: []", workflow_id="wf")
         repo.create_execution("wf", execution_id="ex")
         operation = repo.enqueue("ex", "local", {}, idempotency_key="retry", max_attempts=4)
+        with pytest.raises(ValueError, match="retry delays"):
+            repo.finish_operation(operation["id"], error="x", initial_delay=0)
         expected_delays = (2, 4, 5)
         for attempt, delay in enumerate(expected_delays, 1):
             claimed = repo.claim_operation(f"worker-{attempt}")
@@ -194,6 +196,36 @@ def test_retry_exponential_cap_max_attempts_and_expired_lease_recovery(tmp_path)
         recovery = repo.recover()
         assert recovery["operations_retry"] == 1
         assert repo.claim_operation("recovered-worker")["id"] == expiring["id"]
+        assert db.connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+
+
+def test_restart_recovery_after_committed_execution_step_and_pending_operation(tmp_path):
+    database = tmp_path / "crash-after-commit.db"
+    _seed(database)
+    worker = """
+        import os, sys
+        from flowengine.storage import DatabaseManager
+        db = DatabaseManager(sys.argv[1]); db.initialize()
+        r = db.repositories
+        r.set_execution_status('ex','running')
+        r.create_step('ex','node','task',status='running',step_id='step')
+        r.enqueue('ex','local',{},step_id='step',idempotency_key='durable')
+        r.claim_operation('dead-worker',lease_seconds=60)
+        os._exit(24)
+    """
+    result = subprocess.run([sys.executable, "-c", textwrap.dedent(worker), str(database)], cwd=PROJECT, env={**os.environ, "PYTHONPATH": str(PROJECT)}, timeout=20)
+    assert result.returncode == 24
+    with DatabaseManager(database) as db:
+        repo = db.repositories
+        assert repo.get_execution("ex")["status"] == "running"
+        assert repo.list_steps("ex")[0]["status"] == "running"
+        assert repo.list_operations("processing")[0]["attempts"] == 1
+        recovered = repo.recover(force=True)
+        assert recovered == {"executions_interrupted": 1, "steps_interrupted": 1, "operations_retry": 1, "operations_failed": 0}
+        assert repo.get_execution("ex")["status"] == "interrupted"
+        assert repo.list_steps("ex")[0]["status"] == "interrupted"
+        op = repo.list_operations("retry")[0]
+        assert op["attempts"] == 1 and op["idempotency_key"] == "durable"
         assert db.connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
 
 

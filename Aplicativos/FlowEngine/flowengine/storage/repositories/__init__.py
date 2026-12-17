@@ -216,6 +216,8 @@ class Repositories:
             return dict(self.db.execute("SELECT * FROM pending_operations WHERE id=?", (row["id"],)).fetchone())
 
     def finish_operation(self, operation_id: str, *, error: str | None = None, initial_delay: int = 2, max_delay: int = 300) -> bool:
+        if initial_delay < 1 or max_delay < 1:
+            raise ValueError("retry delays must be >= 1")
         with self.lock:
             row = self.db.execute("SELECT * FROM pending_operations WHERE id=?", (operation_id,)).fetchone()
             if row is None or row["status"] != "processing" or row["lease_until"] is None:

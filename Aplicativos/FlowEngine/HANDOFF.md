@@ -14,7 +14,7 @@
 - Carga é curta e local, não representa plateau/sustained stress. Ainda não approval; pendem maior duração cuidadosa, recovery/crash points e timing/recovery/API matrix.
 - Commits Fase 1.4 publicados até `360bea2136882c69f9eda5ec4d27bc5e7b7c05a4`; HEAD remoto igual antes da correção API cancel ainda host-only. Histórico: `e925247`, `81e1d27`, `3e06851`, `e5dbd99`, `360bea2`.
 - Próximo: validar suite e migração/testes retry, recovery/crash em J4 com checkout atualizado em diretório temp dedicado; depois carga gradual temporária concorrência 1/2/4/8, teto baixo, métricas e verificação serviços baseline. Não usar DB data/flowengine.db. Se recurso cair ou serviço sofrer, parar só o teste.
-- Não declarar aprovação: ainda faltam J4, backoff exato/limites e crash points de estado já commitado, revisão estados/transições API/filtros/paginação, duração e recovery metrics, auditoria services. Preserve serviço/produção.
+- Crash após commits (execution running, step running, op processing, abrupt `os._exit`) testado host; reopen prova persistência e `recover(force=True)` marca execution/step interrupted e operação retry sem duplicar key; integrity ok. Retry cap/exhaustion/invalid delay e lease expirado cobertos host. Ainda falta executar esses novos testes em J4, crash em torno de finish_operation/completion, carga sustentada e API matrix filtros/paginação. Preserve serviço/produção.
 
 ## Estado
 
