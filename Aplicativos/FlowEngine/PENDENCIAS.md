@@ -1,6 +1,6 @@
 # Pendências
 
-## Fase 1.5.2 — Integração Loader/Validator com API e Persistência (concluída)
+## Fase 1.5.2 — Integração Loader/Validator com API e Persistência (concluída no host aarch64)
 
 - Endpoints REST: `POST/GET/PUT/DELETE /api/v1/workflows`, `POST /api/v1/workflows/validate`, `GET /api/v1/workflows/schema` implementados.
 - Validação obrigatória em criação/atualização: sintática, estrutural e semântica antes de persistir.
@@ -10,13 +10,23 @@
 - Testes: 4 novos testes API (validate, schema, delete, delete com execuções) + 82 anteriores = 86 testes.
 - Suite completa: 86 testes passam; `pip check` limpo; `git diff --check` limpo.
 - `execution.enabled: false` mantido.
+- **Validação host aarch64**: 86 passed, live server OK, memória OK, bind 127.0.0.1 OK
 
-## Fase 1.5.3 — Próximos passos
+## Fase 1.5.2 — Validação J4 ARMv7 (PENDENTE - CRÍTICO)
+
+- Executar suite completa (86 testes) no Samsung Galaxy J4 Plus
+- Ambiente: Debian PRoot armv7l, Python 3.13.5, `PROOT_NO_SECCOMP=1 proot-distro login debian`
+- Dependências: Pydantic 2.14.4 + pydantic-core 2.50.5 wheel ARMv7, PyYAML 6.0.5 puro ARMv7
+- Testar todos os 7 endpoints via live server no J4
+- Medir RSS, RAM disponível, swap no J4
+- Confirmar `execution.enabled: false` e bind 127.0.0.1
+- Não interromper n8n, WAHA, Headroom, 9router, Tailscale
+
+## Fase 1.5.3 — Próximos passos (após validação J4)
 
 - Runtime de execução de workflows (engine, scheduler, task runners).
 - Worker/consumer para processar operações enfileiradas.
 - Testes de integração completos: Loader → Validator → API → Repository → Runtime.
-- Validação no J4 ARMv7.
 - Documentação de contratos de execução (inputs/outputs, step results, error handling).
 
 ## Fase 1.4 — aprovada

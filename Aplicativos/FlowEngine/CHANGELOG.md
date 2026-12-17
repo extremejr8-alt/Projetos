@@ -12,6 +12,31 @@
 - Suite completa: 86 testes passam; `pip check` limpo; `git diff --check` limpo.
 - `execution.enabled: false` mantido.
 
+## Validação Fase 1.5.2 — Host aarch64 (2026-12-17)
+
+- **Ambiente**: Linux aarch64, Python 3.14.11, and-code (Android PRoot)
+- **Suite**: 86 passed, 0 failed, 2 warnings (upstream Starlette/HTTPX, Pydantic schema field shadow)
+- **API Endpoints testados** (11 cenários via TestClient + live server):
+  - POST /api/v1/workflows: 201 Created ✓
+  - GET /api/v1/workflows: 200 OK, paginação ✓
+  - GET /api/v1/workflows/{id}: 200 OK ✓
+  - PUT /api/v1/workflows/{id}: 200 OK, versionamento ✓
+  - DELETE /api/v1/workflows/{id}: 204 No Content ✓
+  - POST /api/v1/workflows/validate (válido): 200, valid=true ✓
+  - POST /api/v1/workflows/validate (inválido): 200, valid=false ✓
+  - POST /api/v1/workflows/validate (YAML malformado): 422 Unprocessable Entity ✓
+  - GET /api/v1/workflows/schema: 200, 10 node types ✓
+  - GET /docs: 200 OK (Swagger UI) ✓
+  - DELETE com execuções existentes: 409 Conflict ✓
+- **Live Server** (portas 18763, 18764, bind 127.0.0.1):
+  - /health: 200, state=RUNNING ✓
+  - /api/v1/system/info: 200, schema_version=1 ✓
+  - Todos endpoints funcionais ✓
+  - Shutdown gracioso via SIGTERM/app_state.stop() ✓
+- **Memória** (RSS): antes=51.6 MiB, idle=55.8 MiB, +10 workflows=60.4 MiB (delta +4.7 MiB)
+- **Dependências**: `pip check` limpo; PyYAML 6.0.5 (libyaml), Pydantic 2.14.4, pydantic-core 2.50.5, FastAPI 0.168.1, Uvicorn 0.57.0
+- **J4 ARMv7**: Validação pendente — requer execução no Samsung Galaxy J4 Plus (Debian PRoot armv7l)
+
 ## Unreleased — 2026-12-17 — Fase 1.5.1
 
 - Novo módulo `flowengine.workflow`: Loader, Models, Validator, Exceptions.

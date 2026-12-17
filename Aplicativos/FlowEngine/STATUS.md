@@ -11,6 +11,29 @@
 - Suite completa: 86 testes passam; `pip check` limpo; `git diff --check` limpo.
 - `execution.enabled: false` mantido.
 
+## Validação Fase 1.5.2 — Host aarch64 (2026-12-17)
+
+- **Suite completa**: 86 testes passam (39 workflow loader + 10 persistência + 10 resiliência + 14 fundação + 4 fundação + 5 lifecycle + 4 novos API)
+- **API Endpoints** (11 testados):
+  - POST /api/v1/workflows: 201 ✓
+  - GET /api/v1/workflows: 200 ✓
+  - GET /api/v1/workflows/{id}: 200 ✓
+  - PUT /api/v1/workflows/{id}: 200 ✓
+  - DELETE /api/v1/workflows/{id}: 204 ✓
+  - POST /api/v1/workflows/validate (válido): 200, valid=true ✓
+  - POST /api/v1/workflows/validate (inválido): 200, valid=false ✓
+  - POST /api/v1/workflows/validate (YAML malformado): 422 ✓
+  - GET /api/v1/workflows/schema: 200, 10 node types ✓
+  - GET /docs: 200 ✓
+  - DELETE bloqueado por execuções: 409 ✓
+- **Live Server** (bind 127.0.0.1):
+  - /health: 200, state=RUNNING ✓
+  - /api/v1/system/info: 200, schema_version=1 ✓
+  - Shutdown gracioso ✓
+- **Memória** (RSS): idle 55.8 MiB; +4.7 MiB após 10 workflows
+- **Dependências**: `pip check` limpo; PyYAML 6.0.5, Pydantic 2.14.4, pydantic-core 2.50.5, FastAPI 0.168.1, Uvicorn 0.57.0
+- **J4 ARMv7**: **Pendente** — validação real no Samsung Galaxy J4 Plus (Debian PRoot armv7l) ainda necessária
+
 ## Fase 1.5.1 — Workflow Loader e Validator (concluída)
 
 - Novo módulo `flowengine.workflow`: loader, models, validator, exceptions.
