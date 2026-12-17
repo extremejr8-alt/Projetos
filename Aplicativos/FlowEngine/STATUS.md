@@ -5,6 +5,7 @@
 - J4 ARMv7 checkout isolado `360bea2`: 40 passed, 1 warning upstream, 42.50s; `pip check` clean. Baseline before test RAM available 650 MiB, swap 949 MiB free, disk 7.3 GiB. Confirmed 9router/Headroom active, no changes. Load not run yet.
 - API cancel race correction committed `c5de8fc`, J4 ARMv7 suite retested: 40 passed/1 upstream warning, 41.44s; `pip check` clean.
 - Controlled J4 temp DB load: multiprocess writers concurrency 1/2/4, 40 writes each: respectively 40/80/160 durable records, 25.24/32.57/46.59 records/s, wall 1.585/2.456/3.434s; WAL and integrity_check `ok` every run. Load harness peak RSS 10,376 KiB. RAM available 652→648 MiB; swap used stayed 601 MiB (934 MiB free), disk 7.2 GiB. No observed errors/OOM. DBs only under `/root/flowengine-diag-tmp/load-14`.
+- Current reader/writer overlap test on J4: 9 resilience tests passed in 9.30s.
 
 - Base remota inicial `1035c99f2fdcf23b57ca95505f88460f76178708`; branch isolada `feature/flowengine-phase1`, checkout `/tmp/flowengine-phase1`. Commits incrementais publicados até `3e0685113e4cea6ff972c37526f7a525925d62e8`.
 - Testes novos isolados em `tests/test_resilience.py`: multiprocess writes/read overlap, same-key enqueue race, replay pending/processing/retry and terminal policy, competing execution/step terminal updates, `os._exit` in transaction, WAL, lock timeout, rollback/integrity.
