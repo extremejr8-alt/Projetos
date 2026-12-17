@@ -17,10 +17,22 @@ class APISettings(BaseModel):
     host: str = "127.0.0.1"
     port: int = Field(default=8000, ge=1, le=65535)
 
+    @classmethod
+    def from_config(cls, values: dict[str, Any]) -> "APISettings":
+        try:
+            settings = cls(**values)
+        except ValidationError as exc:
+            raise ValueError(f"Configuração inválida na API: {exc}") from exc
+        if settings.host not in {"127.0.0.1", "localhost", "::1"}:
+            raise ValueError("Unauthenticated FlowEngine API must bind to loopback")
+        return settings
+
 
 class StorageSettings(BaseModel):
     sqlite_path: Path = Path("data/flowengine.db")
     timeout_seconds: float = Field(default=5.0, gt=0)
+    wal_enabled: bool = True
+    backup_enabled: bool = True
 
 
 class LoggingSettings(BaseModel):
@@ -29,10 +41,18 @@ class LoggingSettings(BaseModel):
     level: str = "INFO"
 
 
+class RetrySettings(BaseModel):
+    max_attempts: int = Field(default=5, ge=1)
+    initial_delay_seconds: int = Field(default=2, ge=1)
+    max_delay_seconds: int = Field(default=300, ge=1)
+
+
 class ExecutionSettings(BaseModel):
     enabled: bool = False
-    max_concurrent_workflows: int = Field(default=2, ge=1)
-    max_concurrent_tasks: int = Field(default=4, ge=1)
+    max_concurrent_workflows: int = Field(default=1, ge=1)
+    max_concurrent_tasks: int = Field(default=2, ge=1)
+    recovery_enabled: bool = True
+    retry: RetrySettings = Field(default_factory=RetrySettings)
 
 
 class MonitoringSettings(BaseModel):
@@ -85,6 +105,8 @@ class Settings(BaseModel):
             "FLOWENGINE_API_PORT": ("api", "port"),
             "FLOWENGINE_STORAGE_SQLITE_PATH": ("storage", "sqlite_path"),
             "FLOWENGINE_STORAGE_TIMEOUT_SECONDS": ("storage", "timeout_seconds"),
+            "FLOWENGINE_STORAGE_WAL_ENABLED": ("storage", "wal_enabled"),
+            "FLOWENGINE_STORAGE_BACKUP_ENABLED": ("storage", "backup_enabled"),
             "FLOWENGINE_LOGGING_FILE_PATH": ("logging", "file_path"),
             "FLOWENGINE_LOGGING_LEVEL": ("logging", "level"),
         }
@@ -94,6 +116,7 @@ class Settings(BaseModel):
                     raise ValueError(f"Seção de configuração inválida: {section}")
                 raw.setdefault(section, {})[field] = os.environ[variable]
         try:
-            return cls.model_validate({**raw, "base_dir": root})
+            api = APISettings.from_config(raw.get("api", {}))
+            return cls.model_validate({**raw, "api": api, "base_dir": root})
         except ValidationError as exc:
             raise ValueError(f"Configuração inválida em {path}: {exc}") from exc

@@ -7,14 +7,21 @@ api:
 storage:
   sqlite_path: data/flowengine.db
   timeout_seconds: 5
+  wal_enabled: true
+  backup_enabled: true
 logging:
   config_path: config/logging.yaml
   file_path: logs/flowengine.log
   level: INFO
 execution:
   enabled: false
-  max_concurrent_workflows: 2
-  max_concurrent_tasks: 4
+  max_concurrent_workflows: 1
+  max_concurrent_tasks: 2
+  recovery_enabled: true
+  retry:
+    max_attempts: 5
+    initial_delay_seconds: 2
+    max_delay_seconds: 300
 monitoring:
   enabled: false
   health_check_interval_seconds: 30

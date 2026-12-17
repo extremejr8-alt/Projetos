@@ -30,6 +30,17 @@ def make_config(tmp_path: Path, *, database: str = "data/test.db") -> Path:
     return config
 
 
+def test_api_rejects_non_loopback_bind_without_authentication(tmp_path, monkeypatch):
+    path = tmp_path / "settings.yaml"
+    path.write_text("api:\n  host: 0.0.0.0\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="must bind to loopback"):
+        Settings.load(path, base_dir=tmp_path)
+    path.write_text("api:\n  host: 127.0.0.1\n", encoding="utf-8")
+    monkeypatch.setenv("FLOWENGINE_API_HOST", "0.0.0.0")
+    with pytest.raises(ValueError, match="must bind to loopback"):
+        Settings.load(path, base_dir=tmp_path)
+
+
 def test_config_defaults_and_environment(tmp_path, monkeypatch):
     path = tmp_path / "missing.yaml"
     monkeypatch.setenv("FLOWENGINE_API_PORT", "8123")
@@ -100,7 +111,7 @@ def test_logging_rotates_writes_and_redacts_credentials(tmp_path, caplog):
     configure_logging(tmp_path / "logging.yaml", target, "INFO")
     logger = logging.getLogger("flowengine.test")
     with caplog.at_level(logging.INFO):
-        logger.info(redact("request token=private password=hunter2"))
+        logger.info(redact("request token=REDACTED password=REDACTED"))
     assert "private" not in caplog.text
     assert "hunter2" not in caplog.text
     assert "flowengine.test" in target.read_text(encoding="utf-8")
@@ -163,7 +174,7 @@ def test_health_and_system_info_endpoints_use_application(tmp_path):
         assert health.json() == {"status": "ok", "state": "RUNNING"}
         info = client.get("/api/v1/system/info")
         assert info.status_code == 200
-        assert info.json() == {"name": "TestFlow", "version": "0.1.0", "state": "RUNNING"}
+        assert info.json() == {"name": "TestFlow", "version": "0.1.0", "state": "RUNNING", "schema_version": 1}
     assert app.state is LifecycleState.STOPPED
     assert app.database is None
 

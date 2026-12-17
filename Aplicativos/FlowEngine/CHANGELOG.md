@@ -1,0 +1,25 @@
+# Changelog
+
+## Unreleased — 2026-12-17 — Fase 1.4 (parcial)
+
+- Adicionados testes de resiliência multiprocess WAL read/write, idempotência simultânea, replay/reuso terminal, conclusão concorrente, crash abrupto em transação, busy timeout/rollback/integridade.
+- Corrigido race: `enqueue` agora toma reserva de escrita `BEGIN IMMEDIATE` antes de verificar/criar key. 8 processes com mesma key passam; uma operação local persistida.
+- Impedida sobrescrita de estados terminais de execution/step e atualização repetida de step; validação da relação step/execution dentro da transação.
+- Host: 40 testes passaram, 1 deprecation upstream; `pip check`, compileall ok. J4 em SHA 360bea2: 40 passaram, 42.50s; `pip check` limpo. Carga J4 ainda pendente.
+- API cancel retorna 409 quando update condicional perde corrida terminal; suite ARMv7 retestada em `c5de8fc`, 40 passou.
+- Carga J4 temporária concorrência 1/2/4: throughput 25.24/32.57/46.59 ops/s; 160 inserts max, WAL/integrity OK, peak RSS harness 10,376 KiB, sem erros/OOM. Teste concorrência targeted ARMv7: 9 passou.
+- Retry delays inválidos (<1) agora rejeitados; testes cobrem cap/max attempts, expired lease e crash depois de commits/recovery forçado.
+- DB agora impõe CHECK de estados válidos em execution_steps.status; crash-after-completion também coberto host. Necessário J4 retest após schema edit.
+- J4 ARMv7 SHA `5da0047`: suite 42 passou, 1 aviso upstream, `pip check` limpo. Inclui schema CHECK e recovery de execução/op terminal após crash.
+- Repository paginação rejeita limite/offset inválidos, ordena com chave única de desempate; matriz host+J4 cobre event filters, status, limites, páginas e empties (43 suite passou ARMv7).
+- Carga sustentada J4 5 min: 6559 ops, 21,8 ops/s, p50=11,1ms p95=66,5ms p99=159,9ms, integrity=ok, zero erros, RSS 35,8 MiB, WAL 4,6 MiB.
+- Fase 1.4 critérios atendidos: carga sustentada prudente + matriz filtros/paginação J4 comprovadas. Aguarda aprovação formal.
+
+## Unreleased — 2026-12-16
+
+- Fase 1: persistência SQLite v1, repositories, recovery conservador, idempotência local, API e testes adicionados no checkpoint staged; validação host reportada previamente: 31 testes passaram.
+- Nesta retomada, `git diff --cached --check` passou. Testes não reexecutados: pytest ausente no Python global ativo (`No module named pytest`).
+- Validação real ARMv7 no J4/ Debian PRoot (HEAD `03a0dc8`): venv + dependências completas instaladas; pydantic-core 2.50.5 e PyYAML 6.0.5 puro ARMv7; imports OK, `pip check` limpo, 31 testes passaram (1 warning upstream).
+- Smoke SQLite isolado validou migration/schema v1, CRUD e versionamento, execution/step, retry, idempotência, recovery e `integrity_check=ok`. Live server loopback 127.0.0.1:18763 health/info HTTP 200, bind externo recusado, graceful SIGTERM. Idle RSS ~29–30 MiB; pytest peak RSS ~40 MiB. J4 RAM/swap e limitações descritas em HANDOFF/STATUS.
+- Produção não acessada; processo inicial de configuração acidentalmente criou apenas DB no checkout temporário, detectado e limpo. Nenhum serviço existente interrompido.
+- Commit local `cc680c2` criado; push HTTPS falhou por falta de credencial interativa (`could not read Username for 'https://github.com': No such device or address`). Publicação remota pendente.

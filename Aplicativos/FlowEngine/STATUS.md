@@ -1,5 +1,34 @@
 # Status
 
+## Fase 1.4 — em andamento
+
+- Host suite atual (CHECK step status + crash após sucesso) 42 passed, 1 warning; schema v1 ainda não deployed.
+- J4 ARMv7 no SHA `5da0047`→`0d8eceb`: 43 passed, 1 upstream warning em 39.14s; `pip check` limpo. Inclui CHECK de step, crash depois de conclusão/recovery, matriz completa filtros/paginação.
+- Matriz de repositories host+J4: workflows/executions/operations/events/workflow_versions; status, filtros combinados event, páginas first/middle/last/empty, limites inválidos, ordenação estável por `(created_at DESC,id DESC)`, concorrência.
+- Carga sustentada J4 5 min (300.9s): 6559 inserts, 21,8 ops/s, p50=11,1ms p95=66,5ms p99=159,9ms, integrity=ok, WAL, peak RSS harness 35,8 MiB, max WAL 4,6 MiB, zero erros, RAM/swap estáveis.
+
+- J4 ARMv7 checkout isolado `360bea2`: 40 passed, 1 warning upstream, 42.50s; `pip check` clean. Baseline before test RAM available 650 MiB, swap 949 MiB free, disk 7.3 GiB. Confirmed 9router/Headroom active, no changes. Load not run yet.
+- API cancel race correction committed `c5de8fc`, J4 ARMv7 suite retested: 40 passed/1 upstream warning, 41.44s; `pip check` clean.
+- Controlled J4 temp DB load: multiprocess writers concurrency 1/2/4, 40 writes each: respectively 40/80/160 durable records, 25.24/32.57/46.59 records/s, wall 1.585/2.456/3.434s; WAL and integrity_check `ok` every run. Load harness peak RSS 10,376 KiB. RAM available 652→648 MiB; swap used stayed 601 MiB (934 MiB free), disk 7.2 GiB. No observed errors/OOM. DBs only under `/root/flowengine-diag-tmp/load-14`.
+- Current reader/writer overlap test on J4: 9 resilience tests passed in 9.30s.
+
+- Base remota inicial `1035c99f2fdcf23b57ca95505f88460f76178708`; branch isolada `feature/flowengine-phase1`, checkout `/tmp/flowengine-phase1`. Commits incrementais publicados até `3e0685113e4cea6ff972c37526f7a525925d62e8`.
+- Testes novos isolados em `tests/test_resilience.py`: multiprocess writes/read overlap, same-key enqueue race, replay pending/processing/retry and terminal policy, competing execution/step terminal updates, `os._exit` in transaction, WAL, lock timeout, rollback/integrity.
+- Concorrência encontrou e corrigiu race idempotency: SELECT antes de write reservation vazava UNIQUE `IntegrityError`; `BEGIN IMMEDIATE` serializa lookup+insert. Terminal execution/step não são sobrescritos. Testes host após ajustes: 38 passaram; targeted resilience 7 passou; `pip check` e compileall limpos (1 aviso Starlette/HTTPX).
+- Ainda não revalidado no J4 HEAD atual; sem carga J4 até reconstruir checkout/deps atualizado. Sem uso de produção/serviços.
+
+- 2026-12-16 J4: venv aborts under PRoot seccomp (`tracee/event.c:723`, `IS_IN_SYSENTER`); succeeds with `PROOT_NO_SECCOMP=1`. PyYAML 6.0.5 pure Python ARMv7 wheel built/installed; `yaml.__with_libyaml__ == False`; RAM delta negligible (~440 to 443 MiB available), no libyaml-dev. `pydantic-core` 2.41.5 wheel installs but is incompatible: Pydantic 2.14.4 requires exactly 2.50.5; ARMv7 wheel 2.50.5 installed. Dependency imports and pip check pass; pytest 24 passed/1 warning on existing J4 main checkout (not persistence branch).
+- J4 ARMv7 validation (2026-12-16), exact remote HEAD `03a0dc8`: Debian Python 3.13.5, isolated venv; FastAPI 0.168.1, Uvicorn 0.57.0, Pydantic 2.14.4/core 2.50.5, PyYAML 6.0.5 pure (`__with_libyaml__=False`), HTTPX 0.29.0, pytest 9.2.0. Imports pass; `pip check` clean; full suite 31 passed/0 failed, 1 upstream deprecation warning.
+- SQLite temp smoke passed: migrations v1, CRUD/versioning, execution/step, retry, idempotency, recovery, integrity_check `ok`. Live test on 127.0.0.1:18763: health/info HTTP 200, externally addressed device IP refused, graceful SIGTERM/logged shutdown. execution remains disabled.
+- Test subprocess peak RSS 40,852 KiB, 32.47s; idle server RSS 29,372–30,296 KiB across ~2.5min. RAM available test before/after 642/715 MiB; live idle 555–681 MiB, after 637 MiB. Swap use before/during/after test 453/455/512 MiB; idle 484–529 MiB. Disk 7.4 GiB free. No OOM. n8n/task-runner/Headroom remained active; other services not independently audited. Production DB untouched.
+- Phase 1 host/device validation substantial, but not declare complete: recovery has direct repo test/smoke; backoff exact timing and API pagination/filter coverage partly limited, multiple-process database contention and deployment from durable managed service remain future validation.
+- J4 pip tags support cp313 manylinux ARMv7; `pydantic-core==2.41.5` wheel ARMv7 baixado. PyYAML 6.0.5 sem wheel ARMv7, source 137 KiB baixado e metadados preparados; build ainda não executado. RAM disponível 391–466 MiB; swap disponível 662–777 MiB; disco 7.1 GiB livre. `n8n`/task-runner/Headroom vistos ativos, não tocados. Sem instalação/testes de app ou DB.
+- 2026-12-16: commit local `cc680c2` em `feature/flowengine-phase1`; inclui 15 arquivos da Fase 1 e quatro registros de continuidade. `.venv/bin/python -m pytest -q`: 31 passaram, 1 aviso upstream. Push falhou: GitHub HTTPS sem credencial; credential helper sem entrada e sem SSH agent. Publicação remota pendente.
+- 2026-12-16: persistência v1 e documentação implementadas em branch isolada. Host: 31 testes passaram, `pip check` e compileall limpos; aviso upstream TestClient/HTTPX.
+- Segurança: configuração rejeita bind fora de loopback sem autenticação. `execution.enabled` permanece false.
+- J4: conexão ARMv7 confirmada, Python 3.14 nativo não instalou `pydantic-core` (sem target Rust); tentativa Debian PRoot falhou em assertion do proot. Nenhum teste de aplicação ARMv7 concluído.
+- J4 baseline: RAM disponível 469–521 MiB entre amostras; n8n, task-runner e Headroom vivos. Sem alterações deliberadas nos serviços ou DBs. Comparação posterior com produção ainda pendente.
+
 - 2026-12-15: estrutura inicial criada em `Aplicativos/FlowEngine/`.
 - Python 3.14.11, pip 26.3.1 no ambiente virtual; Git 2.54.1.
 - `.venv` criado e as seis dependências solicitadas instaladas.

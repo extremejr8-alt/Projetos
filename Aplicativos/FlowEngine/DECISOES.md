@@ -1,5 +1,29 @@
 # Decisões
 
+## 2026-12-17 — Paginação repository determinística
+
+Listagem repository rejeita `limit < 1` e `offset < 0`; ordering por timestamp usa ID como desempate determinístico. API já impõe limites 1..100. Sem alteração de contrato ou paginação de events.
+
+## 2026-12-17 — Carga sustentada J4 5 minutos
+
+Teste controlado 300s em `/root/flowengine-diag-tmp/sustained-14b/load.sqlite3` (banco temporário, produção preservada). Concorrência gradual 1→2→3 workers; 6559 inserts, 21,8 ops/s, p50=11,1ms p95=66,5ms p99=159,9ms, integrity_check=ok, WAL ativo, zero erros, peak RSS harness 35,8 MiB, max WAL 4,6 MiB, RAM/swap estáveis. Limites de parada: erro, integrity≠ok, OOM, swap thrash, disco cheio — nenhum acionado.
+
+## 2026-12-17 — CHECK de estados de steps
+
+Adicionar `CHECK` ao schema v1 para o conjunto de estados de step validado pelo repository. Schema v1 ainda não está deployed em produção (execution desativado, testes isolados); não requer migration corretiva. Guardrail de DB protege contra callers que contornem Python.
+
+## 2026-12-17 — Concorrência da fila e terminalidade
+
+`enqueue` inicia `BEGIN IMMEDIATE` antes de validar/criar a chave idempotente. A restrição UNIQUE já impede duplicata física; reserva serializada garante que concorrentes devolvam a mesma operação em vez de vazar `IntegrityError`. Chave terminal não pode ser reutilizada; reconcile explicitamente. Resultados terminais de execution e step não podem ser sobrescritos. Guarantees são locais ao SQLite; chamadas externas ainda podem repetir após crash entre efeito remoto e confirmação local.
+
+## 2026-12-16 — Persistência v1 com SQLite nativo
+
+Usar migrations SQL versionadas e repositories sobre a conexão `sqlite3` existente; sem ORM/dependências. WAL/FK/busy timeout mantidos. Uma RLock protege a conexão compartilhada no processo; transações SQLite serializam claims entre processos. `execution.enabled` permanece false: persistir execução não autoriza executar definição arbitrária.
+
+## 2026-12-16 — Recovery conservador e idempotência local
+
+Após restart, executions/steps em running tornam-se interrupted. Operações com lease expirado podem voltar à retry queue; nada externo é executado automaticamente. Chaves únicas deduplicam registros locais; integração futura deve reconciliar efeitos remotos e não anunciar exactly-once.
+
 ## 2026-12-15 — Pacotes Python usam `__init__.py`
 
 A solicitação listou `init.py`, mas o formato convencional e reconhecido pelo Python é `__init__.py`; foi usado para permitir importação de pacote. Sem código funcional adicional.

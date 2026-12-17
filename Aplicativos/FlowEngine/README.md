@@ -1,6 +1,6 @@
 # FlowEngine
 
-Foundation for a lightweight, modular Python automation engine. Phase 1.1 provides configuration, SQLite initialization, logging, lifecycle management, health endpoints, and CLI. Workflow execution, plugins, integrations, and workflow storage are not implemented.
+Foundation for a lightweight, modular Python automation engine. The persistence foundation stores workflow definitions and versions, execution/step records, durable pending operations, local idempotency state, and audit events. A workflow executor, plugins, integrations, and authenticated API are not implemented.
 
 ## Requirements and installation
 
@@ -30,11 +30,21 @@ Run the portable environment diagnostic (requires the venv dependencies):
 python scripts/diagnose.py
 ```
 
+## Persistence API (execution remains disabled)
+
+- `POST/GET /api/v1/workflows`, `GET/PUT /api/v1/workflows/{id}`, `GET /api/v1/workflows/{id}/versions`
+- `POST/GET /api/v1/executions`, `GET /api/v1/executions/{id}`, `POST /api/v1/executions/{id}/cancel`, `GET /api/v1/executions/{id}/steps`
+- `GET /api/v1/operations`, `GET /api/v1/system/metrics`
+
+List endpoints accept bounded `limit` and `offset`; executions/operations support status filters. This API has no authentication; config rejects non-loopback binds (`127.0.0.1`, `localhost`, `::1`). Do not expose it through a reverse proxy or public network. Creating executions is storage-only: no arbitrary code/workflow runner is provided.
+
+Operations are durably queued, atomically claimed with a lease, and retry with capped exponential backoff. Recovery marks running execution/steps interrupted; expired operation leases become retryable, but external work is not automatically invoked. Idempotency is local DB deduplication only; external integrations must pass/reconcile their own idempotency token because exactly-once external effects cannot be guaranteed.
+
 ## Configuration
 
-Settings load from `config/settings.yaml`; missing files use validated defaults. Relative DB/log paths resolve from the project root (or config root when an explicit config path is supplied). Environment overrides include `FLOWENGINE_API_HOST`, `FLOWENGINE_API_PORT`, `FLOWENGINE_PROJECT_NAME`, `FLOWENGINE_PROJECT_VERSION`, `FLOWENGINE_STORAGE_SQLITE_PATH`, `FLOWENGINE_STORAGE_TIMEOUT_SECONDS`, `FLOWENGINE_LOGGING_FILE_PATH`, and `FLOWENGINE_LOGGING_LEVEL`.
+Settings load from `config/settings.yaml`; missing files use validated defaults. Relative DB/log paths resolve from the project root (or config root when an explicit config path is supplied). Environment overrides include `FLOWENGINE_API_HOST`, `FLOWENGINE_API_PORT`, `FLOWENGINE_PROJECT_NAME`, `FLOWENGINE_PROJECT_VERSION`, `FLOWENGINE_STORAGE_SQLITE_PATH`, `FLOWENGINE_STORAGE_TIMEOUT_SECONDS`, `FLOWENGINE_STORAGE_WAL_ENABLED`, `FLOWENGINE_STORAGE_BACKUP_ENABLED`, `FLOWENGINE_LOGGING_FILE_PATH`, and `FLOWENGINE_LOGGING_LEVEL`. Retry defaults: 5 attempts, 2-second initial delay, 300-second cap.
 
-SQLite and log files are created on startup. `/health` reports application/database readiness; `/api/v1/system/info` returns only project name, version, and lifecycle state. Do not put secrets in YAML or environment values intended for public reporting.
+SQLite and log files are created on startup. Versioned migrations add persistence tables without deleting the existing DB. The API stores YAML-validated workflow definitions and immutable versions, records executions and steps, supports persistent operation queue claims with leases/retries/idempotency, and reports basic counters. Execution remains disabled; creating an execution records it only and runs no workflow code. `/health` reports readiness; `/api/v1/system/info` exposes project identity and schema version. Do not put secrets in workflow payloads or logs; event records contain only operation metadata.
 
 ## Samsung Galaxy J4 Plus deployment (Termux + Debian)
 

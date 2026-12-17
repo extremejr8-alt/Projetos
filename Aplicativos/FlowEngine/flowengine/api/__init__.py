@@ -1,10 +1,28 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
+from pydantic import BaseModel, Field
 
 from flowengine.core import Application
+
+
+class WorkflowInput(BaseModel):
+    id: str | None = None
+    name: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=2000)
+    definition_yaml: str = Field(min_length=1, max_length=262144)
+    enabled: bool = True
+
+
+class ExecutionInput(BaseModel):
+    workflow_id: str
+    trigger_type: str = Field(default="manual", max_length=100)
+    trigger_data: dict[str, Any] | None = None
+    input_data: dict[str, Any] | None = None
+    id: str | None = None
 
 
 def create_app(application: Application | None = None) -> FastAPI:
@@ -21,6 +39,11 @@ def create_app(application: Application | None = None) -> FastAPI:
     api = FastAPI(title="FlowEngine", version="0.1.0", lifespan=lifespan)
     api.state.application = app_state
 
+    def repositories():
+        if app_state.database is None or app_state.database.repositories is None:
+            raise HTTPException(status_code=503, detail="Persistence unavailable")
+        return app_state.database.repositories
+
     @api.get("/health")
     def health() -> dict[str, str]:
         if not app_state.check():
@@ -28,7 +51,91 @@ def create_app(application: Application | None = None) -> FastAPI:
         return {"status": "ok", "state": app_state.state.value}
 
     @api.get("/api/v1/system/info")
-    def system_info() -> dict[str, str]:
-        return app_state.info()
+    def system_info() -> dict[str, Any]:
+        info = app_state.info()
+        info["schema_version"] = app_state.database.schema_version if app_state.database else 0
+        return info
+
+    @api.post("/api/v1/workflows", status_code=201)
+    def create_workflow(data: WorkflowInput):
+        try:
+            return repositories().create_workflow(data.name, data.definition_yaml, data.description, data.id, data.enabled)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @api.get("/api/v1/workflows")
+    def list_workflows(limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0)):
+        return repositories().list_workflows(limit, offset)
+
+    @api.get("/api/v1/workflows/{workflow_id}")
+    def get_workflow(workflow_id: str):
+        result = repositories().get_workflow(workflow_id)
+        if result is None:
+            raise HTTPException(status_code=404, detail="Workflow not found")
+        return result
+
+    @api.put("/api/v1/workflows/{workflow_id}")
+    def update_workflow(workflow_id: str, data: WorkflowInput):
+        try:
+            result = repositories().update_workflow(workflow_id, name=data.name, description=data.description, definition_yaml=data.definition_yaml, enabled=data.enabled)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if result is None:
+            raise HTTPException(status_code=404, detail="Workflow not found")
+        return result
+
+    @api.get("/api/v1/workflows/{workflow_id}/versions")
+    def workflow_versions(workflow_id: str):
+        if repositories().get_workflow(workflow_id) is None:
+            raise HTTPException(status_code=404, detail="Workflow not found")
+        return repositories().workflow_versions(workflow_id)
+
+    @api.post("/api/v1/executions", status_code=201)
+    def create_execution(data: ExecutionInput):
+        try:
+            return repositories().create_execution(data.workflow_id, trigger_type=data.trigger_type, trigger_data=data.trigger_data, input_data=data.input_data, execution_id=data.id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Workflow not found") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @api.get("/api/v1/executions")
+    def list_executions(status: str | None = None, limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0)):
+        return repositories().list_executions(status, limit, offset)
+
+    @api.get("/api/v1/executions/{execution_id}")
+    def get_execution(execution_id: str):
+        result = repositories().get_execution(execution_id)
+        if result is None:
+            raise HTTPException(status_code=404, detail="Execution not found")
+        return result
+
+    @api.post("/api/v1/executions/{execution_id}/cancel")
+    def cancel_execution(execution_id: str):
+        execution = repositories().get_execution(execution_id)
+        if execution is None:
+            raise HTTPException(status_code=404, detail="Execution not found")
+        if execution["status"] not in {"pending", "queued", "running"}:
+            raise HTTPException(status_code=409, detail="Execution is already terminal")
+        if not repositories().set_execution_status(execution_id, "cancelled"):
+            raise HTTPException(status_code=409, detail="Execution became terminal during cancellation")
+        return repositories().get_execution(execution_id)
+
+    @api.get("/api/v1/executions/{execution_id}/steps")
+    def execution_steps(execution_id: str):
+        if repositories().get_execution(execution_id) is None:
+            raise HTTPException(status_code=404, detail="Execution not found")
+        return repositories().list_steps(execution_id)
+
+    @api.get("/api/v1/operations")
+    def list_operations(status: str | None = None, limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0)):
+        return repositories().list_operations(status, limit, offset)
+
+    @api.get("/api/v1/system/metrics")
+    def system_metrics():
+        result = repositories().summary()
+        result.update({"schema_version": app_state.database.schema_version})
+        result["database_ok"] = int(app_state.database.check())
+        return result
 
     return api
