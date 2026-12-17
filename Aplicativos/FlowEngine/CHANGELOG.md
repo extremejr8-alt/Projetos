@@ -37,6 +37,43 @@
 - **Dependências**: `pip check` limpo; PyYAML 6.0.5 (libyaml), Pydantic 2.14.4, pydantic-core 2.50.5, FastAPI 0.168.1, Uvicorn 0.57.0
 - **J4 ARMv7**: Validação pendente — requer execução no Samsung Galaxy J4 Plus (Debian PRoot armv7l)
 
+## Validação Fase 1.5.2 — J4 ARMv7 (2026-12-17) ✅ APROVADA
+
+- **Dispositivo**: Samsung Galaxy J4 Plus (ARMv7 32-bit, armv7l)
+- **Ambiente**: Debian PRoot via Termux, `PROOT_NO_SECCOMP=1 proot-distro login debian`
+- **Python**: 3.13.5 armv7l
+- **Checkout**: branch `feature/flowengine-phase1.5.2`, commit `e6d527f`
+- **Venv**: Isolado em `Aplicativos/FlowEngine/.venv`
+
+### Resultados:
+- **Suite pytest**: 86 passed, 0 failed (57.37s, 2 warnings upstream)
+- **Live Server** (porta 18767, bind 127.0.0.1): 11 endpoints testados — ALL PASSED
+  - POST /api/v1/workflows: 201 ✓
+  - GET /api/v1/workflows: 200 ✓
+  - GET /api/v1/workflows/{id}: 200 ✓
+  - PUT /api/v1/workflows/{id}: 200 ✓
+  - DELETE /api/v1/workflows/{id}: 204 ✓
+  - POST /api/v1/workflows/validate (válido): 200, valid=true ✓
+  - POST /api/v1/workflows/validate (inválido): 200, valid=false ✓
+  - POST /api/v1/workflows/validate (YAML malformado): 422 ✓
+  - GET /api/v1/workflows/schema: 200, 10 node types ✓
+  - GET /docs: 200 ✓
+  - DELETE bloqueado por execuções: 409 ✓
+- **Memória** (RSS): idle 30.3 MiB, +10 workflows 32.9 MiB (delta +2.6 MiB)
+- **RAM/Swap**: MemTotal 1863 MB, MemAvailable 697 MB, SwapTotal 1572 MB, SwapFree 847 MB
+- **Shutdown**: Gracioso via `app_state.stop()` ✓
+- **Segurança**: API bind 127.0.0.1 apenas; `execution.enabled: false`; sem execução de código
+- **Banco produção**: Não acessado (checkout isolado, DBs temporários)
+- **Serviços**: n8n, Headroom, 9router ativos e inalterados ✓
+
+### Dependências ARMv7:
+- PyYAML: 6.0.5 (libyaml: False - puro Python)
+- Pydantic: 2.14.4
+- pydantic-core: 2.50.5 (wheel ARMv7 manylinux2014_armv7l)
+- FastAPI: 0.168.1
+- Uvicorn: 0.57.0
+- `pip check`: limpo
+
 ## Unreleased — 2026-12-17 — Fase 1.5.1
 
 - Novo módulo `flowengine.workflow`: Loader, Models, Validator, Exceptions.

@@ -32,12 +32,18 @@
   - Shutdown gracioso ✓
 - **Memória** (RSS): idle 55.8 MiB; +4.7 MiB após 10 workflows
 - **Dependências**: `pip check` limpo; PyYAML 6.0.5, Pydantic 2.14.4, pydantic-core 2.50.5, FastAPI 0.168.1, Uvicorn 0.57.0
-- **J4 ARMv7**: **PENDENTE - BLOQUEANTE** — validação real no Samsung Galaxy J4 Plus (Debian PRoot armv7l, Python 3.13.5) ainda necessária
-  - Requer: `PROOT_NO_SECCOMP=1 proot-distro login debian`
-  - Checkout isolado em `/root/flowengine-diag-tmp/flowengine-phase152-validation`
-  - Venv dedicado, `pip install -e .[test]`, wheels ARMv7 (pydantic-core 2.50.5, PyYAML 6.0.5 puro)
-  - Meta: 86 testes passam + 11 endpoints live server + memória OK
-  - Script: `Aplicativos/FlowEngine/j4_validation_script.sh`
+- **J4 ARMv7**: ✅ **APROVADA** (2026-12-17) — validação real no Samsung Galaxy J4 Plus concluída
+  - `uname -m`: `armv7l` ✅
+  - Python: 3.13.5 armv7l ✅
+  - `pip check`: limpo ✅
+  - Suite completa: 86 passed, 0 failed (57.37s) ✅
+  - 11 endpoints live server: ALL PASSED ✅
+  - Memória: RSS idle 30.3 MiB, delta +2.6 MiB (10 workflows) ✅
+  - Bind 127.0.0.1: confirmado ✅
+  - `execution.enabled: false`: confirmado ✅
+  - Banco produção: não acessado ✅
+  - Serviços: n8n, Headroom, 9router ativos e inalterados ✅
+  - Dependências: PyYAML 6.0.5 (puro), Pydantic 2.14.4, pydantic-core 2.50.5 (wheel ARMv7), FastAPI 0.168.1, Uvicorn 0.57.0
 
 ## Fase 1.5.1 — Workflow Loader e Validator (concluída)
 

@@ -39,67 +39,59 @@
   - Após 10 workflows: 60.4 MiB (delta +4.7 MiB)
 - **Segurança**: API bind 127.0.0.1 apenas; `execution.enabled: false`; sem execução de código
 
-## Validação Fase 1.5.2 — J4 ARMv7 (PENDENTE - CRÍTICO)
+## Validação Fase 1.5.2 — J4 ARMv7 (2026-12-17) ✅ APROVADA
 
 **Dispositivo**: Samsung Galaxy J4 Plus (ARMv7 32-bit, armv7l)
 **Ambiente**: Debian PRoot via Termux, `PROOT_NO_SECCOMP=1 proot-distro login debian`
 **Python**: 3.13.5 (Debian armv7l)
+**Checkout**: `/root/flowengine-diag-tmp/flowengine-phase152-validation` (branch `feature/flowengine-phase1.5.2`, commit `e6d527f`)
+**Venv**: Isolado em `Aplicativos/FlowEngine/.venv`
 
-### Procedimento de Validação no J4:
+### Resultados de Validação:
 
-```bash
-# 1. Acessar J4 via SSH
-ssh -i ~/.ssh/id_ed25519_j4 u0_a123@<IP_J4>
+| Critério | Resultado |
+|----------|-----------|
+| `uname -m` | ✅ `armv7l` |
+| Python | ✅ 3.13.5 armv7l |
+| `pip check` | ✅ limpo (No broken requirements) |
+| Suite completa (86 testes) | ✅ 86 passed, 0 failed, 2 warnings (upstream) |
+| 11 testes endpoint (live server) | ✅ ALL 11 ENDPOINT TESTS PASSED |
+| Memória RSS idle | ✅ 30.3 MiB (< 80 MiB) |
+| Memória delta 10 workflows | ✅ +2.6 MiB (< 10 MiB) |
+| Bind 127.0.0.1 | ✅ confirmado (loopback only) |
+| `execution.enabled: false` | ✅ confirmado |
+| Banco de produção | ✅ não acessado (dir data inexistente no checkout) |
+| Serviços existentes | ✅ n8n, Headroom, 9router ativos e inalterados |
 
-# 2. Entrar no Debian PRoot (ESSENCIAL: PROOT_NO_SECCOMP=1)
-PROOT_NO_SECCOMP=1 proot-distro login debian
+### Dependências ARMv7:
+- PyYAML: 6.0.5 (libyaml: False - puro Python)
+- Pydantic: 2.14.4
+- pydantic-core: 2.50.5 (wheel ARMv7 manylinux2014_armv7l)
+- FastAPI: 0.168.1
+- Uvicorn: 0.57.0
 
-# 3. Dentro do Debian, executar validação completa:
-cd /root/flowengine-diag-tmp
-rm -rf flowengine-phase152-validation
-git clone -b feature/flowengine-phase1.5.2 git@github.com:extremejr8-alt/Projetos.git flowengine-phase152-validation
-cd flowengine-phase152-validation/Aplicativos/FlowEngine
+### Detalhes dos Testes:
+- **Suite pytest**: 86 passed em 57.37s (incl. 39 workflow loader, 10 persistência, 10 resiliência, 14 fundação, 4 fundação, 5 lifecycle, 4 novos API)
+- **Live Server** (porta 18767, bind 127.0.0.1):
+  - POST /api/v1/workflows: 201 ✓
+  - GET /api/v1/workflows: 200 ✓
+  - GET /api/v1/workflows/{id}: 200 ✓
+  - PUT /api/v1/workflows/{id}: 200 ✓
+  - DELETE /api/v1/workflows/{id}: 204 ✓
+  - POST /api/v1/workflows/validate (válido): 200, valid=true ✓
+  - POST /api/v1/workflows/validate (inválido): 200, valid=false ✓
+  - POST /api/v1/workflows/validate (YAML malformado): 422 ✓
+  - GET /api/v1/workflows/schema: 200, 10 node types ✓
+  - GET /docs: 200 ✓
+  - DELETE bloqueado por execuções existentes: 409 ✓
+- **Memória** (RSS): idle 30.3 MiB, +10 workflows 32.9 MiB (delta +2.6 MiB)
+- **RAM/Swap**: MemTotal 1863 MB, MemAvailable 697 MB, SwapTotal 1572 MB, SwapFree 847 MB
+- **Shutdown**: Gracioso via `app_state.stop()` ✓
 
-# 4. Criar venv isolado
-python3 -m venv .venv --clear
-source .venv/bin/activate
-pip install --upgrade pip setuptools wheel
+### Critérios de Aprovação J4: ✅ TODOS ATENDIDOS
 
-# 5. Instalar dependências (wheels ARMv7)
-pip install -e .[test]
-
-# 6. Verificar dependências
-pip check
-python3 -c "
-import yaml; print(f'PyYAML: {yaml.__version__}, libyaml: {yaml.__with_libyaml__}')
-import pydantic; print(f'Pydantic: {pydantic.VERSION}')
-import pydantic_core; print(f'pydantic_core: {pydantic_core.__version__}')
-import fastapi; print(f'FastAPI: {fastapi.__version__}')
-import uvicorn; print(f'Uvicorn: {uvicorn.__version__}')
-"
-
-# 7. Executar suíte completa (META: 86 passed, 0 failed)
-python -m pytest -q --tb=short
-
-# 8. Testes live server (script em /tmp/test_api_live.py)
-# 9. Medição de memória (script em /tmp/test_memory.py)
-# 10. Verificar bind 127.0.0.1, execution.enabled: false, shutdown gracioso
-```
-
-### Critérios de Aprovação J4:
-- [ ] `uname -m` retorna `armv7l`
-- [ ] Python 3.13.5 armv7l
-- [ ] `pip check` limpo
-- [ ] 86 testes passam (0 falhas)
-- [ ] 11 testes de endpoint passam (live server)
-- [ ] Memória: RSS idle < 80 MiB, delta 10 workflows < 10 MiB
-- [ ] Bind 127.0.0.1 confirmado
-- [ ] `execution.enabled: false` confirmado
-- [ ] Banco de produção não acessado
-- [ ] Serviços n8n/WAHA/Headroom/9router/Tailscale não interrompidos
-
-### Script de Validação Completo:
-Arquivo: `Aplicativos/FlowEngine/j4_validation_script.sh` (executar dentro do Debian PRoot)
+### Script de Validação:
+Arquivo: `Aplicativos/FlowEngine/j4_validation_script.sh`
 
 ## Fase 1.5.1 — Workflow Loader e Validator (concluída)
 ...

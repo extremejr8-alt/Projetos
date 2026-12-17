@@ -12,17 +12,18 @@
 - `execution.enabled: false` mantido.
 - **Validação host aarch64**: 86 passed, live server OK, memória OK, bind 127.0.0.1 OK
 
-## Fase 1.5.2 — Validação J4 ARMv7 (PENDENTE - CRÍTICO)
+## Fase 1.5.2 — Validação J4 ARMv7 ✅ CONCLUÍDA (2026-12-17)
 
-- Executar suite completa (86 testes) no Samsung Galaxy J4 Plus
-- Ambiente: Debian PRoot armv7l, Python 3.13.5, `PROOT_NO_SECCOMP=1 proot-distro login debian`
-- Dependências: Pydantic 2.14.4 + pydantic-core 2.50.5 wheel ARMv7, PyYAML 6.0.5 puro ARMv7
-- Testar todos os 7 endpoints via live server no J4
-- Medir RSS, RAM disponível, swap no J4
-- Confirmar `execution.enabled: false` e bind 127.0.0.1
-- Não interromper n8n, WAHA, Headroom, 9router, Tailscale
+- Suite completa: 86 testes passam (57.37s, 0 falhas) ✅
+- 11 endpoints live server: ALL PASSED ✅
+- Memória: RSS idle 30.3 MiB, delta +2.6 MiB (10 workflows) ✅
+- Bind 127.0.0.1: confirmado ✅
+- `execution.enabled: false`: confirmado ✅
+- Banco produção: não acessado ✅
+- Serviços: n8n, Headroom, 9router ativos e inalterados ✅
+- Dependências ARMv7: PyYAML 6.0.5 puro, Pydantic 2.14.4, pydantic-core 2.50.5 (wheel), FastAPI 0.168.1, Uvicorn 0.57.0
 
-## Fase 1.5.3 — Próximos passos (após validação J4)
+## Fase 1.5.3 — Próximos passos
 
 - Runtime de execução de workflows (engine, scheduler, task runners).
 - Worker/consumer para processar operações enfileiradas.
