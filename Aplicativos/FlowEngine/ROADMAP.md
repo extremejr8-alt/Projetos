@@ -12,6 +12,37 @@ Etapas planejadas; nenhuma funcionalidade posterior à estrutura inicial é cons
 
 Critérios, escopo e ordem poderão ser ajustados com evidências e decisões futuras.
 
+## Fase 1.5.3 — Execution Context, Node Interface e Node Registry (concluída)
+
+- `flowengine.runtime.execution_context`: Contexto isolado por execução (ExecutionContext).
+  - Criação, isolamento, variáveis, resultados de nós, outputs, estados, serialização JSON.
+  - Thread-safe com RLock; factory `create_execution_context`.
+- `flowengine.nodes.interface`: Contrato padronizado de nós (NodeInterface).
+  - Metadata, config schema (Pydantic), inputs/outputs declarativos.
+  - `execute_sync` / `execute_async`; validação de inputs com defaults; erro estruturado.
+- `flowengine.nodes.registry`: Registro centralizado (NodeRegistry).
+  - Registro/consulta/remoção thread-safe; detecção de duplicatas; listagem.
+  - Distingue: tipos declarados no schema, tipos conhecidos, tipos com implementação.
+  - `check_workflow_compatibility` para validação de executabilidade.
+  - Singleton global `get_node_registry()` com `reset_node_registry()` para testes.
+- `flowengine.nodes.core_nodes`: 6 implementações core.
+  - `core.start` / `core.end`: entrada/saída do workflow.
+  - `core.task`: ações seguras predefinidas (set_variable, increment, append, merge_dict, noop).
+  - `core.condition`: branching seguro (operadores + expressões limitadas, sem eval).
+  - `core.delay`: pausa configurável com limite máximo (1 hora).
+  - `core.transform`: transformação via template `{{ variable }}` com substituição segura.
+  - `core.parallel`, `core.merge`, `core.http`, `core.subworkflow`: apenas no schema (sem implementação).
+- Integração Validator ↔ NodeRegistry:
+  - `WorkflowValidator(check_implementations=True)` verifica disponibilidade de implementações.
+  - `ValidationResult` inclui warnings para tipos sem implementação.
+  - `validate_workflow_or_raise` aceita `check_implementations`.
+- API aprimorada:
+  - `POST /api/v1/workflows/validate` retorna: `known_types`, `available_types`, `missing_implementations`, `unknown_types`, `executable`.
+  - `GET /api/v1/workflows/schema` inclui `available_types` e `missing_implementations`.
+- Testes: 112 novos testes (execution_context, node_interface, node_registry, core_nodes, integration).
+- Suite completa: 198 testes passam; `pip check` limpo; `execution.enabled: false` mantido.
+- Compatibilidade: Python 3.13+, ARMv7, ARM64, x86_64; sem dependências nativas novas.
+
 ## Fase 1.5.2 — Integração Loader/Validator com API e Persistência (concluída)
 
 - Endpoints REST completos: `POST/GET/PUT/DELETE /api/v1/workflows`, `POST /api/v1/workflows/validate`, `GET /api/v1/workflows/schema`.

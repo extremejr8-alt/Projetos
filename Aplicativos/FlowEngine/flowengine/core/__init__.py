@@ -6,6 +6,7 @@ from pathlib import Path
 
 from flowengine.config import Settings
 from flowengine.monitoring import configure_logging
+from flowengine.nodes import register_core_nodes
 from flowengine.storage import DatabaseManager
 
 
@@ -41,6 +42,8 @@ class Application:
             )
             self.logger = logging.getLogger("flowengine")
             self.logger.info("Inicializando FlowEngine")
+            # Register core node implementations
+            register_core_nodes()
             self.database = DatabaseManager(self.settings.database_path, self.settings.storage.timeout_seconds, wal_enabled=self.settings.storage.wal_enabled)
             self.database.initialize()
             if self.settings.execution.recovery_enabled and self.database.repositories is not None:

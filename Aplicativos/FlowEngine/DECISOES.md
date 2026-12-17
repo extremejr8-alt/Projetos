@@ -1,26 +1,47 @@
 # Decisões
 
+## 2026-12-17 — Execution Context, Node Interface e Node Registry (Fase 1.5.3)
+
+**Execution Context** (`flowengine.runtime.execution_context`):
+- Contexto isolado por execução (`ExecutionContext`) com thread-safe RLock para variáveis, node_results, outputs.
+- Estados controlados: pending, queued, running, completed, failed, cancelled, interrupted; timestamps ISO 8601.
+- Serialização JSON/dict para futura persistência em `executions`/`execution_steps`; factory `create_execution_context`.
+- Não permite que uma execução altere acidentalmente o contexto de outra (isolamento por instância + lock).
+
+**Node Interface** (`flowengine.nodes.interface`):
+- `NodeInterface` (ABC) define contrato: metadata (type, name, version, category, tags), config_schema (Pydantic NodeConfig), inputs/outputs declarativos (NodeInput/NodeOutput).
+- `execute_sync` obrigatório; `execute_async` opcional (default delega para sync); permite async onde necessário sem forçar.
+- `validate_config` usa Pydantic `extra="forbid"`; `validate_inputs` aplica defaults; `format_error` padroniza erros.
+- `NodeExecutionResult`: status (completed/failed/cancelled), output_data, error, next_nodes (para branching).
+
+**Node Registry** (`flowengine.nodes.registry`):
+- `NodeRegistry` singleton thread-safe (RLock); `register` com `replace` opcional para testes; `unregister`, `get`, `has_implementation`, `is_known_type`.
+- Distinção clara: tipos declarados no schema (VALID_NODE_TYPES), tipos conhecidos (registry), tipos com implementação (registered).
+- `check_workflow_compatibility` retorna: known_types, unknown_types, available_types, missing_implementations, executable (bool).
+- `list_registered`/`list_known`/`list_available`/`get_metadata`/`get_config_schema`/`validate_config`/`get_all_metadata`.
+
+**Core Nodes** (`flowengine.nodes.core_nodes`):
+- 6 implementações registradas automaticamente em `Application.start()` via `register_core_nodes()`.
+- `core.start`/`core.end`: entrada/saída workflow; passam input_data.
+- `core.task`: ações seguras predefinidas (set_variable, increment, decrement, append, merge_dict, noop); **sem execução arbitrária de Python/shell**.
+- `core.condition`: operadores seguros (==, !=, >, <, >=, <=, in, not_in, contains, not_contains, is_true, is_false, is_none, is_not_none) + expressões limitadas template `{{ var }}`; **sem `eval()` ou execução de código Python**.
+- `core.delay`: `asyncio.sleep`/`time.sleep` com limite máximo 3600s (1 hora); validação Pydantic `ge=0, le=3600`.
+- `core.transform`: substituição template `{{ input.var }}`, `{{ variables.var }}`, `{{ outputs.var }}`, `{{ results.node }}`; variáveis não resolvidas retornam "null"; pass-through de input_data.
+- Schema-only (sem implementação): `core.parallel`, `core.merge`, `core.http`, `core.subworkflow`.
+
+**Validator Integration**:
+- `WorkflowValidator(check_implementations=False)` default mantém compatibilidade; `True` consulta NodeRegistry.
+- `ValidationResult` inclui warnings para missing_implementations; não falha validação estrutural.
+- `validate_workflow`/`validate_workflow_or_raise` aceitam `check_implementations`.
+
+**API Enhancements**:
+- `POST /api/v1/workflows/validate` retorna: valid, errors, warnings, node_count, connection_count, node_types, **known_types, available_types, missing_implementations, unknown_types, executable**.
+- `GET /api/v1/workflows/schema` inclui: schema, node_types, **known_types, available_types, missing_implementations**.
+
+**Testes**: 112 novos (execution_context, node_interface, node_registry, core_nodes, integration); suite total 198 passam.
+**Compatibilidade**: Python 3.13+, ARMv7/ARM64/x86_64; sem deps nativas novas; `execution.enabled: false` mantido.
+
 ## 2026-12-17 — Integração Loader/Validator com API e Persistência (Fase 1.5.2)
-
-Endpoints REST completos para gerenciamento de workflows com validação integrada:
-- `POST /api/v1/workflows` — cria workflow com validação completa (sintática + semântica) antes de persistir.
-- `PUT /api/v1/workflows/{id}` — atualiza workflow com validação completa; incrementa versão apenas se definition_yaml mudou.
-- `DELETE /api/v1/workflows/{id}` — exclui workflow com verificação de integridade referencial (bloqueia se houver execuções).
-- `POST /api/v1/workflows/validate` — validação standalone sem persistência; retorna valid, errors, warnings, node_count, connection_count, node_types.
-- `GET /api/v1/workflows/schema` — JSON Schema automático via `WorkflowDefinition.model_json_schema()` + lista de node types registrados.
-
-Repository integrado:
-- `create_workflow` e `update_workflow` aceitam parâmetro `validate: bool = True` (default); validação ocorre dentro da transação antes do INSERT/UPDATE.
-- `validate_workflow_definition` método standalone para uso via API de validação.
-- `delete_workflow` verifica execuções associadas antes de excluir; levanta `ValueError` se houver.
-
-Modelos Pydantic de request/response para OpenAPI automático:
-- `WorkflowInput`, `WorkflowValidateRequest`, `WorkflowValidateResponse`, `WorkflowSchemaResponse`.
-- Validação de tamanho de payload (max 262144 chars para definition_yaml).
-
-Ordem de rotas: endpoints estáticos (`/schema`, `/validate`) registrados antes de rotas com parâmetros (`/{workflow_id}`) para evitar conflito de path matching no FastAPI.
-
-`execution.enabled` permanece false; nenhum código de workflow é executado.
 
 ## 2026-12-17 — Workflow Loader e Validator (Fase 1.5.1)
 

@@ -23,7 +23,20 @@
 - Serviços: n8n, Headroom, 9router ativos e inalterados ✅
 - Dependências ARMv7: PyYAML 6.0.5 puro, Pydantic 2.14.4, pydantic-core 2.50.5 (wheel), FastAPI 0.168.1, Uvicorn 0.57.0
 
-## Fase 1.5.3 — Próximos passos
+## Fase 1.5.3 — Execution Context, Node Interface e Node Registry ✅ CONCLUÍDA (2026-12-17)
+
+- **ExecutionContext**: isolado por execução, thread-safe, serialização JSON/dict, variáveis, node_results, outputs, estados com timestamps.
+- **NodeInterface**: contrato ABC com metadata, config_schema (Pydantic), inputs/outputs, execute_sync/execute_async, validação, erro estruturado.
+- **NodeRegistry**: singleton thread-safe, registro/consulta/listagem, compatibilidade workflow (known/available/missing/unknown/executable).
+- **Core Nodes (6)**: core.start, core.end, core.task (ações seguras), core.condition (operadores + expressões limitadas), core.delay (limite 1h), core.transform (template substitution).
+- **Schema-only nodes**: core.parallel, core.merge, core.http, core.subworkflow (sem implementação).
+- **Validator integration**: `check_implementations=True` distingue tipos conhecidos de executáveis; warnings para missing.
+- **API**: validate/schema endpoints expõem disponibilidade de implementações.
+- **Testes**: 112 novos testes (execution_context, node_interface, node_registry, core_nodes, integration).
+- **Suite**: 198 testes passam; `pip check` limpo; `execution.enabled: false` mantido.
+- **Compatibilidade**: Python 3.13+, ARMv7/ARM64/x86_64; sem deps nativas novas.
+
+## Fase 1.5.4 — Próximos passos
 
 - Runtime de execução de workflows (engine, scheduler, task runners).
 - Worker/consumer para processar operações enfileiradas.

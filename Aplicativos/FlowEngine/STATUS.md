@@ -1,15 +1,37 @@
 # Status
 
-## Fase 1.5.2 — Integração Loader/Validator com API e Persistência (concluída)
+## Fase 1.5.3 — Execution Context, Node Interface e Node Registry (concluída — 2026-12-17)
 
-- Endpoints REST: `POST/GET/PUT/DELETE /api/v1/workflows`, `POST /api/v1/workflows/validate`, `GET /api/v1/workflows/schema`.
-- Validação obrigatória em criação/atualização: sintática, estrutural e semântica antes de persistir.
-- Repository `create_workflow`/`update_workflow` com `validate=True` (default); `validate_workflow_definition` standalone.
-- `delete_workflow` com verificação de integridade (bloqueia se houver execuções).
-- JSON Schema automático via `WorkflowDefinition.model_json_schema()`; OpenAPI via modelos Pydantic.
-- Testes: 4 novos testes API (validate, schema, delete, delete com execuções) + 82 anteriores = 86 testes.
-- Suite completa: 86 testes passam; `pip check` limpo; `git diff --check` limpo.
+- `flowengine.runtime.execution_context`: `ExecutionContext` isolado por execução.
+  - Criação via `create_execution_context`; thread-safe (RLock); variáveis, node_results, outputs.
+  - Estados: pending, queued, running, completed, failed, cancelled, interrupted; timestamps.
+  - Serialização JSON/dict para persistência futura.
+- `flowengine.nodes.interface`: `NodeInterface` (ABC) com metadata, config_schema, inputs, outputs.
+  - `execute_sync` / `execute_async`; `validate_config`; `validate_inputs`; `format_error`.
+  - `NodeConfig`, `NodeMetadata`, `NodeExecutionResult`, `NodeInput`, `NodeOutput` models.
+- `flowengine.nodes.registry`: `NodeRegistry` thread-safe singleton.
+  - `register`/`unregister`/`get`/`has_implementation`/`is_known_type`/`list_*`.
+  - `check_workflow_compatibility`: known/unknown/available/missing/executable.
+  - `get_node_registry()` / `reset_node_registry()`.
+- `flowengine.nodes.core_nodes`: 6 implementações core registradas no startup.
+  - `core.start`/`core.end`: entrada/saída workflow.
+  - `core.task`: ações seguras (set_variable, increment, decrement, append, merge_dict, noop).
+  - `core.condition`: operadores (==, !=, >, <, >=, <=, in, contains, is_true, is_none) + expressões limitadas.
+  - `core.delay`: sleep assíncrono/síncrono com limite 3600s.
+  - `core.transform`: template `{{ variable }}` com resolução input/variables/outputs/results.
+  - `core.parallel`, `core.merge`, `core.http`, `core.subworkflow`: apenas schema (sem implementação).
+- Validator integrado ao Registry: `WorkflowValidator(check_implementations=True)`.
+  - `ValidationResult` inclui warnings para missing_implementations.
+  - `validate_workflow`/`validate_workflow_or_raise` aceitam `check_implementations`.
+- API endpoints aprimorados:
+  - `POST /api/v1/workflows/validate` retorna `known_types`, `available_types`, `missing_implementations`, `unknown_types`, `executable`.
+  - `GET /api/v1/workflows/schema` inclui `available_types`, `missing_implementations`.
+- Testes: 112 novos (execution_context, node_interface, node_registry, core_nodes, integration).
+- Suite completa: 198 testes passam; `pip check` limpo; `git diff --check` limpo.
 - `execution.enabled: false` mantido.
+- Compatibilidade: Python 3.13+, ARMv7/ARM64/x86_64; sem deps nativas novas.
+
+## Fase 1.5.2 — Integração Loader/Validator com API e Persistência (concluída)
 
 ## Validação Fase 1.5.2 — Host aarch64 (2026-12-17)
 

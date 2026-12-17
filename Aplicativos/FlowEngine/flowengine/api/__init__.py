@@ -3,11 +3,13 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from typing import Any
 
+import yaml
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from flowengine.core import Application
-from flowengine.workflow import WorkflowDefinition, get_valid_node_types
+from flowengine.nodes.registry import get_node_registry
+from flowengine.workflow import WorkflowDefinition, get_valid_node_types, validate_workflow
 
 
 class WorkflowInput(BaseModel):
@@ -29,11 +31,21 @@ class WorkflowValidateResponse(BaseModel):
     node_count: int = 0
     connection_count: int = 0
     node_types: list[str] = Field(default_factory=list)
+    # Implementation availability (Phase 1.5.3)
+    known_types: list[str] = Field(default_factory=list)
+    available_types: list[str] = Field(default_factory=list)
+    missing_implementations: list[str] = Field(default_factory=list)
+    unknown_types: list[str] = Field(default_factory=list)
+    executable: bool = False
 
 
 class WorkflowSchemaResponse(BaseModel):
     schema: dict[str, Any]
     node_types: list[str]
+    # Implementation availability (Phase 1.5.3)
+    known_types: list[str] = []
+    available_types: list[str] = []
+    missing_implementations: list[str] = []
 
 
 class ExecutionInput(BaseModel):
@@ -89,12 +101,72 @@ def create_app(application: Application | None = None) -> FastAPI:
     @api.get("/api/v1/workflows/schema", response_model=WorkflowSchemaResponse)
     def workflow_schema():
         schema = WorkflowDefinition.model_json_schema()
-        return {"schema": schema, "node_types": sorted(get_valid_node_types())}
+        node_registry = get_node_registry()
+        known_types = sorted(get_valid_node_types())
+        available_types = node_registry.list_available()
+        missing_implementations = sorted(set(known_types) - set(available_types))
+        return {
+            "schema": schema,
+            "node_types": known_types,
+            "known_types": known_types,
+            "available_types": available_types,
+            "missing_implementations": missing_implementations,
+        }
 
     @api.post("/api/v1/workflows/validate", response_model=WorkflowValidateResponse)
     def validate_workflow(data: WorkflowValidateRequest):
         try:
-            return repositories().validate_workflow_definition(data.definition_yaml)
+            # Use enhanced validator with implementation checking
+            from flowengine.workflow import WorkflowDefinition
+            from flowengine.workflow.validator import WorkflowValidator
+            from pydantic import ValidationError
+
+            try:
+                workflow_dict = yaml.safe_load(data.definition_yaml)
+            except yaml.YAMLError as exc:
+                # Return 422 for malformed YAML (backwards compatible)
+                raise HTTPException(status_code=422, detail=f"Invalid YAML: {exc}") from exc
+
+            try:
+                workflow = WorkflowDefinition.model_validate(workflow_dict)
+            except ValidationError as exc:
+                # Return validation errors in the response body, not as HTTP 422
+                errors = [f"{e['loc'][-1] if e['loc'] else 'unknown'}: {e['msg']}" for e in exc.errors()]
+                return WorkflowValidateResponse(
+                    valid=False,
+                    errors=errors,
+                    warnings=[],
+                    node_count=0,
+                    connection_count=0,
+                    node_types=[],
+                    known_types=[],
+                    available_types=[],
+                    missing_implementations=[],
+                    unknown_types=[],
+                    executable=False,
+                )
+
+            validator = WorkflowValidator(check_implementations=True)
+            result = validator.validate(workflow)
+
+            # Get implementation compatibility info
+            node_registry = get_node_registry()
+            node_types = [node.type for node in workflow.nodes]
+            compatibility = node_registry.check_workflow_compatibility(node_types)
+
+            return WorkflowValidateResponse(
+                valid=result.valid,
+                errors=result.errors,
+                warnings=result.warnings,
+                node_count=len(workflow.nodes),
+                connection_count=len(workflow.connections),
+                node_types=sorted(set(node_types)),
+                known_types=compatibility["known_types"],
+                available_types=compatibility["available_types"],
+                missing_implementations=compatibility["missing_implementations"],
+                unknown_types=compatibility["unknown_types"],
+                executable=compatibility["executable"],
+            )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 

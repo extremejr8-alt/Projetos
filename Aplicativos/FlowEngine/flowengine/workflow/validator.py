@@ -6,6 +6,12 @@ from flowengine.workflow.exceptions import WorkflowValidationError
 from flowengine.workflow.models import WorkflowDefinition, WorkflowNode, get_valid_node_types
 
 
+def _get_node_registry():
+    """Lazy import to avoid circular dependency."""
+    from flowengine.nodes.registry import get_node_registry
+    return get_node_registry()
+
+
 class ValidationResult:
     """Result of workflow validation."""
 
@@ -37,6 +43,11 @@ class WorkflowValidator:
 
     This validator performs structural and semantic validation
     beyond what Pydantic models enforce.
+
+    Integrates with NodeRegistry to distinguish between:
+    - Declared types (in workflow schema/YAML)
+    - Known types (registered in schema)
+    - Available types (have executable implementation registered)
     """
 
     def __init__(
@@ -46,11 +57,14 @@ class WorkflowValidator:
         max_nodes: int = 1000,
         max_connections: int = 2000,
         max_depth: int = 100,
+        check_implementations: bool = False,
     ):
         self.allowed_node_types = allowed_node_types or get_valid_node_types()
         self.max_nodes = max_nodes
         self.max_connections = max_connections
         self.max_depth = max_depth
+        self.check_implementations = check_implementations
+        self._node_registry = None  # Lazy initialization
 
     def validate(self, workflow: WorkflowDefinition) -> ValidationResult:
         """
@@ -68,6 +82,7 @@ class WorkflowValidator:
         self._validate_node_count(workflow, result)
         self._validate_connection_count(workflow, result)
         self._validate_node_types(workflow, result)
+        self._validate_node_implementations(workflow, result)
         self._validate_connection_references(workflow, result)
         self._validate_acyclic(workflow, result)
         self._validate_start_end_nodes(workflow, result)
@@ -85,9 +100,42 @@ class WorkflowValidator:
             result.add_error(f"Workflow exceeds maximum connection count: {len(workflow.connections)} > {self.max_connections}")
 
     def _validate_node_types(self, workflow: WorkflowDefinition, result: ValidationResult) -> None:
+        """Validate that all node types are known (declared in schema)."""
         for node in workflow.nodes:
             if node.type not in self.allowed_node_types:
-                result.add_error(f"Node '{node.id}' has unsupported type '{node.type}'")
+                result.add_error(f"Node '{node.id}' has unknown type '{node.type}'")
+
+    def _validate_node_implementations(self, workflow: WorkflowDefinition, result: ValidationResult) -> None:
+        """
+        Validate that all node types have executable implementations registered.
+
+        This check is performed when check_implementations is True.
+        Adds warnings for types that are known but not executable.
+        """
+        if not self.check_implementations:
+            return
+
+        registry = _get_node_registry()
+        compatibility = registry.check_workflow_compatibility(
+            [node.type for node in workflow.nodes]
+        )
+
+        # Errors for completely unknown types (not in schema)
+        for unknown_type in compatibility["unknown_types"]:
+            result.add_error(f"Unknown node type '{unknown_type}' (not declared in schema)")
+
+        # Warnings for known types without implementations
+        for missing_type in compatibility["missing_implementations"]:
+            result.add_warning(
+                f"Node type '{missing_type}' is declared in schema but has no executable implementation. "
+                f"Workflow will not be executable until implementation is registered."
+            )
+
+        # Info about available types
+        if compatibility["available_types"]:
+            result.add_warning(
+                f"Executable node types: {', '.join(sorted(compatibility['available_types']))}"
+            )
 
     def _validate_connection_references(self, workflow: WorkflowDefinition, result: ValidationResult) -> None:
         node_ids = {node.id for node in workflow.nodes}

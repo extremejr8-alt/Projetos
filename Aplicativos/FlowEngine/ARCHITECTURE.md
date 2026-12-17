@@ -34,6 +34,35 @@ Phase 1.5.2 integrates the workflow loader/validator with the API and persistenc
   - `delete_workflow` with referential integrity check (blocks if executions exist)
 - Request/Response models with Pydantic for OpenAPI documentation
 
+Phase 1.5.3 adds the execution infrastructure:
+
+- `flowengine.runtime.execution_context`: Isolated execution context per workflow execution.
+  - Thread-safe variable, node result, and output management.
+  - Serialization/deserialization for persistence.
+  - Status tracking with timestamps and error handling.
+- `flowengine.nodes.interface`: Standardized node contract (NodeInterface).
+  - Abstract base class with metadata, config schema, inputs/outputs declarations.
+  - Sync and async execution methods; input validation with defaults.
+  - Structured error handling via NodeExecutionResult.
+- `flowengine.nodes.registry`: Centralized node type registry (NodeRegistry).
+  - Thread-safe registration, lookup, and compatibility checking.
+  - Distinguishes schema-declared types from executable implementations.
+  - Global singleton with reset for testing.
+- `flowengine.nodes.core_nodes`: Six core node implementations.
+  - `core.start`: Workflow entry point, passes through inputs.
+  - `core.end`: Workflow exit point, finalizes outputs.
+  - `core.task`: Safe predefined actions (set_variable, increment, append, merge_dict, noop).
+  - `core.condition`: Safe conditional branching (operators + limited expressions, no eval).
+  - `core.delay`: Configurable pause with safety limits (max 1 hour).
+  - `core.transform`: Template-based data transformation with variable substitution.
+  - `core.parallel`, `core.merge`, `core.http`, `core.subworkflow`: Schema-only (no implementation yet).
+- `flowengine.workflow.validator`: Extended with implementation availability checking.
+  - Optional `check_implementations` flag distinguishes known vs executable types.
+  - ValidationResult includes warnings for missing implementations.
+- `flowengine.api`: Enhanced validation and schema endpoints.
+  - `/api/v1/workflows/validate` returns implementation compatibility info.
+  - `/api/v1/workflows/schema` includes available/missing implementation lists.
+
 SQLite schema is migration version 1 (`schema_migrations`), initialized before readiness. It stores workflows and immutable YAML versions, executions, steps, pending operations with leases/retries, idempotency keys, and sanitized event metadata. `DatabaseManager` owns one connection per process with WAL, foreign keys, busy timeout, and an in-process reentrant lock; SQLite's `BEGIN IMMEDIATE`/write transactions serialize independent processes. Synchronous API routes use FastAPI's threadpool. Startup recovery marks running executions/steps interrupted and expires only abandoned operation leases; it never replays an external call by itself. `/health` returns 503 unless lifecycle and database checks pass. System info exposes schema version and basic counters, never payloads/config paths.
 
-Dependencies: Python standard library SQLite/logging, Pydantic, PyYAML, FastAPI/Uvicorn; tests use pytest and HTTPX. No Redis/PostgreSQL. No workflow scheduler, task execution, plugins, or external integrations.
+Dependencies: Python standard library SQLite/logging, Pydantic, PyYAML, FastAPI/Uvicorn; tests use pytest and HTTPX. No Redis/PostgreSQL. No workflow scheduler, task execution, plugins, or external integrations. `execution.enabled` remains `false`.

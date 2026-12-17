@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased — 2026-12-17 — Fase 1.5.3
+
+- **Execution Context** (`flowengine.runtime.execution_context`): `ExecutionContext` isolado por execução com thread-safe RLock; variáveis, node_results, outputs, estados (pending/queued/running/completed/failed/cancelled/interrupted), timestamps, serialização JSON/dict; factory `create_execution_context`.
+- **Node Interface** (`flowengine.nodes.interface`): `NodeInterface` (ABC) com metadata, config_schema (Pydantic), inputs/outputs declarativos; `execute_sync`/`execute_async`, `validate_config`, `validate_inputs`, `format_error`; models `NodeConfig`, `NodeMetadata`, `NodeExecutionResult`, `NodeInput`, `NodeOutput`.
+- **Node Registry** (`flowengine.nodes.registry`): `NodeRegistry` singleton thread-safe; `register`/`unregister`/`get`/`has_implementation`/`is_known_type`/`list_*`; `check_workflow_compatibility` retorna known/available/missing/unknown/executable; `get_node_registry()`/`reset_node_registry()`.
+- **Core Nodes** (`flowengine.nodes.core_nodes`): 6 implementações registradas no `Application.start()`:
+  - `core.start`/`core.end`: entrada/saída workflow.
+  - `core.task`: ações seguras predefinidas (set_variable, increment, decrement, append, merge_dict, noop); sem execução arbitrária de código/shell.
+  - `core.condition`: operadores (==, !=, >, <, >=, <=, in, not_in, contains, not_contains, is_true, is_false, is_none, is_not_none) + expressões limitadas template `{{ var }}`; sem `eval()`.
+  - `core.delay`: `asyncio.sleep`/`time.sleep` com limite configurável (máx 3600s).
+  - `core.transform`: substituição `{{ input.var }}`, `{{ variables.var }}`, `{{ outputs.var }}`, `{{ results.node }}`; pass-through input_data.
+  - Schema-only: `core.parallel`, `core.merge`, `core.http`, `core.subworkflow` (sem implementação executável).
+- **Validator Integration**: `WorkflowValidator(check_implementations=True)` consulta NodeRegistry; `ValidationResult` inclui warnings para missing_implementations; `validate_workflow`/`validate_workflow_or_raise` aceitam `check_implementations`.
+- **API Enhancements**:
+  - `POST /api/v1/workflows/validate` retorna `known_types`, `available_types`, `missing_implementations`, `unknown_types`, `executable`.
+  - `GET /api/v1/workflows/schema` inclui `available_types`, `missing_implementations`.
+- **Testes**: 112 novos (test_execution_context.py, test_node_interface.py, test_node_registry.py, test_core_nodes.py, test_integration.py).
+- **Suite completa**: 198 testes passam; `pip check` limpo; `git diff --check` limpo.
+- `execution.enabled: false` mantido.
+- **Compatibilidade**: Python 3.13+, ARMv7/ARM64/x86_64; sem dependências nativas novas.
+
 ## Unreleased — 2026-12-17 — Fase 1.5.2
 
 - Endpoints REST completos: `POST/GET/PUT/DELETE /api/v1/workflows`, `POST /api/v1/workflows/validate`, `GET /api/v1/workflows/schema`.
