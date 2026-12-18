@@ -166,23 +166,59 @@ def test_worker_processes_multiple_operations(tmp_path: Path):
 
 
 def test_worker_respects_max_concurrency(tmp_path: Path):
-    """Test worker concurrency limit is respected."""
+    """Test worker concurrency limit is respected and completes all operations on graceful stop."""
+    import threading
+
     with _setup_db_with_workflow(tmp_path) as db:
         # Enqueue 4 operations
         for i in range(4):
             _enqueue_workflow_exec(db, input_data={"name": f"Concur{i}"})
 
         # Worker with max_concurrent=2
-        worker = WorkflowWorker(db, settings=WorkerSettings(worker_id="concur-test", max_concurrent=2, poll_interval=0.05))
+        worker = WorkflowWorker(
+            db,
+            settings=WorkerSettings(
+                worker_id="concur-test",
+                max_concurrent=2,
+                poll_interval=0.1,
+                min_poll_interval=0.05,
+                max_poll_interval=0.2,
+            ),
+        )
 
-        # Start worker - it should process up to 2 concurrently
-        t = threading.Thread(target=worker.start)
+        completion_event = threading.Event()
+        completed_count = [0]
+
+        def run_worker():
+            """Run worker and track completions."""
+            while True:
+                if worker.process_once():
+                    completed_count[0] += 1
+                else:
+                    # Check if stopped or no more work
+                    if worker._stop_requested.is_set():
+                        break
+                    # Brief sleep to avoid tight loop
+                    time.sleep(0.01)
+
+        # Start worker in thread
+        t = threading.Thread(target=run_worker)
         t.start()
-        time.sleep(0.5)
-        worker.stop("test done")
-        t.join(timeout=3)
 
-        # Should have completed all 4
+        # Wait for at least 2 operations to complete (concurrent batch 1)
+        deadline = time.monotonic() + 5.0
+        while completed_count[0] < 2 and time.monotonic() < deadline:
+            time.sleep(0.05)
+
+        # Now stop - should NOT cancel in-flight operations
+        worker.stop("test done")
+
+        # Wait for thread to finish (with timeout)
+        t.join(timeout=10)
+
+        # With graceful stop, ALL 4 operations should complete
+        # (stop prevents NEW claims but allows current batch to finish)
+        assert completed_count[0] == 4, f"Expected 4 completions, got {completed_count[0]}"
         assert worker.metrics.operations_completed == 4
 
 

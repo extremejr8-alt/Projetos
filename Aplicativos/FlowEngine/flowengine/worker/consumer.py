@@ -95,7 +95,8 @@ class WorkflowWorker:
         self._engine = engine or WorkflowEngine()
         self._settings = settings or WorkerSettings()
         self._running = threading.Event()
-        self._stop_requested = threading.Event()
+        self._stop_requested = threading.Event()  # Worker shutdown (graceful stop)
+        self._cancel_requested = threading.Event()  # Explicit workflow cancellation
         self._metrics = WorkerMetrics()
         self._metrics_lock = threading.Lock()
         self._shutdown_reason: str | None = None
@@ -125,10 +126,16 @@ class WorkflowWorker:
         self._run_loop()
 
     def stop(self, reason: str = "stopped") -> None:
-        """Request graceful shutdown."""
+        """Request graceful shutdown. Does NOT cancel in-flight workflows."""
         logger.info("Worker %s shutdown requested: %s", self.worker_id, reason)
         self._shutdown_reason = reason
         self._stop_requested.set()
+        # Do NOT set _cancel_requested - that is for explicit user cancellation only
+
+    def cancel(self, reason: str = "cancelled") -> None:
+        """Request explicit workflow cancellation (distinct from graceful shutdown)."""
+        logger.info("Worker %s cancellation requested: %s", self.worker_id, reason)
+        self._cancel_requested.set()
 
     def process_once(self) -> bool:
         """Claim and process a single pending operation. Returns True if one was claimed."""
@@ -355,19 +362,18 @@ class WorkflowWorker:
             workflow,
             input_data,
             context=context,
-            cancel_event=self._stop_requested,
+            cancel_event=self._cancel_requested,  # Only explicit cancellation stops workflows
             repo=repo,
             attempt=attempt,
             completed_steps=completed_steps,
         )
 
         # Note: Steps are now persisted incrementally inside execute_sync when repo is passed.
-        # Only persist steps if repo was not used (shouldn't happen here) or for safety.
+        # Only persist step completion results.
 
         if result.status == "cancelled":
             repo.set_execution_status(execution_id, "cancelled", error=result.error or "Execution cancelled")
-            if self._stop_requested.is_set():
-                raise InterruptedError("Workflow execution cancelled")
+            # Cancelled due to explicit user cancellation (_cancel_requested), not worker shutdown
             raise NonRetryableOperationError(result.error or "Execution cancelled")
 
         if result.status == "failed":
