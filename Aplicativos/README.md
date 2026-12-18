@@ -18,6 +18,13 @@ Este diretório contém todos os projetos de aplicações do ecossistema Aether.
 - 🚧 Mobile: Estrutura Android criada, UI base Compose
 - ✅ Docs: Documentação técnica organizada
 
+### Luiggi Cloud
+**Aplicativos/LuiggiCloud/** — Aplicativo Android nativo para acompanhar o Galaxy J4 Plus.
+
+- Kotlin, Jetpack Compose e Material 3
+- Android 9 (API 28) ou superior; alvo inicial ARMv7
+- Estrutura inicial em preparação; monitoramento e comunicação ainda não implementados
+
 ---
 
 ## Adicionando Novos Projetos
