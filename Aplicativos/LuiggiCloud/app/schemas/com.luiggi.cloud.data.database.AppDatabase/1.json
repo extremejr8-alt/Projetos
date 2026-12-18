@@ -1,0 +1,283 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "5d180f537345e837e860b8d29b827b42",
+    "entities": [
+      {
+        "tableName": "metric_snapshots",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `capturedAt` INTEGER NOT NULL, `uptimeSeconds` INTEGER NOT NULL, `memoryTotalBytes` INTEGER, `memoryAvailableBytes` INTEGER, `swapTotalBytes` INTEGER, `swapFreeBytes` INTEGER, `storageTotalBytes` INTEGER, `storageAvailableBytes` INTEGER, `cpuUsagePercent` REAL, `cpuFrequencyKhz` INTEGER, `systemLoad1m` REAL, `cpuTemperatureC` REAL, `batteryPercent` INTEGER, `batteryTemperatureC` REAL, `batteryVoltageMv` INTEGER, `batteryHealth` TEXT, `isCharging` INTEGER, `networkType` TEXT, `localIpAddress` TEXT, `internetValidated` INTEGER, `wifiSignalDbm` INTEGER, `networkRxBytesSinceBoot` INTEGER, `networkTxBytesSinceBoot` INTEGER)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "capturedAt",
+            "columnName": "capturedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "uptimeSeconds",
+            "columnName": "uptimeSeconds",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "memoryTotalBytes",
+            "columnName": "memoryTotalBytes",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "memoryAvailableBytes",
+            "columnName": "memoryAvailableBytes",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "swapTotalBytes",
+            "columnName": "swapTotalBytes",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "swapFreeBytes",
+            "columnName": "swapFreeBytes",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "storageTotalBytes",
+            "columnName": "storageTotalBytes",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "storageAvailableBytes",
+            "columnName": "storageAvailableBytes",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "cpuUsagePercent",
+            "columnName": "cpuUsagePercent",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "cpuFrequencyKhz",
+            "columnName": "cpuFrequencyKhz",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "systemLoad1m",
+            "columnName": "systemLoad1m",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "cpuTemperatureC",
+            "columnName": "cpuTemperatureC",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "batteryPercent",
+            "columnName": "batteryPercent",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "batteryTemperatureC",
+            "columnName": "batteryTemperatureC",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "batteryVoltageMv",
+            "columnName": "batteryVoltageMv",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "batteryHealth",
+            "columnName": "batteryHealth",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "isCharging",
+            "columnName": "isCharging",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "networkType",
+            "columnName": "networkType",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "localIpAddress",
+            "columnName": "localIpAddress",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "internetValidated",
+            "columnName": "internetValidated",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "wifiSignalDbm",
+            "columnName": "wifiSignalDbm",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "networkRxBytesSinceBoot",
+            "columnName": "networkRxBytesSinceBoot",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "networkTxBytesSinceBoot",
+            "columnName": "networkTxBytesSinceBoot",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "service_checks",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `serviceKey` TEXT NOT NULL, `displayName` TEXT NOT NULL, `address` TEXT NOT NULL, `status` TEXT NOT NULL, `responseMillis` INTEGER, `checkedAt` INTEGER NOT NULL, `detail` TEXT)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "serviceKey",
+            "columnName": "serviceKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "displayName",
+            "columnName": "displayName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "address",
+            "columnName": "address",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "responseMillis",
+            "columnName": "responseMillis",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "checkedAt",
+            "columnName": "checkedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "detail",
+            "columnName": "detail",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_service_checks_serviceKey_checkedAt",
+            "unique": false,
+            "columnNames": [
+              "serviceKey",
+              "checkedAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_service_checks_serviceKey_checkedAt` ON `${TABLE_NAME}` (`serviceKey`, `checkedAt`)"
+          }
+        ]
+      },
+      {
+        "tableName": "alert_events",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `code` TEXT NOT NULL, `title` TEXT NOT NULL, `detail` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `resolvedAt` INTEGER, `isActive` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "code",
+            "columnName": "code",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "detail",
+            "columnName": "detail",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "resolvedAt",
+            "columnName": "resolvedAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "isActive",
+            "columnName": "isActive",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_alert_events_code_isActive",
+            "unique": false,
+            "columnNames": [
+              "code",
+              "isActive"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_alert_events_code_isActive` ON `${TABLE_NAME}` (`code`, `isActive`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '5d180f537345e837e860b8d29b827b42')"
+    ]
+  }
+}

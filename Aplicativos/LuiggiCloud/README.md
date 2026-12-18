@@ -1,6 +1,6 @@
 # Luiggi Cloud
 
-Aplicativo Android nativo para acompanhar o Samsung Galaxy J4 Plus. Esta entrega prepara a estrutura do app e uma tela inicial mínima; **não coleta nem exibe métricas ainda**.
+Aplicativo Android nativo para acompanhar métricas locais do dispositivo e verificar serviços locais configuráveis. A versão inicial salva amostras e alertas no próprio dispositivo.
 
 ## Tecnologias e compatibilidade
 
@@ -8,7 +8,18 @@ Aplicativo Android nativo para acompanhar o Samsung Galaxy J4 Plus. Esta entrega
 - Tema escuro personalizado, minimalista
 - Android 9 (API 28) como versão mínima; compile/target SDK 35
 - ABI `armeabi-v7a` para o Galaxy J4 Plus e `x86_64` para o emulador local
-- Nenhuma permissão de rede, dependência do Tailscale ou requisito de root
+- Verificações opcionais de endpoints localhost; não depende do Tailscale nem exige root
+
+## Recursos
+
+- Dashboard com leituras reais de memória, armazenamento, CPU quando acessível, bateria, conectividade e tempo ligado. Métricas bloqueadas pelo Android ou fabricante aparecem como “Indisponível”.
+- Histórico local em Room com gráficos das últimas 24 horas e retenção configurável.
+- Verificação configurável de n8n em `http://localhost:<porta>/<caminho>` e de porta TCP SSH local. A verificação TCP não valida autenticação SSH.
+- Estado de instalação do Termux, sem alegar que processos internos estejam ativos.
+- Alertas locais configuráveis para memória, armazenamento e bateria; notificações quando permitidas pelo usuário.
+- Coleta contínua opcional por serviço em primeiro plano, com tarefa periódica de recuperação e tentativa de retomada após reinício.
+
+Inicie o monitoramento dentro do app para habilitar a coleta em segundo plano. Android pode atrasar tarefas e limitar serviços conforme bateria, fabricante e versão. O agendamento periódico do WorkManager tem intervalo mínimo de 15 minutos; a cadência escolhida é usada pelo serviço contínuo enquanto o sistema o mantém ativo.
 
 ## Arquitetura
 
@@ -16,9 +27,9 @@ O módulo `app` organiza a apresentação e os pontos de extensão por responsab
 
 ```text
 com.luiggi.cloud/
-├── data/                 # modelos e persistência local, planejados
-├── monitoring/           # coletores Android, planejados
-├── services/             # serviços em segundo plano, planejados
+├── data/                 # preferências, repositório e banco Room
+├── monitoring/           # coleta local, métricas e regras de alerta
+├── services/             # verificações, notificações e coleta em segundo plano
 └── ui/
     ├── alerts/           # alertas
     ├── dashboard/        # tela inicial
@@ -42,10 +53,9 @@ O APK de debug é gerado em `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Etapas planejadas
 
-1. Base Android, tema e shell Compose inicial.
-2. Leitura de métricas suportadas pelas APIs do Android, sem root.
-3. Persistência local, histórico e alertas com dados coletados.
-4. Avaliação de integração opcional com serviços locais do Termux.
-5. Avaliação de acesso remoto independente, com requisitos de segurança definidos.
+1. Validar métricas e ciclo de vida em Galaxy J4 Plus físico.
+2. Melhorar os gráficos e exportação local de histórico a partir de uso real.
+3. Avaliar integração opcional e segura com Termux, se o sistema expuser uma interface apropriada.
+4. Definir autenticação e transporte antes de qualquer função de acesso remoto.
 
 Cada etapa deve respeitar limites do Android 9 e apresentar indisponibilidade de sensores como tal, sem inventar valores.
