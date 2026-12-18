@@ -166,60 +166,129 @@ def test_worker_processes_multiple_operations(tmp_path: Path):
 
 
 def test_worker_respects_max_concurrency(tmp_path: Path):
-    """Test worker concurrency limit is respected and completes all operations on graceful stop."""
-    import threading
-
+    """Test worker concurrency limit, graceful stop of claimed ops, and no new claims after stop."""
     with _setup_db_with_workflow(tmp_path) as db:
-        # Enqueue 4 operations
+        exec_ids: list[str] = []
+        op_ids: list[str] = []
         for i in range(4):
-            _enqueue_workflow_exec(db, input_data={"name": f"Concur{i}"})
+            ex_id, op_id = _enqueue_workflow_exec(db, input_data={"name": f"Concur{i}"})
+            exec_ids.append(ex_id)
+            op_ids.append(op_id)
 
-        # Worker with max_concurrent=2
         worker = WorkflowWorker(
             db,
             settings=WorkerSettings(
                 worker_id="concur-test",
                 max_concurrent=2,
-                poll_interval=0.1,
-                min_poll_interval=0.05,
-                max_poll_interval=0.2,
+                poll_interval=0.02,
+                min_poll_interval=0.01,
+                max_poll_interval=0.05,
             ),
         )
 
-        completion_event = threading.Event()
-        completed_count = [0]
+        lock = threading.Lock()
+        active_count = 0
+        max_active = 0
+        started_ops: list[str] = []
+        two_started = threading.Event()
+        allow_finish = threading.Event()
 
-        def run_worker():
-            """Run worker and track completions."""
-            while True:
-                if worker.process_once():
-                    completed_count[0] += 1
-                else:
-                    # Check if stopped or no more work
-                    if worker._stop_requested.is_set():
-                        break
-                    # Brief sleep to avoid tight loop
-                    time.sleep(0.01)
+        original_execute = worker._execute_operation
 
-        # Start worker in thread
-        t = threading.Thread(target=run_worker)
+        def tracked_execute(operation: dict[str, Any]) -> None:
+            nonlocal active_count, max_active
+            with lock:
+                active_count += 1
+                if active_count > max_active:
+                    max_active = active_count
+                started_ops.append(operation["id"])
+                if len(started_ops) == 2:
+                    two_started.set()
+            try:
+                assert allow_finish.wait(timeout=5.0), "Timed out waiting for batch release"
+                return original_execute(operation)
+            finally:
+                with lock:
+                    active_count -= 1
+
+        worker._execute_operation = tracked_execute  # type: ignore[method-assign]
+
+        t = threading.Thread(target=worker.start)
         t.start()
 
-        # Wait for at least 2 operations to complete (concurrent batch 1)
-        deadline = time.monotonic() + 5.0
-        while completed_count[0] < 2 and time.monotonic() < deadline:
-            time.sleep(0.05)
+        try:
+            assert two_started.wait(timeout=5.0), "Timed out waiting for 2 concurrent operations to start"
+            worker.stop("test done")
+        finally:
+            allow_finish.set()
+            t.join(timeout=5.0)
 
-        # Now stop - should NOT cancel in-flight operations
-        worker.stop("test done")
+        assert not t.is_alive(), "Worker thread did not exit after graceful stop"
+        assert max_active == 2, f"Expected max_active == 2, got {max_active}"
+        assert len(started_ops) == 2, f"Expected exactly 2 claimed/started ops, got {len(started_ops)}"
+        assert worker.metrics.operations_completed == 2
+        assert worker.metrics.lease_claims == 2
 
-        # Wait for thread to finish (with timeout)
-        t.join(timeout=10)
+        ops = {row["id"]: row for row in db.connection.execute("SELECT id, status FROM pending_operations").fetchall()}
+        execs = {row["id"]: row for row in db.connection.execute("SELECT id, status FROM executions").fetchall()}
 
-        # With graceful stop, ALL 4 operations should complete
-        # (stop prevents NEW claims but allows current batch to finish)
-        assert completed_count[0] == 4, f"Expected 4 completions, got {completed_count[0]}"
+        completed_ops = [oid for oid, row in ops.items() if row["status"] == "completed"]
+        pending_ops = [oid for oid, row in ops.items() if row["status"] == "pending"]
+        assert set(completed_ops) == set(started_ops)
+        assert len(pending_ops) == 2
+
+        assert sum(1 for row in execs.values() if row["status"] == "completed") == 2
+        assert sum(1 for row in execs.values() if row["status"] == "cancelled") == 0
+        assert sum(1 for row in execs.values() if row["status"] == "pending") == 2
+
+
+def test_worker_completes_all_operations_without_stop(tmp_path: Path):
+    """Test worker with max_concurrent=2 processes all 4 operations continuously when not stopped."""
+    with _setup_db_with_workflow(tmp_path) as db:
+        for i in range(4):
+            _enqueue_workflow_exec(db, input_data={"name": f"Full{i}"})
+
+        worker = WorkflowWorker(
+            db,
+            settings=WorkerSettings(
+                worker_id="full-test",
+                max_concurrent=2,
+                poll_interval=0.02,
+                min_poll_interval=0.01,
+                max_poll_interval=0.05,
+            ),
+        )
+
+        lock = threading.Lock()
+        completed_count = 0
+        all_done = threading.Event()
+        original_execute = worker._execute_operation
+
+        def tracked_execute(operation: dict[str, Any]) -> None:
+            nonlocal completed_count
+            original_execute(operation)
+            with lock:
+                completed_count += 1
+                if completed_count == 4:
+                    all_done.set()
+
+        worker._execute_operation = tracked_execute  # type: ignore[method-assign]
+
+        t = threading.Thread(target=worker.start)
+        t.start()
+
+        try:
+            assert all_done.wait(timeout=5.0), f"Expected 4 completions, got {completed_count}"
+        finally:
+            worker.stop("completed all")
+            t.join(timeout=5.0)
+
+        assert not t.is_alive(), "Worker thread did not exit"
         assert worker.metrics.operations_completed == 4
+        op_statuses = [r["status"] for r in db.connection.execute("SELECT status FROM pending_operations").fetchall()]
+        ex_statuses = [r["status"] for r in db.connection.execute("SELECT status FROM executions").fetchall()]
+        assert op_statuses == ["completed"] * 4
+        assert ex_statuses == ["completed"] * 4
 
 
 def test_worker_recovers_expired_leases(tmp_path: Path):

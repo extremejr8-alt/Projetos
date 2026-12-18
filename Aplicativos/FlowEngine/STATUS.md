@@ -7,7 +7,7 @@
 - **Espera adaptativa**: `WorkerSettings` agora inclui `min_poll_interval`, `max_poll_interval` e `backoff_multiplier`. O loop do Worker aumenta o intervalo entre polls quando a fila está vazia (até `max_poll_interval`), reduzindo consumo de CPU em idle.
 - **Observabilidade**: Novo endpoint `GET /api/v1/worker/status` expõe `worker_id`, `running`, e métricas (`operations_processed`, `operations_completed`, `operations_failed`, `operations_retried`, `lease_claims`, `lease_waits`, `started_at`, `last_operation_at`).
 - **Prevenção de duplicação**: operações são processadas apenas uma vez (lease atômico + idempotency keys).
-- **Testes**: 15 novos testes em `tests/test_worker_lifecycle.py` cobrindo lifecycle, signals, concorrência, recovery, exceptions, polling e métricas.
+- **Testes**: 16 novos testes em `tests/test_worker_lifecycle.py` cobrindo lifecycle, signals, concorrência, recovery, exceptions, polling e métricas.
 - **Validação host (Python 3.14.11)**: `277 passed`, `pip check` limpo, `compileall` limpo, `execution.enabled: false` mantido.
 - **Compatibilidade**: Python 3.11+, ARMv7/ARM64/x86_64, sem deps novas.
 

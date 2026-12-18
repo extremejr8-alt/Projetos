@@ -6,7 +6,8 @@
 - **Endpoint observabilidade**: `GET /api/v1/worker/status` retorna `worker_id`, `running` e métricas detalhadas (`operations_processed`, `operations_completed`, `operations_failed`, `operations_retried`, `lease_claims`, `lease_waits`, `started_at`, `last_operation_at`).
 - **Espera adaptativa**: `WorkerSettings` agora tem `min_poll_interval` (default 0.1s), `max_poll_interval` (default 5.0s) e `backoff_multiplier` (default 1.5). O loop do worker aumenta o intervalo quando a fila está vazia, reduzindo CPU em idle.
 - **Encerramento gracioso**: `WorkerProcess._signal_handler` captura SIGTERM/SIGINT e chama `worker.stop()`.
-- **Testes**: 15 novos testes em `tests/test_worker_lifecycle.py`; suite total **277 passed** no host aarch64 (Python 3.14.11).
+- **Testes**: 16 novos testes em `tests/test_worker_lifecycle.py`; suite total **278 passed** no host aarch64 (Python 3.14.11).
+  - **Correção teste concorrência**: `test_worker_respects_max_concurrency` agora exercita `_run_concurrent_batch()` com `worker.start()` (max_concurrent > 1) em vez de `process_once()` sequencial; novo teste `test_worker_completes_all_operations_without_stop` complementa validando processamento completo sem stop.
 - **Compatibilidade**: Python 3.11+, ARMv7/ARM64/x86_64; `execution.enabled: false` mantido por padrão.
 
 ## Unreleased — 2026-12-18 — Fase 1.6 (API de execução e fila persistente)
