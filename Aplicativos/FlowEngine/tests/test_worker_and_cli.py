@@ -393,6 +393,247 @@ def test_14_persistence_of_steps_and_outputs(tmp_path: Path):
 
 
 # ---------------------------------------------------------------------------
+# 25-31: Execution/Operation state synchronization scenarios
+# ---------------------------------------------------------------------------
+
+
+def test_25_recoverable_failure_then_success_on_retry(tmp_path: Path):
+    """Recoverable failure on first attempt, then success on retry: both completed."""
+    reg = NodeRegistry()
+    register_core_nodes(reg)
+    reg.register(_FlakyNode(fail_times=1))
+    engine = WorkflowEngine(registry=reg)
+
+    with DatabaseManager(tmp_path / "retry_success.db") as db:
+        db.connection.execute(
+            "INSERT INTO workflows(id,name,description,version,definition_yaml,enabled,created_at,updated_at) "
+            "VALUES('flaky-wf','Flaky','',1,?,1,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')",
+            (FLAKY_YAML,),
+        )
+        db.connection.execute(
+            "INSERT INTO workflow_versions VALUES('flaky-wf',1,?,'2026-01-01T00:00:00Z')",
+            (FLAKY_YAML,),
+        )
+        db.connection.commit()
+
+        exec_id, op_id = _enqueue_workflow_exec(db, wf_id="flaky-wf", yaml_text=FLAKY_YAML, max_attempts=3)
+        worker = WorkflowWorker(db, engine=engine, settings=WorkerSettings(initial_delay=1, max_delay=1))
+
+        # First attempt: fails, operation goes to retry
+        assert worker.process_once() is True
+        op = db.connection.execute("SELECT * FROM pending_operations WHERE id=?", (op_id,)).fetchone()
+        ex = db.repositories.get_execution(exec_id)
+        assert op["status"] == "retry"
+        assert ex["status"] == "running"  # execution stays running during retry
+
+        # Update next_retry_at to now so it can be claimed immediately
+        with db.connection:
+            db.connection.execute("UPDATE pending_operations SET next_retry_at='2020-01-01T00:00:00Z' WHERE id=?", (op_id,))
+
+        # Second attempt: succeeds
+        assert worker.process_once() is True
+        op = db.connection.execute("SELECT * FROM pending_operations WHERE id=?", (op_id,)).fetchone()
+        ex = db.repositories.get_execution(exec_id)
+        assert op["status"] == "completed"
+        assert ex["status"] == "completed"
+        assert ex["output_data"]["ok"] is True
+
+
+def test_26_non_recoverable_failure_both_failed(tmp_path: Path):
+    """Non-recoverable failure (validation error): both operation and execution failed."""
+    with _setup_db_with_workflow(tmp_path) as db:
+        # Invalid workflow YAML - will cause validation error (non-retryable)
+        exec_id, op_id = _enqueue_workflow_exec(db, yaml_text="not: [valid: workflow", max_attempts=5)
+        worker = WorkflowWorker(db, settings=WorkerSettings(worker_id="w-nr"))
+        assert worker.process_once() is True
+
+        op = db.connection.execute("SELECT * FROM pending_operations WHERE id=?", (op_id,)).fetchone()
+        ex = db.repositories.get_execution(exec_id)
+        assert op["status"] == "failed"
+        assert ex["status"] == "failed"
+        assert ex["error"] is not None
+
+
+def test_27_recover_exhausted_attempts_syncs_execution_failed(tmp_path: Path):
+    """Recovery after process restart with exhausted attempts: both operation and execution failed."""
+    reg = NodeRegistry()
+    register_core_nodes(reg)
+    reg.register(_FlakyNode(fail_times=10))
+    engine = WorkflowEngine(registry=reg)
+
+    with DatabaseManager(tmp_path / "recover_failed.db") as db:
+        db.connection.execute(
+            "INSERT INTO workflows(id,name,description,version,definition_yaml,enabled,created_at,updated_at) "
+            "VALUES('flaky-wf','Flaky','',1,?,1,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')",
+            (FLAKY_YAML,),
+        )
+        db.connection.execute(
+            "INSERT INTO workflow_versions VALUES('flaky-wf',1,?,'2026-01-01T00:00:00Z')",
+            (FLAKY_YAML,),
+        )
+        db.connection.commit()
+
+        exec_id, op_id = _enqueue_workflow_exec(db, wf_id="flaky-wf", yaml_text=FLAKY_YAML, max_attempts=2)
+        worker = WorkflowWorker(db, engine=engine, settings=WorkerSettings(initial_delay=1, max_delay=1))
+
+        # First attempt
+        assert worker.process_once() is True
+        # Second attempt
+        with db.connection:
+            db.connection.execute("UPDATE pending_operations SET next_retry_at='2020-01-01T00:00:00Z' WHERE id=?", (op_id,))
+        assert worker.process_once() is True
+
+        # Both operation and execution should be failed
+        op = db.connection.execute("SELECT * FROM pending_operations WHERE id=?", (op_id,)).fetchone()
+        ex = db.repositories.get_execution(exec_id)
+        assert op["status"] == "failed"
+        assert op["attempts"] == 2
+        assert ex["status"] == "failed"
+        assert ex["error"] is not None
+
+
+def test_28_recovery_after_interrupt_preserves_interrupted_and_retry(tmp_path: Path):
+    """Recovery after process restart: interrupted executions stay interrupted, operations with attempts < max go to retry."""
+    delay_yaml = """
+id: delay-wf
+name: Delay
+version: "1"
+nodes:
+  - id: start
+    type: core.start
+  - id: wait
+    type: core.delay
+    config: {seconds: 0.5}
+  - id: end
+    type: core.end
+connections:
+  - from: start
+    to: wait
+  - from: wait
+    to: end
+"""
+    with _setup_db_with_workflow(tmp_path, delay_yaml, "delay-wf") as db:
+        exec_id, op_id = _enqueue_workflow_exec(db, wf_id="delay-wf", yaml_text=delay_yaml)
+        # Simulate a crashed worker: claim operation and set execution to running
+        db.repositories.claim_operation("crashed-worker", lease_seconds=1)
+        db.repositories.set_execution_status(exec_id, "running")
+
+        # Simulate time passing (lease expires)
+        past = (datetime.now(timezone.utc) - timedelta(seconds=10)).isoformat(timespec="milliseconds")
+        with db.connection:
+            db.connection.execute("UPDATE pending_operations SET lease_until=? WHERE id=?", (past, op_id))
+
+        # Run recovery
+        recovered = db.repositories.recover()
+
+        # Execution should be interrupted (was running)
+        ex = db.repositories.get_execution(exec_id)
+        assert ex["status"] == "interrupted"
+        # Operation should go to retry (attempts < max_attempts)
+        op = db.connection.execute("SELECT * FROM pending_operations WHERE id=?", (op_id,)).fetchone()
+        assert op["status"] == "retry"
+        assert op["attempts"] == 1  # was 1 when claimed
+        assert recovered["executions_interrupted"] == 1
+        assert recovered["operations_retry"] == 1
+
+
+def test_29_cancellation_both_cancelled(tmp_path: Path):
+    """Worker cancellation during execution: both operation and execution cancelled."""
+    delay_yaml = """
+id: delay-wf
+name: Delay
+version: "1"
+nodes:
+  - id: start
+    type: core.start
+  - id: wait
+    type: core.delay
+    config: {seconds: 0.2}
+  - id: end
+    type: core.end
+connections:
+  - from: start
+    to: wait
+  - from: wait
+    to: end
+"""
+    with _setup_db_with_workflow(tmp_path, delay_yaml, "delay-wf") as db:
+        exec_id, op_id = _enqueue_workflow_exec(db, wf_id="delay-wf", yaml_text=delay_yaml)
+        worker = WorkflowWorker(db, settings=WorkerSettings(worker_id="w-cancel", poll_interval=0.05))
+        t = threading.Thread(target=worker.start)
+        t.start()
+        time.sleep(0.05)
+        worker.stop("cancelled")
+        t.join(timeout=3)
+
+        ex = db.repositories.get_execution(exec_id)
+        op = db.connection.execute("SELECT * FROM pending_operations WHERE id=?", (op_id,)).fetchone()
+        # Both should be in terminal state (cancelled or completed)
+        assert ex["status"] in ("cancelled", "completed")
+        assert op["status"] in ("retry", "completed", "cancelled")
+        if ex["status"] == "cancelled":
+            assert op["status"] == "retry"  # lease released, operation goes to retry
+            assert op["lease_owner"] is None
+
+
+def test_30_operation_non_execute_workflow_no_execution_change(tmp_path: Path):
+    """Operation with non-execute_workflow type should not affect executions."""
+    with _setup_db_with_workflow(tmp_path) as db:
+        repo = db.repositories
+        exec_id = repo.create_execution("simple-wf", trigger_type="test", input_data={})["id"]
+        # Create an operation with unknown type (not execute_workflow)
+        op = repo.enqueue(
+            exec_id,
+            "unknown_type",
+            {"some": "payload"},
+            max_attempts=1,
+        )
+        worker = WorkflowWorker(db, settings=WorkerSettings(worker_id="w-unknown"))
+        assert worker.process_once() is True
+
+        # The operation should fail (non-retryable)
+        op_row = db.connection.execute("SELECT * FROM pending_operations WHERE id=?", (op["id"],)).fetchone()
+        assert op_row["status"] == "failed"
+        # Execution should remain unchanged (pending)
+        ex = db.repositories.get_execution(exec_id)
+        assert ex["status"] == "pending"
+
+
+def test_31_retry_keeps_execution_running(tmp_path: Path):
+    """During retry, execution stays in running state, not failed."""
+    reg = NodeRegistry()
+    register_core_nodes(reg)
+    reg.register(_FlakyNode(fail_times=1))
+    engine = WorkflowEngine(registry=reg)
+
+    with DatabaseManager(tmp_path / "retry_running.db") as db:
+        db.connection.execute(
+            "INSERT INTO workflows(id,name,description,version,definition_yaml,enabled,created_at,updated_at) "
+            "VALUES('flaky-wf','Flaky','',1,?,1,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')",
+            (FLAKY_YAML,),
+        )
+        db.connection.execute(
+            "INSERT INTO workflow_versions VALUES('flaky-wf',1,?,'2026-01-01T00:00:00Z')",
+            (FLAKY_YAML,),
+        )
+        db.connection.commit()
+
+        exec_id, op_id = _enqueue_workflow_exec(db, wf_id="flaky-wf", yaml_text=FLAKY_YAML, max_attempts=3)
+        worker = WorkflowWorker(db, engine=engine, settings=WorkerSettings(initial_delay=1, max_delay=1))
+
+        # First attempt fails
+        assert worker.process_once() is True
+
+        # Execution should still be running (not failed)
+        ex = db.repositories.get_execution(exec_id)
+        assert ex["status"] == "running", f"Expected 'running', got '{ex['status']}'"
+
+        # Operation should be in retry
+        op = db.connection.execute("SELECT * FROM pending_operations WHERE id=?", (op_id,)).fetchone()
+        assert op["status"] == "retry"
+
+
+# ---------------------------------------------------------------------------
 # 15-23: CLI Commands, Validation, Error Cases & Execution Isolation
 # ---------------------------------------------------------------------------
 

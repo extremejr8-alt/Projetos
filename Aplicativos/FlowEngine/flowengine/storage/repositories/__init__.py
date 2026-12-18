@@ -292,13 +292,14 @@ class Repositories:
             self.event("operation", row["id"], "operation.claimed", {"worker": worker_id, "attempt": row["attempts"] + 1})
             return dict(self.db.execute("SELECT * FROM pending_operations WHERE id=?", (row["id"],)).fetchone())
 
-    def finish_operation(self, operation_id: str, *, error: str | None = None, initial_delay: int = 2, max_delay: int = 300, backoff_multiplier: int = 2, non_retryable: bool = False) -> bool:
+    def finish_operation(self, operation_id: str, *, error: str | None = None, initial_delay: int = 2, max_delay: int = 300, backoff_multiplier: int = 2, non_retryable: bool = False) -> str:
+        """Finalize an operation and return its new status ('completed', 'retry', or 'failed')."""
         if initial_delay < 1 or max_delay < 1 or backoff_multiplier < 1:
             raise ValueError("retry delays and multiplier must be >= 1")
         with self.lock:
             row = self.db.execute("SELECT * FROM pending_operations WHERE id=?", (operation_id,)).fetchone()
             if row is None or row["status"] != "processing" or row["lease_until"] is None:
-                return False
+                return "not_found"
             timestamp = now()
             if error and not non_retryable and row["attempts"] < row["max_attempts"]:
                 delay = min(max_delay, initial_delay * (backoff_multiplier ** max(0, row["attempts"] - 1)))
@@ -308,11 +309,11 @@ class Repositories:
             with self.db:
                 changed = self.db.execute("UPDATE pending_operations SET status=?,next_retry_at=?,lease_until=NULL,lease_owner=NULL,last_error=?,updated_at=? WHERE id=? AND status='processing' AND lease_owner=? AND lease_until=?", (status, retry_at, error, timestamp, operation_id, row["lease_owner"], row["lease_until"]))
                 if changed.rowcount != 1:
-                    return False
+                    return "not_found"
                 if row["idempotency_key"]:
                     self.db.execute("UPDATE idempotency_keys SET status=?,result_reference=?,updated_at=? WHERE idempotency_key=?", (status, operation_id if status == "completed" else None, timestamp, row["idempotency_key"]))
                 self.event("operation", operation_id, "operation.retry" if status == "retry" else f"operation.{status}", {"attempt": row["attempts"], "error": error} if error else {"attempt": row["attempts"]})
-            return True
+            return status
 
     def release_lease(self, operation_id: str, worker_id: str | None = None) -> bool:
         """Release a processing lease back to pending/retry without counting as a failure."""
@@ -360,6 +361,15 @@ class Repositories:
             steps = self.db.execute("UPDATE execution_steps SET status='interrupted',error=COALESCE(error,'Process restarted while running'),finished_at=? WHERE status='running'", (timestamp,)).rowcount
             leases = self.db.execute("UPDATE pending_operations SET status='retry',lease_until=NULL,lease_owner=NULL,next_retry_at=?,updated_at=? WHERE status='processing' AND (lease_until<=? OR (?=1 AND lease_owner IS NOT NULL)) AND attempts < max_attempts", (timestamp, timestamp, timestamp, int(force))).rowcount
             failed = self.db.execute("UPDATE pending_operations SET status='failed',lease_until=NULL,lease_owner=NULL,last_error=COALESCE(last_error,'Attempt limit reached during recovery'),updated_at=? WHERE status='processing' AND (lease_until<=? OR (?=1 AND lease_owner IS NOT NULL)) AND attempts >= max_attempts", (timestamp, timestamp, int(force))).rowcount
+            # Synchronize execution status: operations set to "failed" during recovery
+            # should also set corresponding executions to "failed"
+            if failed > 0:
+                exec_ids = [row[0] for row in self.db.execute("SELECT DISTINCT execution_id FROM pending_operations WHERE status='failed' AND attempts >= max_attempts").fetchall()]
+                for eid in exec_ids:
+                    try:
+                        self.set_execution_status(eid, "failed", error="Attempt limit reached during recovery")
+                    except Exception:
+                        pass
             if executions or steps or leases or failed:
                 self.event("system", "recovery", "recovery.completed", {"executions": executions, "steps": steps, "operations_retry": leases, "operations_failed": failed})
             return {"executions_interrupted": executions, "steps_interrupted": steps, "operations_retry": leases, "operations_failed": failed}

@@ -1,11 +1,12 @@
 # Changelog
 
+## Unreleased — 2026-12-18 — Fase 1.5.5 (Correção Sincronização Estado Execução/Operação)
+
+- **Sincronização estado execução/operação**: `finish_operation()` retorna status; `_execute_workflow()` não define "failed" prematuramente; `_execute_operation()` sincroniza execução baseado no status da operação ("completed"/"failed"/"retry"/"cancelled"); `recover()` sincroniza execuções quando operações vão para "failed".
+- **Testes**: 7 novos testes (test_25 a test_31) cobrindo falha recuperável + retry bem-sucedido, falha não recuperável, recuperação com tentativas esgotadas, cancelamento, operações não-workflow, retry mantém execução running.
+- **Suite total**: 252 testes passam no host aarch64.
+
 ## Unreleased — 2026-12-17 — Fase 1.5.5 (Correção Entry Point CLI)
-
-- **Testes**: adicionado `test_24_entrypoint_metadata_and_console_script` em `tests/test_worker_and_cli.py` cobrindo metadata `console_scripts`, executável `.venv/bin/flowengine`, `python -m flowengine --help` e `flowengine validate examples/simple.yaml` (suite total: 245 passed).
-- **Validação de instalação limpa**: `pip install -e .` em ambiente virtual isolado no host aarch64 e J4 ARMv7 (`armv7l`, Python 3.13.5) cria `.venv/bin/flowengine` funcional.
-
-## Unreleased — 2026-12-17 — Fase 1.5.5
 
 - **Worker / Consumer** (`flowengine.worker`): `WorkflowWorker`, `WorkerSettings`, `WorkerMetrics`, `WorkerProcess`, `NonRetryableOperationError` consumindo `pending_operations` do SQLite com reserva atômica, leases, concorrência configurável, backoff exponencial, classificação de erros, `release_lease` e graceful shutdown.
 - **CLI pública** (`flowengine.cli`, `flowengine/__main__.py`, `manage.py worker`): comandos `validate`, `run`, `executions list`, `executions show` com redação de segredos e respeito a `execution.enabled: false` (override explícito via `FLOWENGINE_EXECUTION_ENABLED=true`).

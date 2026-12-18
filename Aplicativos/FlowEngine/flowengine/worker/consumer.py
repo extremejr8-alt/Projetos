@@ -206,6 +206,7 @@ class WorkflowWorker:
         op_id = operation["id"]
         execution_id = operation["execution_id"]
         operation_type = operation["operation_type"]
+        is_workflow_op = operation_type == "execute_workflow"
 
         logger.info(
             "Worker %s executing operation %s (execution=%s, type=%s, attempt=%s)",
@@ -225,12 +226,14 @@ class WorkflowWorker:
             self._metrics.operations_processed += 1
 
         try:
-            if operation_type == "execute_workflow":
-                self._execute_workflow(operation, repo)
+            if is_workflow_op:
+                outputs = self._execute_workflow(operation, repo)
             else:
                 raise NonRetryableOperationError(f"Unknown operation type: {operation_type}")
 
-            repo.finish_operation(op_id, error=None)
+            op_status = repo.finish_operation(op_id, error=None)
+            if is_workflow_op:
+                self._sync_execution_status(repo, execution_id, op_status, error=None, outputs=outputs)
             with self._metrics_lock:
                 self._metrics.operations_completed += 1
                 self._update_metrics_locked()
@@ -250,7 +253,7 @@ class WorkflowWorker:
             )
 
             try:
-                repo.finish_operation(
+                op_status = repo.finish_operation(
                     op_id,
                     error=error_msg,
                     initial_delay=self._settings.initial_delay,
@@ -258,6 +261,8 @@ class WorkflowWorker:
                     backoff_multiplier=self._settings.backoff_multiplier,
                     non_retryable=is_non_retryable,
                 )
+                if is_workflow_op:
+                    self._sync_execution_status(repo, execution_id, op_status, error=error_msg)
 
                 attempts = int(operation.get("attempts") or 1)
                 max_attempts = int(operation.get("max_attempts") or 5)
@@ -332,7 +337,8 @@ class WorkflowWorker:
             raise InterruptedError("Workflow execution cancelled")
 
         if result.status == "failed":
-            repo.set_execution_status(execution_id, "failed", error=result.error)
+            # Do NOT set execution to failed here; let _execute_operation() handle it
+            # based on whether the operation will be retried or exhausted.
             if result.error and (
                 "validation failed" in result.error.lower()
                 or "unknown node type" in result.error.lower()
@@ -342,9 +348,24 @@ class WorkflowWorker:
             raise RuntimeError(result.error or "Workflow execution failed")
 
         repo.set_execution_status(execution_id, "completed", output=result.outputs)
+        return result.outputs
 
     def _update_metrics_locked(self) -> None:
         self._metrics.last_operation_at = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+    def _sync_execution_status(self, repo: Any, execution_id: str, op_status: str, *, error: str | None = None, outputs: Any = None) -> None:
+        """Synchronize execution status based on operation status."""
+        if op_status == "completed":
+            repo.set_execution_status(execution_id, "completed", output=outputs)
+        elif op_status == "failed":
+            repo.set_execution_status(execution_id, "failed", error=error)
+        elif op_status == "cancelled":
+            repo.set_execution_status(execution_id, "cancelled", error=error)
+        elif op_status == "retry":
+            # Keep execution in "running" state for retry; do not change.
+            # The execution was set to "running" at the start of _execute_workflow().
+            pass
+        # If op_status is "not_found" or unknown, do nothing.
 
 
 class WorkerProcess:

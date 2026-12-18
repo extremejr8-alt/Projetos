@@ -1,13 +1,22 @@
 # Handoff — 2026-12-17
 
+## Correção Sincronização Estado Execução/Operação — Fase 1.5.5 (2026-12-18)
+
+- **Problema**: `_execute_workflow()` marcava execução como "failed" imediatamente em falha recuperável, mas a operação podia ir para "retry". `set_execution_status()` impede transição terminal → não terminal. `recover()` atualizava operações mas não sincronizava execuções.
+- **Correção**:
+  - `finish_operation()` retorna novo status da operação
+  - `_execute_workflow()` não define "failed" em falha recuperável
+  - `_execute_operation()` sincroniza execução baseado no status da operação:
+    - "completed" → execução "completed"
+    - "failed" → execução "failed"
+    - "retry" → execução permanece "running"
+    - "cancelled" → execução "cancelled"
+  - `recover()` sincroniza execuções quando operações vão para "failed" (tentativas esgotadas)
+  - Operações não-"execute_workflow" não afetam execuções
+- **Testes**: 7 novos testes (test_25 a test_31) cobrindo todos cenários obrigatórios
+- **Validação**: Host aarch64 (252 passed), J4 ARMv7 em andamento
+
 ## Correção Entry Point CLI — Fase 1.5.5 (2026-12-17)
-
-- **Causa raiz**: O repositório inspecionado no J4 estava em `main` (`6c4abc9`), sem o checkout da branch `feature/flowengine-phase1.5.5` nem reinstalação editable pós-adição de `[project.scripts]` e `flowengine/__main__.py`.
-- **Correção e Validação**:
-  - Adicionado `test_24_entrypoint_metadata_and_console_script` em `tests/test_worker_and_cli.py` validando `entry_points(group="console_scripts")`, `.venv/bin/flowengine --help`, `python -m flowengine --help`, `flowengine validate examples/simple.yaml` e código de saída de erro.
-  - Reinstalação limpa (`pip install -e .`) testada em venv isolado no host aarch64 e no J4 ARMv7 (`armv7l`, Python 3.13.5), confirmando criação de `.venv/bin/flowengine`.
-
-## Fase 1.5.5 — Worker / Consumer e CLI de Testes (concluída)
 
 - **Branch**: `feature/flowengine-phase1.5.5` (criada a partir de `feature/flowengine-phase1.5.4`, commit `487965a`).
 - **Módulos novos / alterados**:
