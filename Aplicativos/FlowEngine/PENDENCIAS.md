@@ -67,6 +67,18 @@
   - [x] Banco produção não acessado
   - [x] Serviços `9router` e `headroom` inalterados
 
+## Fase 1.5.6 — Persistência Incremental, Retomada Inteligente e Cancelamento Persistente ✅ CONCLUÍDA E HOMOLOGADA (2026-12-18)
+
+- **Persistência incremental por nó**: `WorkflowEngine.execute_sync(..., repo, attempt, completed_steps)` persiste cada step em `execution_steps` antes e após execução (`running` → `completed/failed/cancelled`), mantendo schema v1 com marcador `{"skipped": true}` para steps pulados.
+- **Retomada inteligente**: `WorkflowWorker._execute_workflow()` carrega steps `completed` existentes; `execute_sync()` restaura `node_results` e reativa arestas (incluindo `branch` de `core.condition`) sem re-executar.
+- **Cancelamento persistente**: execuções `cancelled` são bloqueadas em `_execute_workflow()` via `NonRetryableOperationError`; `execute_sync()` verifica estado no DB antes de cada nó para interromper cancelamentos mid-execution.
+- **Testes**: 5 novos testes (`test_34` a `test_38`) cobrindo skip de steps, bloqueio de canceladas, múltiplas interrupções/recuperações, preservação de roteamento condicional e cancelamento mid-execution.
+- **Validação host aarch64**: `259 passed` (Python 3.14.11), `pip check` e `git diff --check` limpos, `execution.enabled: false`.
+- **Validação J4 ARMv7 (`armv7l`, Debian PRoot, Python 3.13.5)**: `259 passed` (88.57s, wall 93.64s, `CHILD_MAXRSS = 49.78 MiB`, `PRAGMA integrity_check = ok`, `pip check` limpo, `execution.enabled: false`).
+- **Próximos passos (Fase 1.5.7+)**:
+  - Implementação dos nós schema-only (`core.parallel`, `core.merge`, `core.http`, `core.subworkflow`).
+  - Integração opcional de disparo assíncrono via API HTTP quando `execution.enabled: true`.
+
 ## Fase 1.5.5 — Worker / Consumer e CLI de Testes ✅ CONCLUÍDA (2026-12-17)
 
 - Entry point `flowengine = "flowengine.cli:main"` e `flowengine/__main__.py` validados após reinstalação limpa (`pip install -e .`) em venv isolado no host aarch64 e J4 ARMv7 (`245 passed`, `.venv/bin/flowengine` presente).

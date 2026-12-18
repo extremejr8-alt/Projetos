@@ -236,6 +236,81 @@ class WorkflowEngine:
             duration_ms=duration_ms,
         )
 
+    def _execute_step_and_persist(
+        self,
+        execution_id: str,
+        node: WorkflowNode,
+        node_inputs: dict[str, Any],
+        ctx: ExecutionContext,
+        repo: Any,
+        attempt: int,
+    ) -> tuple[StepExecutionRecord, NodeExecutionResult]:
+        """Create step in DB before executing, run node, and persist result immediately."""
+        step = StepExecutionRecord(
+            node_id=node.id,
+            node_type=node.type,
+            input_data=dict(node_inputs),
+            status="running",
+            started_at=_utc_now(),
+        )
+        # Persist step as 'running' before execution (survives crash)
+        created_step = None
+        if repo is not None:
+            try:
+                created_step = repo.create_step(
+                    execution_id,
+                    node.id,
+                    node.type,
+                    status="running",
+                    input_data=node_inputs,
+                    attempt=attempt,
+                )
+            except Exception:
+                # Step might already exist if retrying same attempt
+                pass
+
+        step_mono = time.monotonic()
+        try:
+            impl, validated_config = self._prepare_node(node)
+            validated_inputs = impl.validate_inputs(node_inputs)
+            node_result = impl.execute_sync(validated_config, validated_inputs, ctx)
+        except Exception as exc:
+            node_result = NodeExecutionResult(
+                status="failed",
+                output_data={},
+                error=f"Node '{node.id}' ({node.type}): {type(exc).__name__}: {exc}",
+            )
+
+        step.duration_ms = max(0, int((time.monotonic() - step_mono) * 1000))
+        step.finished_at = _utc_now()
+
+        if node_result.status == "cancelled":
+            step.status = "cancelled"
+            step.error = node_result.error
+        elif node_result.status == "failed":
+            step.status = "failed"
+            step.error = node_result.error or f"Node '{node.id}' failed"
+        else:
+            step.status = "completed"
+            step.output_data = dict(node_result.output_data)
+
+        # Persist step completion immediately
+        if repo is not None and created_step is not None:
+            db_status = "completed" if step.status == "skipped" else step.status
+            step_output = (
+                {"skipped": True, **step.output_data}
+                if step.status == "skipped"
+                else step.output_data
+            )
+            repo.finish_step(
+                created_step["id"],
+                db_status,
+                output_data=step_output,
+                error=step.error,
+            )
+
+        return step, node_result
+
     def execute_sync(
         self,
         workflow: WorkflowDefinition,
@@ -244,8 +319,11 @@ class WorkflowEngine:
         context: ExecutionContext | None = None,
         execution_id: str | None = None,
         cancel_event: threading.Event | None = None,
+        repo: Any = None,
+        attempt: int = 1,
+        completed_steps: dict[str, dict[str, Any]] | None = None,
     ) -> ExecutionResult:
-        """Execute a workflow synchronously."""
+        """Execute a workflow synchronously with optional incremental persistence and resume."""
         start_mono = time.monotonic()
         ctx = context or create_execution_context(
             workflow,
@@ -268,46 +346,120 @@ class WorkflowEngine:
         ctx.set_status("running")
 
         for idx, node_id in enumerate(topo_order):
-            if cancel_event is not None and cancel_event.is_set():
+            db_cancelled = False
+            if repo is not None:
+                ex_row = repo.get_execution(ctx.execution_id)
+                db_cancelled = ex_row is not None and ex_row["status"] == "cancelled"
+            if db_cancelled or (cancel_event is not None and cancel_event.is_set()):
                 for rem_id in topo_order[idx:]:
                     if steps[rem_id].status == "pending":
                         steps[rem_id].status = "cancelled"
                 ctx.set_status("cancelled")
+                if db_cancelled:
+                    ctx.set_error("Execution cancelled")
                 return self._finalize_result(ctx, steps, executed_order, start_mono)
 
             node = graph.get_node(node_id)
             step = steps[node_id]
+
+            # Check if this node was already completed in a previous attempt (resume)
+            if completed_steps and node_id in completed_steps:
+                prev = completed_steps[node_id]
+                prev_output = prev.get("output_data") or {}
+                if isinstance(prev_output, dict) and prev_output.get("skipped"):
+                    step.status = "skipped"
+                    step.started_at = prev.get("started_at") or _utc_now()
+                    step.finished_at = prev.get("finished_at") or step.started_at
+                    executed_order.append(node_id)
+                    continue
+
+                # Restore node result into context and activate outgoing edges
+                step.status = "completed"
+                step.input_data = prev.get("input_data") or {}
+                step.output_data = dict(prev_output)
+                step.started_at = prev.get("started_at")
+                step.finished_at = prev.get("finished_at")
+                step.duration_ms = prev.get("duration_ms") or 0
+                ctx.set_node_result(node_id, dict(prev_output))
+                executed_order.append(node_id)
+
+                # Reconstruct node_result to activate outgoing edges properly
+                # Use output branch if available (for condition nodes)
+                branch = None
+                if isinstance(prev_output, dict) and "branch" in prev_output:
+                    branch = prev_output["branch"]
+                node_result = NodeExecutionResult(
+                    status="completed",
+                    output_data=prev_output,
+                    next_nodes=[branch] if branch else None,
+                )
+                payload = self._extract_edge_payload(node_result, step.input_data)
+                self._activate_outgoing_edges(node_id, graph, node_result, payload, active_edges)
+                continue
 
             if not self._has_active_incoming(node_id, graph, active_edges):
                 step.status = "skipped"
                 step.started_at = _utc_now()
                 step.finished_at = step.started_at
                 executed_order.append(node_id)
+                if repo is not None:
+                    try:
+                        created_skip = repo.create_step(
+                            ctx.execution_id,
+                            node.id,
+                            node.type,
+                            status="running",
+                            input_data={},
+                            attempt=attempt,
+                        )
+                        repo.finish_step(
+                            created_skip["id"],
+                            "completed",
+                            output_data={"skipped": True},
+                        )
+                    except Exception:
+                        pass
                 continue
 
             node_inputs = self._resolve_node_inputs(node_id, graph, active_edges, ctx)
-            step.input_data = dict(node_inputs)
-            step.status = "running"
-            step.started_at = _utc_now()
-            step_mono = time.monotonic()
 
-            try:
-                impl, validated_config = self._prepare_node(node)
-                validated_inputs = impl.validate_inputs(node_inputs)
-                node_result = impl.execute_sync(validated_config, validated_inputs, ctx)
-            except Exception as exc:
-                node_result = NodeExecutionResult(
-                    status="failed",
-                    output_data={},
-                    error=f"Node '{node_id}' ({node.type}): {type(exc).__name__}: {exc}",
+            if repo is not None:
+                step_rec, node_result = self._execute_step_and_persist(
+                    ctx.execution_id, node, node_inputs, ctx, repo, attempt
                 )
+                steps[node_id] = step_rec
+                step = step_rec
+            else:
+                step.input_data = dict(node_inputs)
+                step.status = "running"
+                step.started_at = _utc_now()
+                step_mono = time.monotonic()
 
-            step.duration_ms = max(0, int((time.monotonic() - step_mono) * 1000))
-            step.finished_at = _utc_now()
+                try:
+                    impl, validated_config = self._prepare_node(node)
+                    validated_inputs = impl.validate_inputs(node_inputs)
+                    node_result = impl.execute_sync(validated_config, validated_inputs, ctx)
+                except Exception as exc:
+                    node_result = NodeExecutionResult(
+                        status="failed",
+                        output_data={},
+                        error=f"Node '{node.id}' ({node.type}): {type(exc).__name__}: {exc}",
+                    )
+
+                step.duration_ms = max(0, int((time.monotonic() - step_mono) * 1000))
+                step.finished_at = _utc_now()
+
+                if node_result.status == "cancelled":
+                    step.status = "cancelled"
+                    step.error = node_result.error
+                elif node_result.status == "failed":
+                    step.status = "failed"
+                    step.error = node_result.error or f"Node '{node.id}' failed"
+                else:
+                    step.status = "completed"
+                    step.output_data = dict(node_result.output_data)
 
             if node_result.status == "cancelled":
-                step.status = "cancelled"
-                step.error = node_result.error
                 for rem_id in topo_order[idx + 1 :]:
                     if steps[rem_id].status == "pending":
                         steps[rem_id].status = "cancelled"
@@ -315,8 +467,6 @@ class WorkflowEngine:
                 return self._finalize_result(ctx, steps, executed_order, start_mono)
 
             if node_result.status == "failed":
-                step.status = "failed"
-                step.error = node_result.error or f"Node '{node_id}' failed"
                 executed_order.append(node_id)
                 if not workflow.execution.continue_on_error:
                     for rem_id in topo_order[idx + 1 :]:
@@ -328,8 +478,6 @@ class WorkflowEngine:
                 self._activate_outgoing_edges(node_id, graph, node_result, payload, active_edges)
                 continue
 
-            step.status = "completed"
-            step.output_data = dict(node_result.output_data)
             ctx.set_node_result(node_id, dict(node_result.output_data))
             executed_order.append(node_id)
 

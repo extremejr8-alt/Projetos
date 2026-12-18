@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — 2026-12-18 — Fase 1.5.6 (Persistência Incremental, Retomada Inteligente e Cancelamento Persistente)
+
+- **Persistência incremental por nó**: `WorkflowEngine._execute_step_and_persist()` grava cada step em `execution_steps` antes (`running`) e imediatamente após (`completed`/`failed`/`cancelled`) sua execução.
+- **Retomada inteligente**: `WorkflowWorker._execute_workflow()` carrega steps `completed` existentes e `WorkflowEngine.execute_sync()` restaura `node_results` e arestas ativas (incluindo branching de `core.condition`) sem re-executar etapas concluídas.
+- **Cancelamento persistente**: execuções `cancelled` não são retomadas; cancelamento no banco durante execução interrompe os nós restantes antes da próxima etapa.
+- **Testes**: `test_34` a `test_38` em `tests/test_worker_and_cli.py`; suite total `259 passed` no host aarch64 (29.77s) e no J4 ARMv7 (`armv7l`, Python 3.13.5: `259 passed` em 88.57s, `CHILD_MAXRSS = 49.78 MiB`, `PRAGMA integrity_check = ok`).
+
 ## Unreleased — 2026-12-18 — Fase 1.5.5 (Correção Retomada Após Interrupção Real)
 
 - **Retomada controlada de execuções interrompidas**: Método `resume_execution()` em `Repositories` permite transição "interrupted" → "running" apenas quando operação vinculada está em retry legítimo. `_execute_workflow()` detecta execução "interrupted" e retoma automaticamente.

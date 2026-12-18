@@ -1,5 +1,11 @@
 # Decisões
 
+## 2026-12-18 — Persistência Incremental e Retomada Inteligente (Fase 1.5.6)
+
+- **Persistência por nó sem mudança de schema**: `WorkflowEngine.execute_sync()` aceita `repo`, `attempt` e `completed_steps` opcionais (mantendo uso standalone sem SQLite nos testes de runtime). Cada nó é gravado como `running` antes da execução e finalizado imediatamente após.
+- **Reconstrução de roteamento condicional na retomada**: nós `core.condition` já persistem `{"result": ..., "branch": "true"|"false"}` em `output_data`; na retomada, `execute_sync()` reconstrói `NodeExecutionResult(next_nodes=[branch])` para reativar apenas o ramo correto sem re-executar o nó condicional.
+- **Cancelamento persistente em dois níveis**: `_execute_workflow()` recusa execuções já `cancelled` com `NonRetryableOperationError`, e `execute_sync()` consulta o estado no SQLite antes de cada nó para interromper execuções canceladas durante o processamento.
+
 ## 2026-12-17 — Worker Consumer, Retry, Leases e CLI (Fase 1.5.5)
 
 - **SQLite como fonte única de verdade**: `WorkflowWorker` consome `pending_operations` diretamente via `Repositories.claim_operation` / `finish_operation` / `release_lease`, sem fila paralela em memória.

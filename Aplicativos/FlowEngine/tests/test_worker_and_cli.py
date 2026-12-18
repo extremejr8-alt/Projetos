@@ -14,9 +14,11 @@ from flowengine.cli import main as cli_main
 from flowengine.nodes import (
     NodeConfig,
     NodeExecutionResult,
+    NodeInput,
     NodeInterface,
     NodeMetadata,
     NodeRegistry,
+    NodeOutput,
     register_core_nodes,
     reset_node_registry,
 )
@@ -762,6 +764,298 @@ def test_33_interrupt_resume_then_fail_exhausted(tmp_path: Path):
         ex = repo.get_execution(exec_id)
         assert ex["status"] == "failed"
         assert ex["error"] is not None
+
+
+# ---------------------------------------------------------------------------
+# 34-37: Phase 1.5.6 — Incremental persistence, smart resume, persistent cancel
+# ---------------------------------------------------------------------------
+
+
+def test_34_incremental_step_persistence_and_resume_skips_completed(tmp_path: Path):
+    """Test that completed steps are NOT re-executed on resume."""
+    execution_counts: dict[str, int] = {"step1": 0, "step2": 0}
+
+    class _CountingNode(NodeInterface):
+        def __init__(self, node_type: str, counter_key: str, fail_first: bool = False):
+            self._type = node_type
+            self._key = counter_key
+            self._fail_first = fail_first
+
+        @property
+        def metadata(self) -> NodeMetadata:
+            return NodeMetadata(type=self._type, name=self._key, description="Counts executions", category="test")
+
+        @property
+        def config_schema(self) -> type[NodeConfig]:
+            return NodeConfig
+
+        @property
+        def inputs(self) -> list[NodeInput]:
+            return [NodeInput(name="input_data", type="object", required=False, default={})]
+
+        @property
+        def outputs(self) -> list[NodeOutput]:
+            return [NodeOutput(name="output_data", type="object")]
+
+        def validate_config(self, config: dict[str, Any]) -> NodeConfig:
+            return NodeConfig(**config)
+
+        def execute_sync(self, config, inputs, context):
+            execution_counts[self._key] += 1
+            if self._fail_first and execution_counts[self._key] == 1:
+                raise RuntimeError("Transient error on step2")
+            return NodeExecutionResult(status="completed", output_data={"count": execution_counts[self._key]})
+
+        async def execute_async(self, config, inputs, context):
+            return self.execute_sync(config, inputs, context)
+
+    counting_yaml = """
+id: counting-wf
+name: Counting Workflow
+version: "1"
+nodes:
+  - id: start
+    type: core.start
+  - id: n1
+    type: test.count1
+  - id: n2
+    type: test.count2
+  - id: end
+    type: core.end
+connections:
+  - from: start
+    to: n1
+  - from: n1
+    to: n2
+  - from: n2
+    to: end
+"""
+
+    reg = NodeRegistry()
+    register_core_nodes(reg)
+    reg.register(_CountingNode("test.count1", "step1", fail_first=False))
+    reg.register(_CountingNode("test.count2", "step2", fail_first=True))
+    engine = WorkflowEngine(registry=reg)
+
+    with DatabaseManager(tmp_path / "smart_resume.db") as db:
+        db.connection.execute(
+            "INSERT INTO workflows(id,name,description,version,definition_yaml,enabled,created_at,updated_at) "
+            "VALUES('counting-wf','Counting','',1,?,1,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')",
+            (counting_yaml,),
+        )
+        db.connection.execute(
+            "INSERT INTO workflow_versions VALUES('counting-wf',1,?,'2026-01-01T00:00:00Z')",
+            (counting_yaml,),
+        )
+        db.connection.commit()
+
+        exec_id, op_id = _enqueue_workflow_exec(db, wf_id="counting-wf", yaml_text=counting_yaml, max_attempts=3)
+        worker = WorkflowWorker(db, engine=engine, settings=WorkerSettings(initial_delay=1, max_delay=1))
+
+        # First attempt: step1 succeeds, step2 fails -> operation goes to retry
+        assert worker.process_once() is True
+        assert execution_counts["step1"] == 1
+        assert execution_counts["step2"] == 1
+
+        # Verify step1 is already persisted as completed
+        steps = db.repositories.list_steps(exec_id)
+        step1_rec = next(s for s in steps if s["node_id"] == "n1")
+        assert step1_rec["status"] == "completed"
+
+        # Allow retry immediately
+        with db.connection:
+            db.connection.execute("UPDATE pending_operations SET next_retry_at='2020-01-01T00:00:00Z' WHERE id=?", (op_id,))
+
+        # Second attempt: step1 should be SKIPPED (not re-executed), step2 runs and succeeds!
+        assert worker.process_once() is True
+        assert execution_counts["step1"] == 1  # NOT re-executed!
+        assert execution_counts["step2"] == 2  # Re-executed and succeeded
+
+        ex = db.repositories.get_execution(exec_id)
+        assert ex["status"] == "completed"
+
+
+def test_35_cancelled_execution_not_resumed(tmp_path: Path):
+    """Cancelled executions must NOT be resumed even if operation is retried."""
+    with _setup_db_with_workflow(tmp_path) as db:
+        exec_id, op_id = _enqueue_workflow_exec(db)
+        repo = db.repositories
+
+        # Mark execution as cancelled
+        assert repo.set_execution_status(exec_id, "cancelled", error="Cancelled by user")
+        ex = repo.get_execution(exec_id)
+        assert ex["status"] == "cancelled"
+
+        # Try to run worker - operation should fail (non-retryable) and execution remains cancelled
+        worker = WorkflowWorker(db, settings=WorkerSettings(worker_id="w-cancel-check"))
+        assert worker.process_once() is True
+
+        ex = repo.get_execution(exec_id)
+        assert ex["status"] == "cancelled"  # Must remain cancelled!
+        op = db.connection.execute("SELECT * FROM pending_operations WHERE id=?", (op_id,)).fetchone()
+        assert op["status"] == "failed"
+
+
+def test_36_multiple_interruptions_and_recoveries(tmp_path: Path):
+    """Test multiple crash-recovery cycles preserve completed steps and eventually complete."""
+    with _setup_db_with_workflow(tmp_path) as db:
+        exec_id, op_id = _enqueue_workflow_exec(db, max_attempts=5)
+        repo = db.repositories
+
+        # Cycle 1: Claim, start, simulate crash
+        repo.claim_operation("w1", lease_seconds=1)
+        repo.set_execution_status(exec_id, "running")
+        # Persist start node as completed before crash
+        s1 = repo.create_step(exec_id, "start", "core.start", status="running", attempt=1)
+        repo.finish_step(s1["id"], "completed", output_data={"name": "Multi"})
+
+        past = (datetime.now(timezone.utc) - timedelta(seconds=10)).isoformat(timespec="milliseconds")
+        with db.connection:
+            db.connection.execute("UPDATE pending_operations SET lease_until=? WHERE id=?", (past, op_id))
+
+        # Recovery 1
+        rec1 = repo.recover()
+        assert rec1["executions_interrupted"] == 1
+        assert repo.get_execution(exec_id)["status"] == "interrupted"
+
+        # Cycle 2: Claim retry, resume, crash again before completion
+        repo.claim_operation("w2", lease_seconds=1)
+        assert repo.resume_execution(exec_id) is True
+        assert repo.get_execution(exec_id)["status"] == "running"
+
+        with db.connection:
+            db.connection.execute("UPDATE pending_operations SET lease_until=? WHERE id=?", (past, op_id))
+
+        # Recovery 2
+        rec2 = repo.recover()
+        assert rec2["executions_interrupted"] == 1
+        assert repo.get_execution(exec_id)["status"] == "interrupted"
+
+        # Cycle 3: Worker finally completes it
+        worker = WorkflowWorker(db, settings=WorkerSettings(worker_id="w3"))
+        assert worker.process_once() is True
+
+        ex = repo.get_execution(exec_id)
+        assert ex["status"] == "completed"
+        op = db.connection.execute("SELECT * FROM pending_operations WHERE id=?", (op_id,)).fetchone()
+        assert op["status"] == "completed"
+        assert op["attempts"] == 3
+
+
+def test_37_conditional_routing_preserved_on_resume(tmp_path: Path):
+    """Test that conditional branches and skipped nodes are preserved across resume."""
+    cond_yaml = """
+id: cond-resume-wf
+name: Conditional Resume
+version: "1"
+nodes:
+  - id: start
+    type: core.start
+  - id: cond
+    type: core.condition
+    config:
+      variable: flag
+      operator: "=="
+      value: true
+  - id: branch_true
+    type: core.transform
+    config:
+      mappings:
+        path: "taken"
+  - id: branch_false
+    type: core.transform
+    config:
+      mappings:
+        path: "skipped"
+  - id: end
+    type: core.end
+connections:
+  - from: start
+    to: cond
+  - from: cond
+    to: branch_true
+    condition: "true"
+  - from: cond
+    to: branch_false
+    condition: "false"
+  - from: branch_true
+    to: end
+  - from: branch_false
+    to: end
+"""
+    with _setup_db_with_workflow(tmp_path, cond_yaml, "cond-resume-wf") as db:
+        exec_id, op_id = _enqueue_workflow_exec(db, wf_id="cond-resume-wf", yaml_text=cond_yaml, input_data={"flag": True}, max_attempts=3)
+        repo = db.repositories
+
+        # Simulate crash after 'start' and 'cond' completed
+        repo.claim_operation("w-crash", lease_seconds=1)
+        repo.set_execution_status(exec_id, "running")
+        s1 = repo.create_step(exec_id, "start", "core.start", status="running", attempt=1)
+        repo.finish_step(s1["id"], "completed", output_data={"flag": True})
+        s2 = repo.create_step(exec_id, "cond", "core.condition", status="running", attempt=1)
+        repo.finish_step(s2["id"], "completed", output_data={"result": True, "branch": "true"})
+
+        past = (datetime.now(timezone.utc) - timedelta(seconds=10)).isoformat(timespec="milliseconds")
+        with db.connection:
+            db.connection.execute("UPDATE pending_operations SET lease_until=? WHERE id=?", (past, op_id))
+
+        recovered = repo.recover()
+        assert recovered["executions_interrupted"] == 1
+
+        worker = WorkflowWorker(db, settings=WorkerSettings(worker_id="w-cond"))
+        assert worker.process_once() is True
+
+        ex = repo.get_execution(exec_id)
+        assert ex["status"] == "completed"
+
+        steps = {s["node_id"]: s for s in repo.list_steps(exec_id)}
+        assert steps["cond"]["attempt"] == 1  # Not re-executed
+        assert steps["branch_true"]["status"] == "completed"
+        assert steps["branch_true"]["attempt"] == 2
+        assert steps["branch_false"]["output_data"]["skipped"] is True
+
+
+def test_38_mid_execution_db_cancellation_stops_remaining_steps(tmp_path: Path):
+    """If execution is cancelled in DB mid-execution, engine stops before next step and stays cancelled."""
+    two_step_yaml = """
+id: cancel-mid-wf
+name: Cancel Mid
+version: "1"
+nodes:
+  - id: start
+    type: core.start
+  - id: wait
+    type: core.delay
+    config: {seconds: 0.15}
+  - id: after
+    type: core.transform
+    config:
+      mappings:
+        done: "yes"
+  - id: end
+    type: core.end
+connections:
+  - from: start
+    to: wait
+  - from: wait
+    to: after
+  - from: after
+    to: end
+"""
+    with _setup_db_with_workflow(tmp_path, two_step_yaml, "cancel-mid-wf") as db:
+        exec_id, op_id = _enqueue_workflow_exec(db, wf_id="cancel-mid-wf", yaml_text=two_step_yaml)
+        repo = db.repositories
+        worker = WorkflowWorker(db, settings=WorkerSettings(worker_id="w-mid-cancel", poll_interval=0.05))
+        t = threading.Thread(target=worker.process_once)
+        t.start()
+        time.sleep(0.05)
+        repo.set_execution_status(exec_id, "cancelled", error="User cancelled mid-run")
+        t.join(timeout=5)
+
+        ex = repo.get_execution(exec_id)
+        assert ex["status"] == "cancelled"
+        steps = {s["node_id"]: s for s in repo.list_steps(exec_id)}
+        assert "after" not in steps  # Remaining steps were not executed
 
 
 # ---------------------------------------------------------------------------

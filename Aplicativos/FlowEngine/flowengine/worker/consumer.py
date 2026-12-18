@@ -300,49 +300,51 @@ class WorkflowWorker:
         workflow = load_workflow_from_content(workflow_yaml, validate_semantics=False)
         context = create_execution_context(workflow, input_data, execution_id=execution_id)
 
+        # Check if execution was cancelled - do NOT resume cancelled executions!
+        if execution["status"] == "cancelled":
+            raise NonRetryableOperationError(f"Execution '{execution_id}' was cancelled and cannot be resumed")
+
         # Handle resumption of interrupted executions
+        completed_steps: dict[str, dict[str, Any]] | None = None
         if execution["status"] == "interrupted":
             # This execution was interrupted (process crash), resume it
             if not repo.resume_execution(execution_id):
                 raise NonRetryableOperationError(f"Failed to resume interrupted execution '{execution_id}'")
+            # Load already completed steps to avoid re-executing them
+            existing_steps = repo.list_steps(execution_id)
+            completed_steps = {}
+            for s in existing_steps:
+                if s["status"] == "completed":
+                    completed_steps[s["node_id"]] = s
         else:
             # Normal start or retry - set to running
             repo.set_execution_status(execution_id, "running")
+            # Even on normal retry (after recoverable failure), check for completed steps
+            existing_steps = repo.list_steps(execution_id)
+            if existing_steps:
+                completed_steps = {}
+                for s in existing_steps:
+                    if s["status"] == "completed":
+                        completed_steps[s["node_id"]] = s
 
         result = self._engine.execute_sync(
             workflow,
             input_data,
             context=context,
             cancel_event=self._stop_requested,
+            repo=repo,
+            attempt=attempt,
+            completed_steps=completed_steps,
         )
 
-        # Persist step execution records (schema-compatible with Phase 1.4 CHECK)
-        for node_id in result.execution_order:
-            step_rec = result.steps[node_id]
-            db_status = "completed" if step_rec.status == "skipped" else step_rec.status
-            step_output = (
-                {"skipped": True, **step_rec.output_data}
-                if step_rec.status == "skipped"
-                else step_rec.output_data
-            )
-            created = repo.create_step(
-                execution_id,
-                step_rec.node_id,
-                step_rec.node_type,
-                status="running",
-                input_data=step_rec.input_data,
-                attempt=attempt,
-            )
-            repo.finish_step(
-                created["id"],
-                db_status,
-                output_data=step_output,
-                error=step_rec.error,
-            )
+        # Note: Steps are now persisted incrementally inside execute_sync when repo is passed.
+        # Only persist steps if repo was not used (shouldn't happen here) or for safety.
 
         if result.status == "cancelled":
             repo.set_execution_status(execution_id, "cancelled", error=result.error or "Execution cancelled")
-            raise InterruptedError("Workflow execution cancelled")
+            if self._stop_requested.is_set():
+                raise InterruptedError("Workflow execution cancelled")
+            raise NonRetryableOperationError(result.error or "Execution cancelled")
 
         if result.status == "failed":
             # Do NOT set execution to failed here; let _execute_operation() handle it

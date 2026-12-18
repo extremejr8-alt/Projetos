@@ -1,5 +1,20 @@
 # Status
 
+## Fase 1.5.6 — Persistência Incremental, Retomada Inteligente e Cancelamento Persistente ✅ CONCLUÍDA E HOMOLOGADA (2026-12-18)
+
+- **Persistência incremental de steps**: `WorkflowEngine._execute_step_and_persist()` cria registro em `execution_steps` com status `running` antes da execução de cada nó e persiste `completed`/`failed`/`cancelled` (e `skipped` via marcador `{"skipped": true}`) imediatamente após cada nó.
+- **Retomada inteligente com skip de etapas concluídas**: `WorkflowWorker._execute_workflow()` carrega `list_steps(execution_id)` e repassa `completed_steps` para `WorkflowEngine.execute_sync()`, que restaura `node_results` no `ExecutionContext` e reativa arestas de saída (incluindo `branch` de `core.condition`) sem re-executar nós concluídos.
+- **Cancelamento persistente**:
+  - Execuções com status `cancelled` no banco são rejeitadas em `_execute_workflow()` via `NonRetryableOperationError` (nunca retomadas).
+  - Durante execução em andamento, `WorkflowEngine.execute_sync()` verifica `repo.get_execution()` antes de cada nó; se `cancelled`, marca nós pendentes como `cancelled` e interrompe a execução mantendo estado terminal `cancelled`.
+- **Testes**: 5 novos testes em `tests/test_worker_and_cli.py` (`test_34` a `test_38`).
+- **Validação host aarch64 (Python 3.14.11)**: `259 passed, 0 failed` (29.77s), `pip check` limpo, `git diff --check` limpo, `execution.enabled: false` mantido.
+- **Validação J4 ARMv7 (`armv7l`, Debian PRoot, Python 3.13.5)**:
+  - `259 passed, 0 failed` (88.57s, wall 93.64s)
+  - Testes direcionados (`test_32` a `test_38`): `7 passed` (7.00s)
+  - Memória: `CHILD_MAXRSS = 49.78 MiB`, `MemAvailable = 753 MiB`, `SwapFree = 904 MiB`
+  - `pip check` limpo, `git diff --check` limpo, `execution.enabled: false`, `PRAGMA integrity_check = ok`.
+
 ### Correção Retomada Após Interrupção Real (2026-12-18)
 
 - **Problema reproduzido no J4**: Worker interrompido abruptamente (SIGKILL) → `recover()` marca execução como "interrupted" e operação como "retry" → Worker reiniciado processa retry → Operação "completed" mas execução permanece "inconsistentemente" "interrupted".

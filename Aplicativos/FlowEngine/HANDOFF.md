@@ -1,4 +1,14 @@
-# Handoff — 2026-12-17
+# Handoff — 2026-12-18
+
+## Fase 1.5.6 — Persistência Incremental, Retomada Inteligente e Cancelamento Persistente
+
+- **Implementado**:
+  - `flowengine/runtime/engine.py`: `_execute_step_and_persist()`, `execute_sync(..., repo, attempt, completed_steps)` com persistência por nó, skip de steps já concluídos (restaurando `node_results` e `branch` de `core.condition`), e verificação de cancelamento persistido no DB antes de cada nó.
+  - `flowengine/worker/consumer.py`: `_execute_workflow()` bloqueia retomada de execuções `cancelled` (`NonRetryableOperationError`), carrega steps `completed` de tentativas anteriores e passa `repo`/`attempt`/`completed_steps` para `execute_sync()`.
+  - `tests/test_worker_and_cli.py`: `test_34` a `test_38` cobrindo skip de etapas concluídas, bloqueio de canceladas, múltiplas interrupções/recuperações, preservação de roteamento condicional e cancelamento mid-execution.
+- **Validação host**: `259 passed, 0 failed` (Python 3.14.11), `pip check` e `git diff --check` limpos, `execution.enabled: false`.
+- **Validação J4 ARMv7 (`armv7l`, Debian PRoot, Python 3.13.5)**: `259 passed, 0 failed` (88.57s, wall 93.64s), `CHILD_MAXRSS = 49.78 MiB`, `MemAvailable = 753 MiB`, `SwapFree = 904 MiB`, `test_32..test_38` `7 passed` (7.00s), `PRAGMA integrity_check = ok`, `pip check` limpo, `execution.enabled: false`.
+- **Status**: Fase 1.5.6 homologada e publicada em `feature/flowengine-phase1.5.6`.
 
 ## Correção Retomada Após Interrupção Real — Fase 1.5.5 (2026-12-18)
 
