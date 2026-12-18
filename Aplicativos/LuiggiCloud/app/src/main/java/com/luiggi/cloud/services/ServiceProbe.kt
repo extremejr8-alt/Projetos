@@ -8,14 +8,18 @@ import com.luiggi.cloud.data.database.ServiceCheckEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
+import java.net.ConnectException
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.net.URL
 
 object ServiceStatus {
     const val ONLINE = "ONLINE"
     const val DEGRADED = "DEGRADED"
     const val OFFLINE = "OFFLINE"
+    const val CONNECTION_ERROR = "CONNECTION_ERROR"
     const val NOT_CONFIGURED = "NOT_CONFIGURED"
     const val INSTALLED = "INSTALLED"
     const val NOT_INSTALLED = "NOT_INSTALLED"
@@ -24,15 +28,21 @@ object ServiceStatus {
 class ServiceProbe(private val context: Context) {
     suspend fun checkAll(configuration: ServiceConfiguration): List<ServiceCheckEntity> = withContext(Dispatchers.IO) {
         buildList {
-            add(if (configuration.n8nEnabled) checkN8n(configuration) else notConfigured("n8n", "n8n", "Endpoint ainda não configurado"))
-            add(if (configuration.sshEnabled) checkSsh(configuration.sshPort) else notConfigured("ssh", "SSH", "Porta ainda não configurada"))
+            add(if (configuration.n8nEnabled) checkN8n(configuration) else notConfigured("n8n", "n8n", "Verificação desativada"))
+            add(if (configuration.sshEnabled) checkSsh(configuration.sshHost, configuration.sshPort) else notConfigured("ssh", "SSH", "Verificação desativada"))
             add(checkTermuxPackage())
         }
     }
 
     private fun checkN8n(configuration: ServiceConfiguration): ServiceCheckEntity {
+        val host = configuration.n8nHost.trim().removePrefix("http://").removePrefix("https://").trimEnd('/')
+        if (host.isBlank() || host.contains('/') || host.contains('@')) {
+            return notConfigured("n8n", "n8n", "Informe um endereço de servidor válido")
+        }
         val path = configuration.n8nPath.let { if (it.startsWith('/')) it else "/$it" }
-        val address = "http://localhost:${configuration.n8nPort}$path"
+        val urlHost = if (host.contains(':') && !host.startsWith('[')) "[$host]" else host
+        val scheme = if (configuration.n8nHttps) "https" else "http"
+        val address = "$scheme://$urlHost:${configuration.n8nPort}$path"
         val started = System.nanoTime()
         var connection: HttpURLConnection? = null
         return try {
@@ -49,31 +59,39 @@ class ServiceProbe(private val context: Context) {
                 serviceKey = "n8n",
                 displayName = "n8n",
                 address = address,
-                status = if (code in 200..299) ServiceStatus.ONLINE else ServiceStatus.DEGRADED,
+                status = classifyHttpStatus(code),
                 responseMillis = elapsed,
                 checkedAt = System.currentTimeMillis(),
-                detail = if (code in 200..299) "HTTP $code" else "Endpoint respondeu HTTP $code",
+                detail = when (classifyHttpStatus(code)) {
+                    ServiceStatus.ONLINE -> "Endpoint respondeu HTTP $code"
+                    ServiceStatus.OFFLINE -> "Endpoint acessível, mas reportou falha HTTP $code"
+                    else -> "Resposta HTTP inesperada: $code"
+                },
             )
         } catch (error: Exception) {
             ServiceCheckEntity(
                 serviceKey = "n8n",
                 displayName = "n8n",
                 address = address,
-                status = ServiceStatus.OFFLINE,
+                status = classifyConnectionError(error),
                 responseMillis = (System.nanoTime() - started) / 1_000_000L,
                 checkedAt = System.currentTimeMillis(),
-                detail = error.message?.take(160) ?: "Sem resposta",
+                detail = error.message?.take(160) ?: "Erro de conexão",
             )
         } finally {
             connection?.disconnect()
         }
     }
 
-    private fun checkSsh(port: Int): ServiceCheckEntity {
-        val address = "localhost:$port"
+    private fun checkSsh(host: String, port: Int): ServiceCheckEntity {
+        if (host.isBlank() || host.contains('/') || host.contains('@')) {
+            return notConfigured("ssh", "SSH", "Informe um endereço de servidor válido")
+        }
+        val socketHost = host.removePrefix("[").removeSuffix("]")
+        val address = if (socketHost.contains(':')) "[$socketHost]:$port" else "$socketHost:$port"
         val started = System.nanoTime()
         return try {
-            Socket().use { socket -> socket.connect(InetSocketAddress("127.0.0.1", port), TIMEOUT_MS) }
+            Socket().use { socket -> socket.connect(InetSocketAddress(socketHost, port), TIMEOUT_MS) }
             ServiceCheckEntity(
                 serviceKey = "ssh",
                 displayName = "SSH",
@@ -88,7 +106,7 @@ class ServiceProbe(private val context: Context) {
                 serviceKey = "ssh",
                 displayName = "SSH",
                 address = address,
-                status = ServiceStatus.OFFLINE,
+                status = classifyConnectionError(error),
                 responseMillis = (System.nanoTime() - started) / 1_000_000L,
                 checkedAt = System.currentTimeMillis(),
                 detail = error.message?.take(160) ?: "Porta inacessível",
@@ -134,4 +152,16 @@ class ServiceProbe(private val context: Context) {
     companion object {
         private const val TIMEOUT_MS = 2_500
     }
+}
+
+internal fun classifyHttpStatus(code: Int): String = when (code) {
+    in 200..299 -> ServiceStatus.ONLINE
+    in 500..599 -> ServiceStatus.OFFLINE
+    else -> ServiceStatus.DEGRADED
+}
+
+internal fun classifyConnectionError(error: Throwable): String = when (error) {
+    is ConnectException -> ServiceStatus.OFFLINE
+    is SocketTimeoutException, is UnknownHostException -> ServiceStatus.CONNECTION_ERROR
+    else -> ServiceStatus.CONNECTION_ERROR
 }

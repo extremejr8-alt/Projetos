@@ -1,31 +1,43 @@
 package com.luiggi.cloud
 
-import android.os.Bundle
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.luiggi.cloud.data.AlertThresholds
 import com.luiggi.cloud.data.CloudPreferences
 import com.luiggi.cloud.data.MonitoringRepository
+import com.luiggi.cloud.data.ServiceConfiguration
 import com.luiggi.cloud.data.database.AlertEventEntity
 import com.luiggi.cloud.data.database.MetricSnapshotEntity
 import com.luiggi.cloud.data.database.ServiceCheckEntity
@@ -34,289 +46,584 @@ import com.luiggi.cloud.ui.theme.LuiggiCloudTheme
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { LuiggiCloudTheme { CloudApp() } }
+        setContent { LuiggiCloudTheme { LuiggiCloudApp() } }
     }
 }
 
-private enum class Page(val title: String, val mark: String) {
-    HOME("Início", "⌂"), SERVICES("Serviços", "◇"), HISTORY("Histórico", "▥"), ALERTS("Alertas", "!"), SETTINGS("Ajustes", "⚙")
+private enum class CloudPage(val label: String, val icon: ImageVector) {
+    HOME("Início", Icons.Default.Home),
+    SERVICES("Serviços", Icons.AutoMirrored.Filled.List),
+    HISTORY("Histórico", Icons.Default.DateRange),
+    ALERTS("Alertas", Icons.Default.Notifications),
+    SETTINGS("Ajustes", Icons.Default.Settings),
 }
 
 @Composable
-private fun CloudApp() {
+private fun LuiggiCloudApp() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val repository = remember { MonitoringRepository(context) }
-    val prefs = remember { CloudPreferences(context) }
+    val preferences = remember { CloudPreferences(context) }
     val scope = rememberCoroutineScope()
-    var page by remember { mutableStateOf(Page.HOME) }
-    var latest by remember { mutableStateOf<MetricSnapshotEntity?>(null) }
-    var history by remember { mutableStateOf<List<MetricSnapshotEntity>>(emptyList()) }
+    var page by remember { mutableStateOf(CloudPage.HOME) }
+    var snapshot by remember { mutableStateOf<MetricSnapshotEntity?>(null) }
+    var samples by remember { mutableStateOf<List<MetricSnapshotEntity>>(emptyList()) }
     var activeAlerts by remember { mutableStateOf<List<AlertEventEntity>>(emptyList()) }
     var recentAlerts by remember { mutableStateOf<List<AlertEventEntity>>(emptyList()) }
-    var serviceChecks by remember { mutableStateOf<List<ServiceCheckEntity>>(emptyList()) }
-    var monitoringEnabled by remember { mutableStateOf(prefs.monitoringEnabled) }
-    var busy by remember { mutableStateOf(false) }
+    var checks by remember { mutableStateOf<Map<String, ServiceCheckEntity>>(emptyMap()) }
+    var monitoring by remember { mutableStateOf(preferences.monitoringEnabled) }
+    var loading by remember { mutableStateOf(true) }
     var message by remember { mutableStateOf<String?>(null) }
-    var pendingMonitoringStart by remember { mutableStateOf(false) }
-    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (pendingMonitoringStart && granted) runCatching { MonitoringService.start(context); monitoringEnabled = true }
-            .onFailure { message = "Não foi possível iniciar o monitoramento" }
-        else if (pendingMonitoringStart) message = "Permita notificações para acompanhar o monitoramento contínuo"
-        pendingMonitoringStart = false
+    val snackbar = remember { SnackbarHostState() }
+    var startAfterPermission by remember { mutableStateOf(false) }
+
+    val permissionRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (startAfterPermission && granted) runCatching { MonitoringService.start(context); monitoring = true }
+            .onFailure { message = "O Android não permitiu iniciar o monitoramento" }
+        else if (startAfterPermission) message = "Ative as notificações para iniciar a coleta contínua"
+        startAfterPermission = false
     }
     fun setMonitoring(enabled: Boolean) {
         if (!enabled) {
-            runCatching { MonitoringService.stop(context); monitoringEnabled = false }
+            runCatching { MonitoringService.stop(context); monitoring = false }
                 .onFailure { message = "Não foi possível parar o monitoramento" }
         } else if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            pendingMonitoringStart = true
-            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            startAfterPermission = true
+            permissionRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
-            runCatching { MonitoringService.start(context); monitoringEnabled = true }
-                .onFailure { message = "O Android não permitiu iniciar o monitoramento. Verifique as notificações e a bateria." }
+            runCatching { MonitoringService.start(context); monitoring = true }
+                .onFailure { message = "Não foi possível iniciar. Confira as notificações e restrições de bateria." }
         }
     }
+
+    fun refreshAll() {
+        scope.launch {
+            loading = true
+            runCatching { repository.sampleAndStore() }
+                .onFailure { message = "Falha na leitura: ${it.localizedMessage ?: "erro desconhecido"}" }
+            loading = false
+        }
+    }
+
     LaunchedEffect(Unit) {
-        launch { repository.latestSnapshot.collect { latest = it } }
-        launch { repository.historySince(System.currentTimeMillis() - 24 * 60 * 60 * 1000L).collect { history = it } }
+        launch { repository.latestSnapshot.collect { snapshot = it } }
+        launch { repository.historySince(System.currentTimeMillis() - DAY_MS).collect { samples = it } }
         launch { repository.activeAlerts.collect { activeAlerts = it } }
         launch { repository.recentAlerts.collect { recentAlerts = it } }
-        launch { repository.latestServiceCheck("n8n").collect { item -> serviceChecks = listOfNotNull(item) + serviceChecks.filter { it.serviceKey != "n8n" } } }
-        launch { repository.latestServiceCheck("ssh").collect { item -> serviceChecks = serviceChecks.filter { it.serviceKey != "ssh" } + listOfNotNull(item) } }
-        launch { repository.latestServiceCheck("termux").collect { item -> serviceChecks = serviceChecks.filter { it.serviceKey != "termux" } + listOfNotNull(item) } }
+        listOf("n8n", "ssh", "termux").forEach { key ->
+            launch { repository.latestServiceCheck(key).collect { item -> checks = if (item == null) checks - key else checks + (key to item) } }
+        }
+        runCatching { repository.sampleAndStore() }
+            .onFailure { message = "Não foi possível atualizar as leituras" }
+        loading = false
     }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                Page.entries.forEach { item ->
-                    NavigationBarItem(selected = page == item, onClick = { page = item }, icon = { Text(item.mark) }, label = { Text(item.title) })
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+                CloudPage.entries.forEach { destination ->
+                    NavigationBarItem(
+                        modifier = Modifier.testTag("nav_${destination.name}"),
+                        selected = destination == page,
+                        onClick = { page = destination },
+                        icon = { Icon(destination.icon, contentDescription = destination.label) },
+                        label = { Text(destination.label) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = Color(0xFF123B31),
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                    )
                 }
             }
         },
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("LUIGGI CLOUD", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                    Text(page.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                }
-                if (busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                else TextButton(onClick = {
-                    scope.launch { busy = true; runCatching { repository.sampleAndStore(); message = "Leitura atualizada" }.onFailure { message = "Não foi possível atualizar: ${it.localizedMessage ?: "erro"}" }; busy = false }
-                }) { Text("Atualizar") }
-            }
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { insets ->
+        Column(Modifier.fillMaxSize().padding(insets)) {
+            AppHeader(page, activeAlerts.size, onAlerts = { page = CloudPage.ALERTS }, onSettings = { page = CloudPage.SETTINGS })
             when (page) {
-                Page.HOME -> HomeScreen(latest, serviceChecks, monitoringEnabled, onToggle = ::setMonitoring)
-                Page.SERVICES -> ServicesScreen(serviceChecks, onRefresh = { scope.launch { busy = true; runCatching { repository.checkServices() }.onFailure { message = it.localizedMessage }; busy = false } }, onSave = { cfg -> prefs.saveServiceConfiguration(cfg); message = "Configuração salva" })
-                Page.HISTORY -> HistoryScreen(history)
-                Page.ALERTS -> AlertsScreen(activeAlerts, recentAlerts, prefs, onSave = { message = "Limites salvos" })
-                Page.SETTINGS -> SettingsScreen(prefs, monitoringEnabled, onToggle = ::setMonitoring, onSave = { message = "Preferências salvas" })
+                CloudPage.HOME -> HomeScreen(snapshot, samples, checks, monitoring, loading, onMonitoring = ::setMonitoring, onHistory = { page = CloudPage.HISTORY }, onServices = { page = CloudPage.SERVICES })
+                CloudPage.SERVICES -> ServicesScreen(checks, preferences.serviceConfiguration(), onSave = { config ->
+                    preferences.saveServiceConfiguration(config); message = "Configurações dos serviços salvas"; refreshAll()
+                }, onCheck = { scope.launch { loading = true; runCatching { repository.checkServices() }.onFailure { message = "Falha ao verificar serviços" }; loading = false } })
+                CloudPage.HISTORY -> HistoryScreen(samples)
+                CloudPage.ALERTS -> AlertsScreen(activeAlerts, recentAlerts, preferences, onSave = { message = "Limites de alerta salvos" }, onRequestNotifications = {
+                    if (Build.VERSION.SDK_INT >= 33) permissionRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
+                })
+                CloudPage.SETTINGS -> SettingsScreen(preferences, monitoring, onMonitoring = ::setMonitoring, onNavigate = { page = it }, onSave = { message = "Ajustes salvos" })
             }
         }
-        message?.let { msg -> LaunchedEffect(msg) { kotlinx.coroutines.delay(2500); message = null } }
+        message?.let { text -> LaunchedEffect(text) { snackbar.showSnackbar(text); message = null } }
+        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = MaterialTheme.colorScheme.primary, trackColor = Color.Transparent)
     }
 }
 
 @Composable
-private fun HomeScreen(snapshot: MetricSnapshotEntity?, checks: List<ServiceCheckEntity>, monitoring: Boolean, onToggle: (Boolean) -> Unit) {
-    LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) { Text("Monitoramento", style = MaterialTheme.typography.titleMedium); Text(if (monitoring) "Coleta contínua ativada" else "Toque para iniciar a coleta", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                        Switch(monitoring, onToggle)
-                    }
-                    if (snapshot != null) Text("Última leitura · ${dateTime(snapshot.capturedAt)}", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+private fun AppHeader(page: CloudPage, alertCount: Int, onAlerts: () -> Unit, onSettings: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, top = 12.dp, end = 12.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.AutoMirrored.Filled.List, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
+        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+            Text("Luiggi Cloud", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(if (page == CloudPage.HOME) "Servidor pessoal" else page.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        IconButton(onClick = onAlerts) {
+            BadgedBox(badge = { if (alertCount > 0) Badge { Text(alertCount.toString()) } }) {
+                Icon(Icons.Default.Notifications, "Alertas")
             }
         }
-        item { Text("Dispositivo", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
+        IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, "Ajustes") }
+    }
+}
+
+@Composable
+private fun HomeScreen(
+    snapshot: MetricSnapshotEntity?, history: List<MetricSnapshotEntity>, checks: Map<String, ServiceCheckEntity>, monitoring: Boolean, loading: Boolean,
+    onMonitoring: (Boolean) -> Unit, onHistory: () -> Unit, onServices: () -> Unit,
+) {
+    LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { ServerStatusCard(snapshot, checks, monitoring, loading) }
         item {
+            SectionHeading("Dispositivo", "Leituras locais", Icons.Default.Build)
+            Spacer(Modifier.height(8.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MetricCard("Memória", snapshot?.let { it.memoryTotalBytes?.let { _ -> pct(it.memoryTotalBytes?.minus(it.memoryAvailableBytes ?: 0), it.memoryTotalBytes) } } ?: "Indisponível", snapshot?.let { bytes(it.memoryAvailableBytes) + " disponível" } ?: "Sem leitura", Modifier.weight(1f))
-                    MetricCard("Armazenamento", snapshot?.let { pct(it.storageTotalBytes?.minus(it.storageAvailableBytes ?: 0), it.storageTotalBytes) } ?: "Indisponível", snapshot?.let { bytes(it.storageAvailableBytes) + " livre" } ?: "Sem leitura", Modifier.weight(1f))
+                    MetricCard("RAM", snapshot?.let { pct(it.memoryTotalBytes?.minus(it.memoryAvailableBytes ?: 0), it.memoryTotalBytes) }, snapshot?.let { "${bytes(it.memoryTotalBytes?.minus(it.memoryAvailableBytes ?: 0))} / ${bytes(it.memoryTotalBytes)}" }, Icons.Default.Build, Modifier.weight(1f))
+                    MetricCard("Armazenamento", snapshot?.let { pct(it.storageTotalBytes?.minus(it.storageAvailableBytes ?: 0), it.storageTotalBytes) }, snapshot?.let { "${bytes(it.storageTotalBytes?.minus(it.storageAvailableBytes ?: 0))} / ${bytes(it.storageTotalBytes)}" }, Icons.AutoMirrored.Filled.List, Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MetricCard("CPU", snapshot?.cpuUsagePercent?.let { "${it.toInt()}%" } ?: "Indisponível", snapshot?.systemLoad1m?.let { "Carga ${"%.2f".format(it)}" } ?: "Sem leitura", Modifier.weight(1f))
-                    MetricCard("Bateria", snapshot?.batteryPercent?.let { "$it%" } ?: "Indisponível", snapshot?.batteryTemperatureC?.let { "${"%.1f".format(it)} °C" } ?: (snapshot?.isCharging?.let { if (it) "Carregando" else "" } ?: "Sem leitura"), Modifier.weight(1f))
+                    MetricCard("CPU", snapshot?.cpuUsagePercent?.let { "${it.toInt()}%" }, snapshot?.cpuUsagePercent?.let { "Uso total" } ?: "Não exposto pelo sistema", Icons.Default.Phone, Modifier.weight(1f))
+                    MetricCard("Temperatura", snapshot?.batteryTemperatureC?.let { "${oneDecimal(it)} °C" }, "Bateria", Icons.Default.Place, Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MetricCard("Bateria", snapshot?.batteryPercent?.let { "$it%" }, snapshot?.isCharging?.let { if (it) "Carregando" else "Descarregando" }, Icons.Default.Phone, Modifier.weight(1f))
+                    MetricCard(
+                        if (snapshot?.networkType == "Wi-Fi") "Wi-Fi" else "Rede",
+                        if (snapshot?.networkType == "Wi-Fi") snapshot?.wifiSignalDbm?.let { "$it dBm" } ?: "Indisponível" else snapshot?.networkType,
+                        snapshot?.localIpAddress ?: "Endereço indisponível",
+                        Icons.Default.Place,
+                        Modifier.weight(1f),
+                    )
                 }
             }
         }
-        item { Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) { Column(Modifier.fillMaxWidth().padding(16.dp)) {
-            Text("Conectividade", style = MaterialTheme.typography.titleMedium)
-            Text("Rede: ${snapshot?.networkType ?: "Indisponível"}", Modifier.padding(top = 8.dp))
-            Text("IP local: ${snapshot?.localIpAddress ?: "Indisponível"}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Internet: ${snapshot?.internetValidated?.let { if (it) "Validada" else "Sem acesso" } ?: "Indisponível"}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Tempo ligado: ${snapshot?.let { duration(it.uptimeSeconds) } ?: "Indisponível"}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } } }
-        item { Text("Serviços", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
-        items(listOf("n8n", "ssh", "termux")) { key ->
-            val check = checks.firstOrNull { it.serviceKey == key }
-            StatusRow(check?.displayName ?: when(key) { "n8n" -> "n8n local"; "ssh" -> "SSH / Termux"; else -> "Termux" }, check?.status?.prettyStatus() ?: "Sem verificação", check?.checkedAt?.let(::dateTime))
+        item {
+            SectionHeading("Serviços", serviceSummary(checks), Icons.AutoMirrored.Filled.List, onClick = onServices)
+            Spacer(Modifier.height(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("n8n", "ssh", "termux").forEach { key -> ServiceCompactRow(key, checks[key]) }
+            }
         }
-        item { Text("As métricas dependem do que o Android e o fabricante disponibilizam. Campos inacessíveis aparecem como indisponíveis.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 12.dp)) }
-    }
-}
-
-@Composable
-private fun MetricCard(title: String, value: String, detail: String, modifier: Modifier = Modifier) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp)) {
-            Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        item {
+            SectionHeading("Últimas 24 horas", "Ver histórico", Icons.Default.DateRange, onClick = onHistory)
+            Spacer(Modifier.height(8.dp))
+            CompactHistoryCard(history)
+        }
+        item {
+            snapshot?.let { Text("Atualizado ${dateTime(it.capturedAt)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
 }
 
 @Composable
-private fun StatusRow(name: String, status: String, checked: String?) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { Text(name, fontWeight = FontWeight.Medium); Text(checked?.let { "$status · $it" } ?: status, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
-            Text("●", color = if (status == "Online") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+private fun ServerStatusCard(snapshot: MetricSnapshotEntity?, checks: Map<String, ServiceCheckEntity>, monitoring: Boolean, loading: Boolean) {
+    val states = listOfNotNull(checks["n8n"], checks["ssh"]).map { it.status }
+    val offline = states.any { it == "OFFLINE" }
+    val uncertain = states.isEmpty() || states.any { it in setOf("CONNECTION_ERROR", "DEGRADED", "NOT_CONFIGURED") }
+    val status = when { offline -> "Offline"; uncertain -> "Atenção"; else -> "Operacional" }
+    val color = when (status) { "Offline" -> MaterialTheme.colorScheme.error; "Atenção" -> Color(0xFFFFC857); else -> MaterialTheme.colorScheme.primary }
+    Card(
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF103C32), Color(0xFF102332), Color(0xFF111D2D)))).padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(16.dp).clip(CircleShape).background(color))
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(if (loading && snapshot == null) "Verificando" else status, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(if (monitoring) "Monitoramento ativo" else "Monitoramento pausado", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.DateRange, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant); Text("  Uptime", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                Text(snapshot?.let { duration(it.uptimeSeconds) } ?: "Indisponível", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            }
         }
     }
 }
 
 @Composable
-private fun ServicesScreen(checks: List<ServiceCheckEntity>, onRefresh: () -> Unit, onSave: (com.luiggi.cloud.data.ServiceConfiguration) -> Unit) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val prefs = remember { CloudPreferences(context) }
-    var n8nPort by remember { mutableStateOf(prefs.serviceConfiguration().n8nPort.toString()) }
-    var n8nPath by remember { mutableStateOf(prefs.serviceConfiguration().n8nPath) }
-    var sshPort by remember { mutableStateOf(prefs.serviceConfiguration().sshPort.toString()) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        listOf("n8n", "ssh", "termux").forEach { key ->
-            val item = checks.firstOrNull { it.serviceKey == key }
-            StatusRow(item?.displayName ?: key.uppercase(), item?.status?.prettyStatus() ?: if (key == "termux") "Não configurado" else "Sem verificação", item?.checkedAt?.let(::dateTime))
-            item?.detail?.let { Text(it, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+private fun MetricCard(title: String, value: String?, detail: String?, icon: ImageVector, modifier: Modifier = Modifier) {
+    Card(modifier = modifier, shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
+                Text(title, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            }
+            Text(value ?: "Indisponível", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            if (value?.endsWith('%') == true) {
+                val progress = value.removeSuffix("%").toFloatOrNull()?.div(100f)?.coerceIn(0f, 1f) ?: 0f
+                LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape), color = MaterialTheme.colorScheme.primary, trackColor = Color(0xFF344252))
+            }
         }
-        Text("n8n local", style = MaterialTheme.typography.titleMedium)
-        OutlinedTextField(n8nPort, { n8nPort = it.filter(Char::isDigit).take(5) }, label = { Text("Porta localhost") }, singleLine = true)
-        OutlinedTextField(n8nPath, { n8nPath = it.take(120) }, label = { Text("Caminho de saúde") }, singleLine = true)
-        Text("SSH verifica somente se a porta TCP local responde. Isso não confirma autenticação nem funcionamento do daemon.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedTextField(sshPort, { sshPort = it.filter(Char::isDigit).take(5) }, label = { Text("Porta SSH localhost") }, singleLine = true)
-        Text("Termux aparece como instalado ou não instalado; o Android não expõe os processos internos sem um agente próprio.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { onSave(com.luiggi.cloud.data.ServiceConfiguration(n8nEnabled = true, n8nPort = n8nPort.toIntOrNull()?.coerceIn(1,65535) ?: 5680, n8nPath = n8nPath, sshEnabled = true, sshPort = sshPort.toIntOrNull()?.coerceIn(1,65535) ?: 8022)) }) { Text("Salvar") }
-            OutlinedButton(onClick = onRefresh) { Text("Verificar agora") }
-        }
-        Spacer(Modifier.height(8.dp))
     }
+}
+
+@Composable
+private fun SectionHeading(title: String, subtitle: String, icon: ImageVector, onClick: (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+        Text(title, Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        if (onClick != null) TextButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(subtitle, style = MaterialTheme.typography.labelMedium) }
+        else Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+@Composable
+private fun ServiceCompactRow(key: String, check: ServiceCheckEntity?) {
+    val config = when (key) { "n8n" -> "n8n"; "ssh" -> "SSH"; else -> "Termux Agent" }
+    val status = check?.status ?: "NOT_CONFIGURED"
+    val color = when (status) { "ONLINE" -> MaterialTheme.colorScheme.primary; "OFFLINE" -> MaterialTheme.colorScheme.error; "DEGRADED" -> Color(0xFFFFC857); else -> MaterialTheme.colorScheme.onSurfaceVariant }
+    Card(shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(9.dp).clip(CircleShape).background(color))
+            Text(config, Modifier.weight(1f).padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Text(statusLabel(status), color = color, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+@Composable
+private fun ServicesScreen(checks: Map<String, ServiceCheckEntity>, initial: ServiceConfiguration, onSave: (ServiceConfiguration) -> Unit, onCheck: () -> Unit) {
+    var configuring by remember { mutableStateOf(false) }
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text("Serviços monitorados", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold); Text("Estado confirmado na última verificação", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                IconButton(onClick = onCheck) { Icon(Icons.Default.Refresh, "Verificar agora", tint = MaterialTheme.colorScheme.primary) }
+            }
+        }
+        items(listOf("n8n", "ssh", "termux")) { key -> ServiceDetailCard(key, checks[key]) }
+        item {
+            Button(onClick = { configuring = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+                Icon(Icons.Default.Settings, null); Text("  Configurar serviços")
+            }
+        }
+        item { InfoCard(Icons.Default.Info, "Verificação SSH", "A conexão TCP confirma que há algo escutando no host e porta configurados. Ela não verifica usuário, senha ou autenticação SSH.") }
+        item { InfoCard(Icons.Default.Build, "Termux Agent", "O app detecta se o pacote Termux está instalado. Para monitorar processos, é necessário instalar e configurar um agente local separado; sem ele, o estado permanece Não configurado.") }
+    }
+    if (configuring) ServiceConfigDialog(initial, onDismiss = { configuring = false }, onSave = { onSave(it); configuring = false })
+}
+
+@Composable
+private fun ServiceDetailCard(key: String, check: ServiceCheckEntity?) {
+    val title = when (key) { "n8n" -> "n8n"; "ssh" -> "SSH"; else -> "Termux Agent" }
+    val icon = when (key) { "n8n" -> Icons.Default.Email; "ssh" -> Icons.Default.Build; else -> Icons.Default.Info }
+    val status = check?.status ?: if (key == "termux") "NOT_CONFIGURED" else "NOT_CONFIGURED"
+    Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+                Text(title, Modifier.weight(1f).padding(start = 10.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                StatusChip(status)
+            }
+            Text(check?.address?.ifBlank { null } ?: if (key == "termux") "Agente não configurado" else "Endereço não configurado", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(check?.detail ?: "Ainda não verificado", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(check?.let { "Verificado ${dateTime(it.checkedAt)}${it.responseMillis?.let { ms -> " · ${ms} ms" } ?: ""}" } ?: "Última verificação indisponível", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun StatusChip(status: String) {
+    val color = when (status) { "ONLINE" -> MaterialTheme.colorScheme.primary; "OFFLINE" -> MaterialTheme.colorScheme.error; "DEGRADED" -> Color(0xFFFFC857); else -> MaterialTheme.colorScheme.onSurfaceVariant }
+    Surface(shape = CircleShape, color = color.copy(alpha = .14f)) { Text(statusLabel(status), Modifier.padding(horizontal = 10.dp, vertical = 5.dp), style = MaterialTheme.typography.labelSmall, color = color, fontWeight = FontWeight.SemiBold) }
+}
+
+@Composable
+private fun ServiceConfigDialog(initial: ServiceConfiguration, onDismiss: () -> Unit, onSave: (ServiceConfiguration) -> Unit) {
+    var n8nHost by remember { mutableStateOf(initial.n8nHost) }
+    var n8nPort by remember { mutableStateOf(initial.n8nPort.toString()) }
+    var n8nPath by remember { mutableStateOf(initial.n8nPath) }
+    var n8nHttps by remember { mutableStateOf(initial.n8nHttps) }
+    var n8nEnabled by remember { mutableStateOf(initial.n8nEnabled) }
+    var sshHost by remember { mutableStateOf(initial.sshHost) }
+    var sshPort by remember { mutableStateOf(initial.sshPort.toString()) }
+    var sshEnabled by remember { mutableStateOf(initial.sshEnabled) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Configurar serviços") },
+        text = {
+            Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) { Text("n8n", Modifier.weight(1f), fontWeight = FontWeight.SemiBold); Switch(n8nEnabled, { n8nEnabled = it }) }
+                OutlinedTextField(n8nHost, { n8nHost = it.take(253) }, label = { Text("Servidor n8n (IP ou domínio)") }, placeholder = { Text("192.168.1.20") }, singleLine = true)
+                OutlinedTextField(n8nPort, { n8nPort = it.filter(Char::isDigit).take(5) }, label = { Text("Porta") }, singleLine = true)
+                OutlinedTextField(n8nPath, { n8nPath = it.take(120) }, label = { Text("Caminho de saúde") }, singleLine = true)
+                Row(verticalAlignment = Alignment.CenterVertically) { Text("Usar HTTPS", Modifier.weight(1f)); Switch(n8nHttps, { n8nHttps = it }) }
+                HorizontalDivider()
+                Row(verticalAlignment = Alignment.CenterVertically) { Text("SSH", Modifier.weight(1f), fontWeight = FontWeight.SemiBold); Switch(sshEnabled, { sshEnabled = it }) }
+                OutlinedTextField(sshHost, { sshHost = it.take(253) }, label = { Text("Servidor SSH (IP ou domínio)") }, placeholder = { Text("192.168.1.20") }, singleLine = true)
+                OutlinedTextField(sshPort, { sshPort = it.filter(Char::isDigit).take(5) }, label = { Text("Porta SSH") }, singleLine = true)
+                Text("localhost aponta para este mesmo celular. Para verificar serviços em outro dispositivo, informe o IP ou domínio dele.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onSave(ServiceConfiguration(n8nEnabled, n8nHost.trim(), n8nPort.toIntOrNull()?.coerceIn(1, 65535) ?: 5680, n8nPath, n8nHttps, sshEnabled, sshHost.trim(), sshPort.toIntOrNull()?.coerceIn(1, 65535) ?: 8022))
+            }) { Text("Salvar") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
 }
 
 @Composable
 private fun HistoryScreen(history: List<MetricSnapshotEntity>) {
+    var selected by remember { mutableStateOf(HistoryMetric.RAM) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Últimas 24 horas · ${history.size} amostras", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (history.isEmpty()) Text("Ainda não há histórico. Inicie o monitoramento e o gráfico será preenchido com leituras reais.")
-        val metrics = listOf<Pair<String, (MetricSnapshotEntity) -> Float?>>("CPU (%)" to { it.cpuUsagePercent }, "Memória (%)" to { percent(it.memoryTotalBytes?.minus(it.memoryAvailableBytes ?: 0), it.memoryTotalBytes) }, "Armazenamento (%)" to { percent(it.storageTotalBytes?.minus(it.storageAvailableBytes ?: 0), it.storageTotalBytes) }, "Bateria (%)" to { it.batteryPercent?.toFloat() }, "Temp. bateria (°C)" to { it.batteryTemperatureC })
-        metrics.forEach { (name, select) ->
-            val values = history.mapNotNull { select(it) }
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                    Text(name, fontWeight = FontWeight.Medium)
-                    if (values.isEmpty()) Text("Indisponível nas amostras", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    else {
-                        Text("Atual ${"%.1f".format(values.last())} · mín ${"%.1f".format(values.minOrNull())} · máx ${"%.1f".format(values.maxOrNull())}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        MetricChart(values)
-                    }
-                }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Text("Histórico", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold); Text("Últimas 24 horas · ${history.size} leituras", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            var expanded by remember { mutableStateOf(false) }
+            Box {
+                OutlinedButton(onClick = { expanded = true }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text(selected.label); Icon(Icons.Default.ArrowDropDown, null) }
+                DropdownMenu(expanded, { expanded = false }) { HistoryMetric.entries.forEach { metric -> DropdownMenuItem(text = { Text(metric.label) }, onClick = { selected = metric; expanded = false }) } }
             }
         }
+        HistoryMetricCard(selected, history, tall = true)
+        HistoryMetric.entries.filter { it != selected }.forEach { HistoryMetricCard(it, history, tall = false) }
+        if (history.isEmpty()) InfoCard(Icons.Default.DateRange, "Sem amostras", "Inicie o monitoramento para gravar leituras reais neste dispositivo.")
         Spacer(Modifier.height(8.dp))
     }
 }
 
+private enum class HistoryMetric(val label: String, val value: (MetricSnapshotEntity) -> Float?) {
+    RAM("Uso de RAM", { it.memoryPercent() }),
+    CPU("Uso de CPU", { it.cpuUsagePercent }),
+    STORAGE("Armazenamento", { it.storagePercent() }),
+    TEMPERATURE("Temperatura", { it.batteryTemperatureC }),
+    BATTERY("Bateria", { it.batteryPercent?.toFloat() }),
+}
+
 @Composable
-private fun MetricChart(values: List<Float>) {
-    val lineColor = MaterialTheme.colorScheme.primary
-    Canvas(Modifier.fillMaxWidth().height(76.dp).padding(top = 8.dp)) {
-        if (values.isEmpty()) return@Canvas
-        val min = values.minOrNull() ?: 0f
-        val max = values.maxOrNull() ?: 100f
-        val range = (max - min).takeIf { it > 0f } ?: 1f
-        val points = values.takeLast(100).mapIndexed { index, value ->
-            androidx.compose.ui.geometry.Offset(size.width * index / maxOf(values.takeLast(100).size - 1, 1), size.height - (value - min) / range * size.height)
+private fun HistoryMetricCard(metric: HistoryMetric, history: List<MetricSnapshotEntity>, tall: Boolean) {
+    val points = history.mapNotNull { metric.value(it) }
+    Card(shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(metric.label, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                Text(if (points.isEmpty()) "Indisponível" else "Agora ${metric.format(points.last())}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            }
+            if (points.isEmpty()) Text("Sem dados reais neste período", Modifier.padding(top = 14.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else {
+                Text("Mín ${metric.format(points.minOrNull()!!)}   Máx ${metric.format(points.maxOrNull()!!)}   Média ${metric.format(points.average().toFloat())}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                HistoryChart(points, Modifier.fillMaxWidth().height(if (tall) 156.dp else 82.dp))
+            }
         }
-        points.zipWithNext().forEach { (a, b) -> drawLine(lineColor, a, b, strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round) }
     }
 }
 
 @Composable
-private fun AlertsScreen(active: List<AlertEventEntity>, recent: List<AlertEventEntity>, prefs: CloudPreferences, onSave: () -> Unit) {
-    var memory by remember { mutableIntStateOf(prefs.thresholds().memoryPercent) }
-    var storage by remember { mutableIntStateOf(prefs.thresholds().storagePercent) }
-    var battery by remember { mutableIntStateOf(prefs.thresholds().batteryPercent) }
-    var temperature by remember { mutableIntStateOf(prefs.thresholds().batteryTemperatureC.toInt()) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Limites para alertas locais", style = MaterialTheme.typography.titleMedium)
-        ThresholdControl("Memória", memory, "%", 50..98) { memory = it }
-        ThresholdControl("Armazenamento", storage, "%", 50..99) { storage = it }
-        ThresholdControl("Bateria baixa", battery, "%", 5..50) { battery = it }
-        ThresholdControl("Temperatura da bateria", temperature, "°C", 30..60) { temperature = it }
-        Button(onClick = { prefs.saveThresholds(com.luiggi.cloud.data.AlertThresholds(memory, storage, battery, temperature.toFloat())); onSave() }) { Text("Salvar limites") }
-        Text("Ativos (${active.size})", style = MaterialTheme.typography.titleMedium)
-        if (active.isEmpty()) Text("Nenhum alerta ativo.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        active.forEach { AlertCard(it) }
-        Text("Recentes", style = MaterialTheme.typography.titleMedium)
-        if (recent.isEmpty()) Text("Nenhum alerta registrado.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        recent.forEach { AlertCard(it) }
+private fun CompactHistoryCard(history: List<MetricSnapshotEntity>) {
+    var selected by remember { mutableStateOf(HistoryMetric.RAM) }
+    val points = history.mapNotNull { selected.value(it) }
+    Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (points.isEmpty()) "${selected.label}: indisponível" else "${selected.label}: ${selected.format(points.last())}", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                var expanded by remember { mutableStateOf(false) }
+                Box {
+                    IconButton(onClick = { expanded = true }) { Icon(Icons.Default.ArrowDropDown, "Selecionar métrica") }
+                    DropdownMenu(expanded, { expanded = false }) { HistoryMetric.entries.forEach { metric -> DropdownMenuItem(text = { Text(metric.label) }, onClick = { selected = metric; expanded = false }) } }
+                }
+            }
+            if (points.isEmpty()) Text("O gráfico será preenchido com amostras reais.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else HistoryChart(points, Modifier.fillMaxWidth().height(112.dp))
+        }
+    }
+}
+
+@Composable
+private fun HistoryChart(points: List<Float>, modifier: Modifier = Modifier) {
+    val line = MaterialTheme.colorScheme.primary
+    val grid = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .16f)
+    val fill = Brush.verticalGradient(listOf(line.copy(alpha = .36f), line.copy(alpha = .015f)))
+    Canvas(modifier.padding(top = 8.dp)) {
+        val chart = points.takeLast(120)
+        if (chart.isEmpty()) return@Canvas
+        val min = minOf(0f, chart.minOrNull() ?: 0f)
+        val max = maxOf(if (points.firstOrNull()?.let { it in 0f..100f } == true) 100f else 0f, chart.maxOrNull() ?: 1f)
+        val range = (max - min).takeIf { it > 0f } ?: 1f
+        repeat(4) { index ->
+            val y = size.height * index / 3f
+            drawLine(grid, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(size.width, y), 1.dp.toPx())
+        }
+        val coordinates = chart.mapIndexed { index, value ->
+            androidx.compose.ui.geometry.Offset(size.width * index / maxOf(chart.lastIndex, 1), size.height - (value - min) / range * size.height)
+        }
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(coordinates.first().x, coordinates.first().y)
+            coordinates.drop(1).forEach { lineTo(it.x, it.y) }
+        }
+        if (coordinates.size > 1) {
+            val shaded = androidx.compose.ui.graphics.Path().apply {
+                addPath(path); lineTo(coordinates.last().x, size.height); lineTo(coordinates.first().x, size.height); close()
+            }
+            drawPath(shaded, fill)
+            drawPath(path, line, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
+        } else drawCircle(line, 4.dp.toPx(), coordinates.first())
+    }
+}
+
+@Composable
+private fun AlertsScreen(active: List<AlertEventEntity>, recent: List<AlertEventEntity>, preferences: CloudPreferences, onSave: () -> Unit, onRequestNotifications: () -> Unit) {
+    var memory by remember { mutableIntStateOf(preferences.thresholds().memoryPercent) }
+    var storage by remember { mutableIntStateOf(preferences.thresholds().storagePercent) }
+    var temperature by remember { mutableIntStateOf(preferences.thresholds().batteryTemperatureC.toInt()) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val notificationsAllowed = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (notificationsAllowed) Icons.Default.Notifications else Icons.Default.Notifications, null, tint = MaterialTheme.colorScheme.primary)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) { Text("Notificações", fontWeight = FontWeight.SemiBold); Text(if (notificationsAllowed) "Permissão concedida" else "Permissão desativada", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (!notificationsAllowed) TextButton(onClick = onRequestNotifications) { Text("Ativar") }
+            }
+        }
+        Text("Limites de monitoramento", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        ThresholdControl("Uso de memória", memory, "%", 50..98) { memory = it }
+        ThresholdControl("Armazenamento usado", storage, "%", 50..99) { storage = it }
+        ThresholdControl("Temperatura da bateria", temperature, " °C", 30..60) { temperature = it }
+        Button(onClick = { preferences.saveThresholds(AlertThresholds(memory, storage, preferences.thresholds().batteryPercent, temperature.toFloat())); onSave() }, modifier = Modifier.fillMaxWidth()) { Text("Salvar limites") }
+        Text("Alertas ativos (${active.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        if (active.isEmpty()) EmptyState(Icons.Default.CheckCircle, "Nenhum alerta ativo", "As métricas disponíveis estão dentro dos limites configurados.")
+        active.forEach { AlertCard(it, active = true) }
+        Text("Histórico recente", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        if (recent.isEmpty()) Text("Os alertas detectados aparecerão aqui.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        recent.forEach { AlertCard(it, active = it.isActive) }
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun AlertCard(alert: AlertEventEntity, active: Boolean) {
+    val color = if (active) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    Card(shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (active) Icons.Default.Warning else Icons.Default.DateRange, null, tint = color)
+            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                Text(alert.title, fontWeight = FontWeight.SemiBold)
+                Text(alert.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(dateTime(alert.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsScreen(preferences: CloudPreferences, monitoring: Boolean, onMonitoring: (Boolean) -> Unit, onNavigate: (CloudPage) -> Unit, onSave: () -> Unit) {
+    var interval by remember { mutableIntStateOf(preferences.sampleIntervalSeconds) }
+    var retention by remember { mutableIntStateOf(preferences.historyRetentionDays) }
+    var showAbout by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Card(shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.FavoriteBorder, null, tint = MaterialTheme.colorScheme.primary)
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text("Monitoramento", fontWeight = FontWeight.SemiBold); Text(if (monitoring) "Coletando em segundo plano" else "Coleta contínua pausada", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                Switch(monitoring, onMonitoring)
+            }
+        }
+        ThresholdControl("Intervalo de coleta", interval, " s", 30..300) { interval = it }
+        ThresholdControl("Retenção do histórico", retention, " dias", 1..90) { retention = it }
+        Button(onClick = { preferences.sampleIntervalSeconds = interval; preferences.historyRetentionDays = retention; onSave() }, modifier = Modifier.fillMaxWidth()) { Text("Salvar ajustes") }
+        SettingsLink(Icons.AutoMirrored.Filled.List, "Serviços", "Endereços, portas e verificações", { onNavigate(CloudPage.SERVICES) })
+        SettingsLink(Icons.Default.Notifications, "Alertas", "Limites e permissões de notificação", { onNavigate(CloudPage.ALERTS) })
+        SettingsLink(Icons.Default.Info, "Sobre", "Luiggi Cloud · versão 1.1 · Android 9+ · ARMv7/ARM64", { showAbout = true })
+        InfoCard(Icons.Default.Phone, "Execução em segundo plano", "O modo contínuo usa uma notificação persistente. Economia de bateria e regras do fabricante podem interromper a coleta; o WorkManager pode executar com atraso.")
+        InfoCard(Icons.Default.Lock, "Privacidade e rede", "Métricas e histórico ficam no dispositivo. HTTP é permitido para os hosts configurados; prefira HTTPS fora da rede local. O verificador não oferece configuração de credenciais.")
+    }
+    if (showAbout) AlertDialog(
+        onDismissRequest = { showAbout = false },
+        icon = { Icon(Icons.AutoMirrored.Filled.List, null, tint = MaterialTheme.colorScheme.primary) },
+        title = { Text("Luiggi Cloud 1.1") },
+        text = { Text("Monitoramento local com dados fornecidos pelo Android. Package com.luiggi.cloud · API mínima 28 · ARMv7 e ARM64.") },
+        confirmButton = { TextButton(onClick = { showAbout = false }) { Text("Fechar") } },
+    )
+}
+
+@Composable
+private fun SettingsLink(icon: ImageVector, title: String, detail: String, onClick: () -> Unit = {}) {
+    Card(onClick = onClick, shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+            Column(Modifier.weight(1f).padding(start = 12.dp)) { Text(title, fontWeight = FontWeight.SemiBold); Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
 @Composable
 private fun ThresholdControl(title: String, value: Int, unit: String, range: IntRange, onChange: (Int) -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Text("$title · $value$unit")
+    Card(shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 9.dp)) {
+            Text("$title · $value$unit", style = MaterialTheme.typography.labelLarge)
             Slider(value.toFloat(), { onChange(it.toInt()) }, valueRange = range.first.toFloat()..range.last.toFloat(), steps = (range.last - range.first - 1).coerceAtLeast(0))
         }
     }
 }
 
 @Composable
-private fun AlertCard(alert: AlertEventEntity) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.fillMaxWidth().padding(14.dp)) {
-            Text(alert.title, fontWeight = FontWeight.Medium)
-            Text(alert.detail, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(dateTime(alert.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun EmptyState(icon: ImageVector, title: String, description: String) {
+    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+            Column(Modifier.padding(start = 12.dp)) { Text(title, fontWeight = FontWeight.SemiBold); Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
 }
 
 @Composable
-private fun SettingsScreen(prefs: CloudPreferences, monitoring: Boolean, onToggle: (Boolean) -> Unit, onSave: () -> Unit) {
-    var interval by remember { mutableIntStateOf(prefs.sampleIntervalSeconds) }
-    var retention by remember { mutableIntStateOf(prefs.historyRetentionDays) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { Text("Coleta em segundo plano", style = MaterialTheme.typography.titleMedium); Text(if (monitoring) "Ativa" else "Parada", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                Switch(monitoring, onToggle)
-            }
+private fun InfoCard(icon: ImageVector, title: String, text: String) {
+    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.fillMaxWidth().padding(15.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) { Icon(icon, null, tint = MaterialTheme.colorScheme.primary); Text(title, Modifier.padding(start = 9.dp), fontWeight = FontWeight.SemiBold) }
+            Text(text, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        ThresholdControl("Intervalo de coleta", interval, " s", 30..300) { interval = it }
-        ThresholdControl("Retenção local", retention, " dias", 1..90) { retention = it }
-        Button(onClick = { prefs.sampleIntervalSeconds = interval; prefs.historyRetentionDays = retention; onSave() }) { Text("Salvar ajustes") }
-        Text("Android pode adiar tarefas periódicas; o modo contínuo usa uma notificação persistente. A coleta automática após reiniciar depende das restrições de segundo plano e do fabricante.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("Monitoramento local do dispositivo. Sem root, Tailscale ou agente de rede externo.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
-private fun String.prettyStatus() = when (this) { "ONLINE" -> "Online"; "OFFLINE" -> "Offline"; "DEGRADED" -> "Resposta inesperada"; "NOT_INSTALLED" -> "Não instalado"; "NOT_CONFIGURED" -> "Não configurado"; "DISABLED" -> "Desativado"; else -> this }
+private fun serviceSummary(checks: Map<String, ServiceCheckEntity>): String {
+    val configured = checks.values.filter { it.serviceKey != "termux" && it.status != "NOT_CONFIGURED" }
+    return if (configured.isEmpty()) "Nenhum verificado" else "${configured.count { it.status == "ONLINE" }}/${configured.size} online"
+}
+
+private fun statusLabel(status: String): String = when (status) {
+    "ONLINE" -> "Online"
+    "OFFLINE" -> "Offline"
+    "CONNECTION_ERROR" -> "Erro de conexão"
+    "DEGRADED" -> "Resposta inesperada"
+    "NOT_INSTALLED" -> "Não instalado"
+    "NOT_CONFIGURED" -> "Não configurado"
+    else -> status
+}
+
+private fun MetricSnapshotEntity.memoryPercent() = percent(memoryTotalBytes?.minus(memoryAvailableBytes ?: 0), memoryTotalBytes)
+private fun MetricSnapshotEntity.storagePercent() = percent(storageTotalBytes?.minus(storageAvailableBytes ?: 0), storageTotalBytes)
+private fun HistoryMetric.format(value: Float) = if (this == HistoryMetric.TEMPERATURE) "${oneDecimal(value)} °C" else "${value.toInt()}%"
 private fun dateTime(time: Long) = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(time))
 private fun duration(seconds: Long): String = "${seconds / 3600} h ${(seconds % 3600) / 60} min"
-private fun bytes(bytes: Long?): String = bytes?.let { "%.1f GB".format(it / 1_073_741_824.0) } ?: "Indisponível"
-private fun pct(used: Long?, total: Long?) = percent(used, total)?.let { "${it.toInt()}%" } ?: "Indisponível"
-private fun percent(used: Long?, total: Long?): Float? = if (used == null || total == null || total <= 0L) null else (used.toDouble() * 100 / total).toFloat().coerceIn(0f, 100f)
+private fun bytes(bytes: Long?): String = bytes?.let { "%.1f GB".format(Locale.getDefault(), it / 1_073_741_824.0) } ?: "Indisponível"
+private fun oneDecimal(value: Float) = "%.1f".format(Locale.getDefault(), value)
+private fun pct(used: Long?, total: Long?) = percent(used, total)?.let { "${it.toInt()}%" }
+private fun percent(used: Long?, total: Long?): Float? = if (used == null || total == null || total <= 0L) null else (used.toDouble() * 100.0 / total).toFloat().coerceIn(0f, 100f)
+
+private const val DAY_MS = 24L * 60L * 60L * 1000L

@@ -11,9 +11,12 @@ data class AlertThresholds(
 
 data class ServiceConfiguration(
     val n8nEnabled: Boolean = true,
+    val n8nHost: String = "localhost",
     val n8nPort: Int = 5680,
     val n8nPath: String = "/healthz",
+    val n8nHttps: Boolean = false,
     val sshEnabled: Boolean = true,
+    val sshHost: String = "localhost",
     val sshPort: Int = 8022,
 )
 
@@ -50,9 +53,12 @@ class CloudPreferences(context: Context) {
 
     fun serviceConfiguration() = ServiceConfiguration(
         n8nEnabled = values.getBoolean(KEY_N8N_ENABLED, true),
+        n8nHost = values.getString(KEY_N8N_HOST, "localhost") ?: "localhost",
         n8nPort = values.getInt(KEY_N8N_PORT, 5680).coerceIn(1, 65535),
         n8nPath = values.getString(KEY_N8N_PATH, "/healthz") ?: "/healthz",
+        n8nHttps = values.getBoolean(KEY_N8N_HTTPS, false),
         sshEnabled = values.getBoolean(KEY_SSH_ENABLED, true),
+        sshHost = values.getString(KEY_SSH_HOST, "localhost") ?: "localhost",
         sshPort = values.getInt(KEY_SSH_PORT, 8022).coerceIn(1, 65535),
     )
 
@@ -61,9 +67,12 @@ class CloudPreferences(context: Context) {
             .take(120)
         values.edit()
             .putBoolean(KEY_N8N_ENABLED, configuration.n8nEnabled)
+            .putString(KEY_N8N_HOST, configuration.n8nHost.trim().take(253))
             .putInt(KEY_N8N_PORT, configuration.n8nPort.coerceIn(1, 65535))
             .putString(KEY_N8N_PATH, safePath)
+            .putBoolean(KEY_N8N_HTTPS, configuration.n8nHttps)
             .putBoolean(KEY_SSH_ENABLED, configuration.sshEnabled)
+            .putString(KEY_SSH_HOST, configuration.sshHost.trim().take(253))
             .putInt(KEY_SSH_PORT, configuration.sshPort.coerceIn(1, 65535))
             .apply()
     }
@@ -77,9 +86,12 @@ class CloudPreferences(context: Context) {
         private const val KEY_BATTERY = "threshold_battery"
         private const val KEY_TEMPERATURE = "threshold_temperature"
         private const val KEY_N8N_ENABLED = "n8n_enabled"
+        private const val KEY_N8N_HOST = "n8n_host"
         private const val KEY_N8N_PORT = "n8n_port"
         private const val KEY_N8N_PATH = "n8n_path"
+        private const val KEY_N8N_HTTPS = "n8n_https"
         private const val KEY_SSH_ENABLED = "ssh_enabled"
+        private const val KEY_SSH_HOST = "ssh_host"
         private const val KEY_SSH_PORT = "ssh_port"
     }
 }

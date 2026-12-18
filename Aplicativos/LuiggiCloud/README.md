@@ -7,15 +7,15 @@ Aplicativo Android nativo para acompanhar métricas locais do dispositivo e veri
 - Kotlin, Gradle Kotlin DSL, Jetpack Compose e Material 3
 - Tema escuro personalizado, minimalista
 - Android 9 (API 28) como versão mínima; compile/target SDK 35
-- ABI `armeabi-v7a` para o Galaxy J4 Plus e `x86_64` para o emulador local
-- Verificações opcionais de endpoints localhost; não depende do Tailscale nem exige root
+- ABIs `armeabi-v7a` (aparelhos antigos), `arm64-v8a` (inclui o POCO M5s) e `x86_64` (emuladores)
+- Verificações opcionais de hosts e portas configuráveis; não depende do Tailscale nem exige root
 
 ## Recursos
 
 - Dashboard com leituras reais de memória, armazenamento, CPU quando acessível, bateria, conectividade e tempo ligado. Métricas bloqueadas pelo Android ou fabricante aparecem como “Indisponível”.
 - Histórico local em Room com gráficos das últimas 24 horas e retenção configurável.
-- Verificação configurável de n8n em `http://localhost:<porta>/<caminho>` e de porta TCP SSH local. A verificação TCP não valida autenticação SSH.
-- Estado de instalação do Termux, sem alegar que processos internos estejam ativos.
+- Verificação configurável de n8n em `http(s)://<host>:<porta>/<caminho>` (padrão `/healthz`) e de porta TCP SSH. `localhost` se refere ao celular onde o app roda. A verificação TCP não valida autenticação SSH.
+- Estado de instalação do Termux, sem alegar que processos internos estejam ativos. Um agente complementar ainda não está implementado.
 - Alertas locais configuráveis para memória, armazenamento e bateria; notificações quando permitidas pelo usuário.
 - Coleta contínua opcional por serviço em primeiro plano, com tarefa periódica de recuperação e tentativa de retomada após reinício.
 
@@ -38,7 +38,7 @@ com.luiggi.cloud/
     └── theme/             # paleta e tema Material 3
 ```
 
-Detalhes e decisões estão em [`docs/`](docs/).
+Detalhes, decisões e validações estão em [`docs/`](docs/).
 
 ## Desenvolvimento
 
