@@ -634,6 +634,137 @@ def test_31_retry_keeps_execution_running(tmp_path: Path):
 
 
 # ---------------------------------------------------------------------------
+# 32-33: Interrupt-Resume-Complete cycle (real crash simulation)
+# ---------------------------------------------------------------------------
+
+
+DELAY_YAML = """
+id: delay-wf
+name: Delay Workflow
+version: "1"
+nodes:
+  - id: start
+    type: core.start
+  - id: wait
+    type: core.delay
+    config: {seconds: 2}
+  - id: end
+    type: core.end
+connections:
+  - from: start
+    to: wait
+  - from: wait
+    to: end
+"""
+
+
+def test_32_interrupt_resume_complete_cycle(tmp_path: Path):
+    """Simulate abrupt worker kill (SIGKILL), recovery, and successful resume.
+
+    Flow: pending -> running -> interrupted (recover) -> running (resume) -> completed
+    """
+    with _setup_db_with_workflow(tmp_path, DELAY_YAML, "delay-wf") as db:
+        exec_id, op_id = _enqueue_workflow_exec(db, wf_id="delay-wf", yaml_text=DELAY_YAML)
+        repo = db.repositories
+
+        # 1. Worker starts: claim operation, set execution to running
+        claimed = repo.claim_operation("worker-1", lease_seconds=1)
+        assert claimed is not None
+        assert claimed["id"] == op_id
+
+        repo.set_execution_status(exec_id, "running")
+        ex = repo.get_execution(exec_id)
+        assert ex["status"] == "running"
+
+        # 2. Abrupt kill (SIGKILL): simulate by not finishing the operation
+        # The lease will expire, recover() will mark execution as interrupted
+        # and operation as retry
+        past = (datetime.now(timezone.utc) - timedelta(seconds=10)).isoformat(timespec="milliseconds")
+        with db.connection:
+            db.connection.execute("UPDATE pending_operations SET lease_until=? WHERE id=?", (past, op_id))
+
+        # 3. Recovery (simulating process restart)
+        recovered = repo.recover()
+        assert recovered["executions_interrupted"] == 1
+        assert recovered["operations_retry"] == 1
+
+        ex = repo.get_execution(exec_id)
+        assert ex["status"] == "interrupted"
+        op = db.connection.execute("SELECT * FROM pending_operations WHERE id=?", (op_id,)).fetchone()
+        assert op["status"] == "retry"
+        assert op["attempts"] == 1
+
+        # 4. New worker starts and claims the operation for retry
+        worker = WorkflowWorker(db, settings=WorkerSettings(worker_id="worker-2", poll_interval=0.05))
+        assert worker.process_once() is True
+
+        # 5. Both operation and execution should be completed
+        ex = repo.get_execution(exec_id)
+        op = db.connection.execute("SELECT * FROM pending_operations WHERE id=?", (op_id,)).fetchone()
+
+        assert ex["status"] == "completed", f"Execution status: {ex['status']}"
+        assert op["status"] == "completed", f"Operation status: {op['status']}"
+        assert op["attempts"] == 2
+        assert ex["output_data"] is not None
+
+
+def test_33_interrupt_resume_then_fail_exhausted(tmp_path: Path):
+    """Interrupt, resume, then fail on retry (exhausted attempts) -> both failed."""
+    reg = NodeRegistry()
+    register_core_nodes(reg)
+    reg.register(_FlakyNode(fail_times=10))  # Always fails
+    engine = WorkflowEngine(registry=reg)
+
+    with DatabaseManager(tmp_path / "interrupt_fail.db") as db:
+        db.connection.execute(
+            "INSERT INTO workflows(id,name,description,version,definition_yaml,enabled,created_at,updated_at) "
+            "VALUES('flaky-wf','Flaky','',1,?,1,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')",
+            (FLAKY_YAML,),
+        )
+        db.connection.execute(
+            "INSERT INTO workflow_versions VALUES('flaky-wf',1,?,'2026-01-01T00:00:00Z')",
+            (FLAKY_YAML,),
+        )
+        db.connection.commit()
+
+        exec_id, op_id = _enqueue_workflow_exec(db, wf_id="flaky-wf", yaml_text=FLAKY_YAML, max_attempts=2)
+        repo = db.repositories
+
+        # First attempt: worker starts but gets killed
+        claimed = repo.claim_operation("worker-1", lease_seconds=1)
+        repo.set_execution_status(exec_id, "running")
+
+        # Simulate crash
+        past = (datetime.now(timezone.utc) - timedelta(seconds=10)).isoformat(timespec="milliseconds")
+        with db.connection:
+            db.connection.execute("UPDATE pending_operations SET lease_until=? WHERE id=?", (past, op_id))
+
+        # Recovery: execution -> interrupted, operation -> retry
+        repo.recover()
+
+        ex = repo.get_execution(exec_id)
+        assert ex["status"] == "interrupted"
+        op = db.connection.execute("SELECT * FROM pending_operations WHERE id=?", (op_id,)).fetchone()
+        assert op["status"] == "retry"
+        assert op["attempts"] == 1  # First claim incremented to 1
+
+        # Second attempt (retry): worker processes but fails again
+        # This will be attempt 2 (claim increments to 2), which equals max_attempts
+        worker = WorkflowWorker(db, engine=engine, settings=WorkerSettings(initial_delay=1, max_delay=1))
+        assert worker.process_once() is True
+
+        # Operation should be failed (attempts == max_attempts, exhausted)
+        op = db.connection.execute("SELECT * FROM pending_operations WHERE id=?", (op_id,)).fetchone()
+        assert op["status"] == "failed"
+        assert op["attempts"] == 2  # Second claim incremented to 2, equals max_attempts
+
+        # Execution should also be failed
+        ex = repo.get_execution(exec_id)
+        assert ex["status"] == "failed"
+        assert ex["error"] is not None
+
+
+# ---------------------------------------------------------------------------
 # 15-23: CLI Commands, Validation, Error Cases & Execution Isolation
 # ---------------------------------------------------------------------------
 

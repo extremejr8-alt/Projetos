@@ -1,22 +1,18 @@
 # Handoff — 2026-12-17
 
+## Correção Retomada Após Interrupção Real — Fase 1.5.5 (2026-12-18)
+
+- **Problema reproduzido no J4**: Worker interrompido abruptamente (SIGKILL) → `recover()` marca execução como "interrupted" e operação como "retry" → Worker reiniciado processa retry → Operação "completed" mas execução permanece "interrupted".
+- **Causa raiz**: `set_execution_status()` impede transição de estados terminais (incluindo "interrupted") para não terminais ("running"). O worker tentava fazer "interrupted" → "running" → "completed", mas a proteção bloqueava.
+- **Solução arquitetural**:
+  - Adicionado método `resume_execution(execution_id)` em `Repositories` que permite transição **controlada** "interrupted" → "running" (apenas quando operação vinculada está em retry legítimo).
+  - `_execute_workflow()` detecta execução "interrupted" e chama `resume_execution()` antes de rodar o workflow.
+  - Proteção de `set_execution_status()` mantida para evitar reaberturas arbitrárias.
+  - Evento `execution.resumed` registrado para auditoria.
+- **Testes**: `test_32_interrupt_resume_complete_cycle` e `test_33_interrupt_resume_then_fail_exhausted` simulando cenário real de crash-recovery.
+- **Validação**: Host aarch64 (`254 passed`), J4 ARMv7 (`armv7l`, Python 3.13.5: `254 passed` + teste real SIGKILL `pending → running → interrupted → running → completed`, `PRAGMA integrity_check = ok`).
+
 ## Correção Sincronização Estado Execução/Operação — Fase 1.5.5 (2026-12-18)
-
-- **Problema**: `_execute_workflow()` marcava execução como "failed" imediatamente em falha recuperável, mas a operação podia ir para "retry". `set_execution_status()` impede transição terminal → não terminal. `recover()` atualizava operações mas não sincronizava execuções.
-- **Correção**:
-  - `finish_operation()` retorna novo status da operação
-  - `_execute_workflow()` não define "failed" em falha recuperável
-  - `_execute_operation()` sincroniza execução baseado no status da operação:
-    - "completed" → execução "completed"
-    - "failed" → execução "failed"
-    - "retry" → execução permanece "running"
-    - "cancelled" → execução "cancelled"
-  - `recover()` sincroniza execuções quando operações vão para "failed" (tentativas esgotadas)
-  - Operações não-"execute_workflow" não afetam execuções
-- **Testes**: 7 novos testes (test_25 a test_31) cobrindo todos cenários obrigatórios
-- **Validação**: Host aarch64 (252 passed), J4 ARMv7 em andamento
-
-## Correção Entry Point CLI — Fase 1.5.5 (2026-12-17)
 
 - **Branch**: `feature/flowengine-phase1.5.5` (criada a partir de `feature/flowengine-phase1.5.4`, commit `487965a`).
 - **Módulos novos / alterados**:

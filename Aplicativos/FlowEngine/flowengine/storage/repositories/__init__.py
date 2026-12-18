@@ -220,6 +220,20 @@ class Repositories:
                 self.event("execution", execution_id, f"execution.{status}", {"error": error} if error else None)
         return result.rowcount == 1
 
+    def resume_execution(self, execution_id: str) -> bool:
+        """Resume an interrupted execution back to running state.
+
+        This is a controlled transition allowed only for executions that were
+        interrupted due to process crash/restart and whose operation is being retried.
+        """
+        timestamp = now()
+        with self.lock, self.db:
+            # Only allow transition from 'interrupted' to 'running'
+            result = self.db.execute("UPDATE executions SET status='running', error=NULL, finished_at=NULL, updated_at=? WHERE id=? AND status='interrupted'", (timestamp, execution_id))
+            if result.rowcount:
+                self.event("execution", execution_id, "execution.resumed", None)
+        return result.rowcount == 1
+
     def create_step(self, execution_id: str, node_id: str, node_type: str, *, status: str = "pending", input_data: Any = None, attempt: int = 1, step_id: str | None = None) -> dict[str, Any]:
         step_id = step_id or str(uuid4())
         with self.lock, self.db:

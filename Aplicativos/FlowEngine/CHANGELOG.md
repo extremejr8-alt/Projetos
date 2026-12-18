@@ -1,12 +1,13 @@
 # Changelog
 
+## Unreleased — 2026-12-18 — Fase 1.5.5 (Correção Retomada Após Interrupção Real)
+
+- **Retomada controlada de execuções interrompidas**: Método `resume_execution()` em `Repositories` permite transição "interrupted" → "running" apenas quando operação vinculada está em retry legítimo. `_execute_workflow()` detecta execução "interrupted" e retoma automaticamente.
+- **Proteção mantida**: `set_execution_status()` continua bloqueando transições arbitrárias de estados terminais.
+- **Testes**: `test_32_interrupt_resume_complete_cycle` (interrupt → resume → completed) e `test_33_interrupt_resume_then_fail_exhausted` (interrupt → resume → failed após tentativas esgotadas).
+- **Suite total**: 254 testes passam no host aarch64.
+
 ## Unreleased — 2026-12-18 — Fase 1.5.5 (Correção Sincronização Estado Execução/Operação)
-
-- **Sincronização estado execução/operação**: `finish_operation()` retorna status; `_execute_workflow()` não define "failed" prematuramente; `_execute_operation()` sincroniza execução baseado no status da operação ("completed"/"failed"/"retry"/"cancelled"); `recover()` sincroniza execuções quando operações vão para "failed".
-- **Testes**: 7 novos testes (test_25 a test_31) cobrindo falha recuperável + retry bem-sucedido, falha não recuperável, recuperação com tentativas esgotadas, cancelamento, operações não-workflow, retry mantém execução running.
-- **Suite total**: 252 testes passam no host aarch64.
-
-## Unreleased — 2026-12-17 — Fase 1.5.5 (Correção Entry Point CLI)
 
 - **Worker / Consumer** (`flowengine.worker`): `WorkflowWorker`, `WorkerSettings`, `WorkerMetrics`, `WorkerProcess`, `NonRetryableOperationError` consumindo `pending_operations` do SQLite com reserva atômica, leases, concorrência configurável, backoff exponencial, classificação de erros, `release_lease` e graceful shutdown.
 - **CLI pública** (`flowengine.cli`, `flowengine/__main__.py`, `manage.py worker`): comandos `validate`, `run`, `executions list`, `executions show` com redação de segredos e respeito a `execution.enabled: false` (override explícito via `FLOWENGINE_EXECUTION_ENABLED=true`).

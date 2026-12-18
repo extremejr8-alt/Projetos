@@ -71,7 +71,7 @@
 
 - Entry point `flowengine = "flowengine.cli:main"` e `flowengine/__main__.py` validados após reinstalação limpa (`pip install -e .`) em venv isolado no host aarch64 e J4 ARMv7 (`245 passed`, `.venv/bin/flowengine` presente).
 - Worker (`flowengine.worker`) e CLI (`flowengine.cli`) implementados e validados no host aarch64 e J4 ARMv7 (`244 passed`, `MAX_RSS=45.24 MiB`, `execution.enabled: false`).
-- **Correção sincronização estado execução/operação (2026-12-18)**: `finish_operation()` retorna status; `_execute_workflow()` não define "failed" prematuramente; `_execute_operation()` sincroniza execução baseado no status da operação; `recover()` sincroniza execuções quando operações vão para "failed". 7 novos testes (test_25-31). Suite total: **252 testes passam** no host aarch64. J4 ARMv7 em validação.
+- **Correção retomada após interrupção real (2026-12-18)**: `resume_execution()` em `Repositories` permite transição controlada `interrupted → running`; `_execute_workflow()` retoma execuções interrompidas. `test_32` e `test_33` adicionados. Suite total: **254 passed** no host aarch64 e J4 ARMv7 (`armv7l`, Python 3.13.5). Teste real SIGKILL no J4 validado (`pending → running → interrupted → running → completed`, `PRAGMA integrity_check = ok`).
 - **Próximos passos (Fase 1.5.6+)**:
   - Implementação dos nós schema-only (`core.parallel`, `core.merge`, `core.http`, `core.subworkflow`).
   - Integração opcional de disparo assíncrono via API HTTP quando `execution.enabled: true`.

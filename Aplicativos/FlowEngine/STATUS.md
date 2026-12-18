@@ -1,20 +1,16 @@
 # Status
 
-### Correção Sincronização Estado Execução/Operação (2026-12-18)
+### Correção Retomada Após Interrupção Real (2026-12-18)
 
-- **Problema identificado**: `_execute_workflow()` marcava execução como "failed" imediatamente em falha recuperável, mas a operação podia ir para "retry". `set_execution_status()` impede transição de estado terminal → não terminal. `recover()` atualizava operações mas não sincronizava execuções correspondentes.
-- **Correção**:
-  - `finish_operation()` agora retorna o novo status da operação ('completed', 'retry', 'failed')
-  - `_execute_workflow()` NÃO define execução como "failed" em falha; apenas levanta exceção
-  - `_execute_operation()` sincroniza estado da execução baseado no status da operação após `finish_operation()`:
-    - "completed" → execução "completed"
-    - "failed" → execução "failed"
-    - "retry" → execução permanece "running"
-    - "cancelled" → execução "cancelled"
-  - `recover()` sincroniza execuções quando operações vão para "failed" (tentativas esgotadas)
-  - Operações não-"execute_workflow" não afetam execuções
-- **Testes adicionados**: 7 novos testes (test_25 a test_31) cobrindo todos os cenários obrigatórios
-- **Validação**: Host aarch64 (252 passed), J4 ARMv7 em andamento
+- **Problema reproduzido no J4**: Worker interrompido abruptamente (SIGKILL) → `recover()` marca execução como "interrupted" e operação como "retry" → Worker reiniciado processa retry → Operação "completed" mas execução permanece "inconsistentemente" "interrupted".
+- **Causa raiz**: `set_execution_status()` impede transição de estados terminais (incluindo "interrupted") para não terminais ("running"). O worker tentava fazer "interrupted" → "running" → "completed", mas a proteção bloqueava.
+- **Solução arquitetural**:
+  - Adicionado método `resume_execution(execution_id)` em `Repositories` que permite transição **controlada** "interrupted" → "running" (apenas quando operação vinculada está em retry legítimo).
+  - `_execute_workflow()` detecta execução "interrupted" e chama `resume_execution()` antes de rodar o workflow.
+  - Proteção de `set_execution_status()` mantida para evitar reaberturas arbitrárias.
+  - Evento `execution.resumed` registrado para auditoria.
+- **Testes**: `test_32_interrupt_resume_complete_cycle` e `test_33_interrupt_resume_then_fail_exhausted` simulando cenário real de crash-recovery.
+- **Validação**: Host aarch64 (`254 passed`), J4 ARMv7 (`armv7l`, Python 3.13.5: `254 passed` + teste real SIGKILL `pending → running → interrupted → running → completed`, `PRAGMA integrity_check = ok`).
 
 ## Fase 1.5.5 — Worker / Consumer e CLI de Testes (concluída — 2026-12-17)
 

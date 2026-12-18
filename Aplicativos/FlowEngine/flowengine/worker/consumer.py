@@ -300,7 +300,15 @@ class WorkflowWorker:
         workflow = load_workflow_from_content(workflow_yaml, validate_semantics=False)
         context = create_execution_context(workflow, input_data, execution_id=execution_id)
 
-        repo.set_execution_status(execution_id, "running")
+        # Handle resumption of interrupted executions
+        if execution["status"] == "interrupted":
+            # This execution was interrupted (process crash), resume it
+            if not repo.resume_execution(execution_id):
+                raise NonRetryableOperationError(f"Failed to resume interrupted execution '{execution_id}'")
+        else:
+            # Normal start or retry - set to running
+            repo.set_execution_status(execution_id, "running")
+
         result = self._engine.execute_sync(
             workflow,
             input_data,
