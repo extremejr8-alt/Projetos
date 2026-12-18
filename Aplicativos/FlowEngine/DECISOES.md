@@ -147,3 +147,11 @@ A submissão exige `execution.enabled: true`; caso contrário retorna HTTP 409 s
 `Idempotency-Key` identifica a requisição completa: workflow, trigger_type, trigger_data e input_data. Repetições idênticas retornam os registros existentes enquanto a operação estiver pendente, em retry ou processing. Requisições diferentes e chaves finalizadas são rejeitadas.
 
 A criação é atômica com `BEGIN IMMEDIATE`; não foi necessária alteração de schema.
+
+## 2026-12-18 — Fase 1.7: Ciclo de Vida e Operação Controlada do Worker
+
+- **Worker integrado ao Application**: `Application.worker` exposto para que a API possa consultar status e métricas. O Worker não é iniciado automaticamente pela API — deve ser iniciado separadamente via `manage.py worker` ou quando `execution.enabled: true`.
+- **Espera adaptativa**: O loop do Worker agora aumenta o intervalo entre polls quando a fila está vazia (`min_poll_interval` → `max_poll_interval` com `backoff_multiplier`), reduzindo CPU em ambientes idle. O intervalo diminui novamente quando há trabalho.
+- **Observabilidade via API**: Novo endpoint `/api/v1/worker/status` expõe métricas do Worker (operations_processed/completed/failed/retried, lease_claims/waits, timestamps). O endpoint retorna `running: false` quando Worker não está attached.
+- **Encerramento gracioso**: `WorkerProcess` captura SIGTERM/SIGINT e chama `worker.stop()`, que libera leases e encerra o loop cooperative.
+- **execution.enabled: false** mantido como padrão. O Worker só executa quando explicitamente habilitado via config ou variável de ambiente.

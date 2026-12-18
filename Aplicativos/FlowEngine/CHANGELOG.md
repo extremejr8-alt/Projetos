@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased — 2026-12-18 — Fase 1.5.6 (Persistência Incremental, Retomada Inteligente e Cancelamento Persistente)
+## Unreleased — 2026-12-18 — Fase 1.7 (Ciclo de Vida e Operação Controlada do Worker)
+
+- **Integração ciclo de vida**: `Application.worker` exposto para consulta via API.
+- **Endpoint observabilidade**: `GET /api/v1/worker/status` retorna `worker_id`, `running` e métricas detalhadas (`operations_processed`, `operations_completed`, `operations_failed`, `operations_retried`, `lease_claims`, `lease_waits`, `started_at`, `last_operation_at`).
+- **Espera adaptativa**: `WorkerSettings` agora tem `min_poll_interval` (default 0.1s), `max_poll_interval` (default 5.0s) e `backoff_multiplier` (default 1.5). O loop do worker aumenta o intervalo quando a fila está vazia, reduzindo CPU em idle.
+- **Encerramento gracioso**: `WorkerProcess._signal_handler` captura SIGTERM/SIGINT e chama `worker.stop()`.
+- **Testes**: 15 novos testes em `tests/test_worker_lifecycle.py`; suite total **277 passed** no host aarch64 (Python 3.14.11).
+- **Compatibilidade**: Python 3.11+, ARMv7/ARM64/x86_64; `execution.enabled: false` mantido por padrão.
+
+## Unreleased — 2026-12-18 — Fase 1.6 (API de execução e fila persistente)
 
 - **Persistência incremental por nó**: `WorkflowEngine._execute_step_and_persist()` grava cada step em `execution_steps` antes (`running`) e imediatamente após (`completed`/`failed`/`cancelled`) sua execução.
 - **Retomada inteligente**: `WorkflowWorker._execute_workflow()` carrega steps `completed` existentes e `WorkflowEngine.execute_sync()` restaura `node_results` e arestas ativas (incluindo branching de `core.condition`) sem re-executar etapas concluídas.

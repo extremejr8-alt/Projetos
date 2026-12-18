@@ -12,7 +12,15 @@ Etapas planejadas; nenhuma funcionalidade posterior à estrutura inicial é cons
 
 Critérios, escopo e ordem poderão ser ajustados com evidências e decisões futuras.
 
-## Fase 1.5.5 — Worker / Consumer e CLI de Testes (concluída)
+## Fase 1.7 — Ciclo de Vida e Operação Controlada do Worker (concluída)
+
+- `Application.worker` exposto para integração API.
+- Endpoint `GET /api/v1/worker/status` com métricas e status.
+- Espera adaptativa (`min_poll_interval`, `max_poll_interval`, `backoff_multiplier`) para reduzir CPU em idle.
+- Encerramento gracioso via SIGTERM/SIGINT.
+- 15 novos testes em `tests/test_worker_lifecycle.py`; suite completa **277 passed**.
+
+## Fase 1.6 — API de execução e fila persistente (concluída)
 
 - `flowengine.worker`: `WorkflowWorker` consome `pending_operations` do SQLite com reserva atômica (`claim_operation`), controle de leases, concorrência configurável, backoff exponencial, classificação de erros recuperáveis/não recuperáveis, `release_lease` e graceful shutdown.
 - `flowengine.cli` / `flowengine/__main__.py` / `manage.py worker`:

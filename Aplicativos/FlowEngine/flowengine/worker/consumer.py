@@ -30,24 +30,32 @@ class WorkerSettings:
         worker_id: str | None = None,
         max_concurrent: int = 1,
         poll_interval: float = 0.5,
+        min_poll_interval: float = 0.1,
+        max_poll_interval: float = 5.0,
+        backoff_multiplier: float = 1.5,
         lease_seconds: int = 60,
         initial_delay: int = 2,
         max_delay: int = 300,
-        backoff_multiplier: int = 2,
     ):
         if max_concurrent < 1:
             raise ValueError("max_concurrent must be >= 1")
         if poll_interval <= 0:
             raise ValueError("poll_interval must be > 0")
+        if min_poll_interval <= 0:
+            raise ValueError("min_poll_interval must be > 0")
+        if max_poll_interval < min_poll_interval:
+            raise ValueError("max_poll_interval must be >= min_poll_interval")
         if lease_seconds < 1:
             raise ValueError("lease_seconds must be >= 1")
         self.worker_id = worker_id or f"worker-{os.getpid()}"
         self.max_concurrent = max_concurrent
         self.poll_interval = poll_interval
+        self.min_poll_interval = min_poll_interval
+        self.max_poll_interval = max_poll_interval
+        self.backoff_multiplier = backoff_multiplier
         self.lease_seconds = lease_seconds
         self.initial_delay = initial_delay
         self.max_delay = max_delay
-        self.backoff_multiplier = backoff_multiplier
 
 
 @dataclass
@@ -131,13 +139,16 @@ class WorkflowWorker:
         return True
 
     def _run_loop(self) -> None:
-        """Main consumption loop."""
+        """Main consumption loop with adaptive polling."""
         logger.info(
-            "Worker %s entering loop (max_concurrent=%d, poll_interval=%.2fs)",
+            "Worker %s entering loop (max_concurrent=%d, poll_interval=%.2fs, adaptive)",
             self.worker_id,
             self._settings.max_concurrent,
             self._settings.poll_interval,
         )
+
+        current_interval = self._settings.poll_interval
+        consecutive_empty = 0
 
         try:
             while not self._stop_requested.is_set():
@@ -153,8 +164,21 @@ class WorkflowWorker:
                 if self._stop_requested.is_set():
                     break
 
-                if not processed:
-                    self._stop_requested.wait(timeout=self._settings.poll_interval)
+                # Adaptive polling: increase wait when queue is empty, decrease when active
+                if processed:
+                    consecutive_empty = 0
+                    current_interval = max(
+                        self._settings.min_poll_interval,
+                        current_interval / self._settings.backoff_multiplier,
+                    )
+                else:
+                    consecutive_empty += 1
+                    current_interval = min(
+                        self._settings.max_poll_interval,
+                        current_interval * self._settings.backoff_multiplier,
+                    )
+
+                self._stop_requested.wait(timeout=current_interval)
         finally:
             self._running.clear()
             logger.info("Worker %s stopped: %s", self.worker_id, self._shutdown_reason)

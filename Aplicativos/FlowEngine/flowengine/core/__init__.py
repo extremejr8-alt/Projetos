@@ -27,6 +27,7 @@ class Application:
         self.database: DatabaseManager | None = None
         self.logger = logging.getLogger("flowengine")
         self._stopped = False
+        self.worker: "WorkflowWorker | None" = None  # Phase 1.7: worker instance for API integration
 
     def start(self) -> None:
         if self.state is LifecycleState.RUNNING:

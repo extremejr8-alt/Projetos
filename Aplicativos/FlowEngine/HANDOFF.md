@@ -1,6 +1,22 @@
 # Handoff — 2026-12-18
 
-## Fase 1.5.6 — Persistência Incremental, Retomada Inteligente e Cancelamento Persistente
+## Fase 1.7 — Ciclo de Vida e Operação Controlada do Worker (2026-12-18)
+
+- **Branch**: `feature/flowengine-phase1.7` (criada a partir de `feature/flowengine-phase1.6`, commit `7ad6db7`).
+- **Módulos alterados**:
+  - `flowengine/core/__init__.py`: adicionado `worker` property na `Application` para integração com API.
+  - `flowengine/api/__init__.py`: novo endpoint `GET /api/v1/worker/status` com métricas e status.
+  - `flowengine/worker/consumer.py`: `WorkerSettings` agora inclui `min_poll_interval`, `max_poll_interval`, `backoff_multiplier`; `_run_loop()` implementa espera adaptativa.
+  - `flowengine/config/__init__.py`: configurações existentes mantidas.
+- **Testes**: 15 novos em `tests/test_worker_lifecycle.py` (lifecycle, signals, concorrência, recovery, exceptions, polling, métricas).
+- **Validação host (Python 3.14.11)**: `277 passed`, `pip check` limpo, `compileall` limpo, `execution.enabled: false`.
+- **Uso**:
+  - Iniciar: `python manage.py worker` (com `execution.enabled: true`) ou via API.
+  - Status: `curl http://127.0.0.1:8000/api/v1/worker/status`.
+  - Encerrar: `SIGTERM`/`SIGINT` ou `worker.stop()`.
+- **Próxima fase**: avaliação de cancelamento coordenado operação+execução, observabilidade adicional, autenticação antes de exposição além de loopback.
+
+## Fase 1.6 — API de execução e fila persistente
 
 - **Implementado**:
   - `flowengine/runtime/engine.py`: `_execute_step_and_persist()`, `execute_sync(..., repo, attempt, completed_steps)` com persistência por nó, skip de steps já concluídos (restaurando `node_results` e `branch` de `core.condition`), e verificação de cancelamento persistido no DB antes de cada nó.

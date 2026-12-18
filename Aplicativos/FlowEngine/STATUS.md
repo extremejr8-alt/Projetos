@@ -1,6 +1,44 @@
 # Status
 
-## Fase 1.5.6 — Persistência Incremental, Retomada Inteligente e Cancelamento Persistente ✅ CONCLUÍDA E HOMOLOGADA (2026-12-18)
+## Fase 1.7 — Ciclo de Vida e Operação Controlada do Worker ✅ CONCLUÍDA (2026-12-18)
+
+- **Integração com ciclo de vida**: `Application.worker` exposto para integração API, inicialização controlada do Worker junto ao processo principal quando habilitado via `execution.enabled: true`.
+- **Encerramento gracioso**: `WorkflowWorker` responde a `SIGTERM`/`SIGINT` via `WorkerProcess._signal_handler()`, liberando leases e encerrando gracefully.
+- **Espera adaptativa**: `WorkerSettings` agora inclui `min_poll_interval`, `max_poll_interval` e `backoff_multiplier`. O loop do Worker aumenta o intervalo entre polls quando a fila está vazia (até `max_poll_interval`), reduzindo consumo de CPU em idle.
+- **Observabilidade**: Novo endpoint `GET /api/v1/worker/status` expõe `worker_id`, `running`, e métricas (`operations_processed`, `operations_completed`, `operations_failed`, `operations_retried`, `lease_claims`, `lease_waits`, `started_at`, `last_operation_at`).
+- **Prevenção de duplicação**: operações são processadas apenas uma vez (lease atômico + idempotency keys).
+- **Testes**: 15 novos testes em `tests/test_worker_lifecycle.py` cobrindo lifecycle, signals, concorrência, recovery, exceptions, polling e métricas.
+- **Validação host (Python 3.14.11)**: `277 passed`, `pip check` limpo, `compileall` limpo, `execution.enabled: false` mantido.
+- **Compatibilidade**: Python 3.11+, ARMv7/ARM64/x86_64, sem deps novas.
+
+### Como iniciar o Worker
+
+```bash
+# Via manage.py (executa Worker em modo processo)
+python manage.py worker
+
+# ou via CLI com execution habilitado
+FLOWENGINE_EXECUTION_ENABLED=true python -m flowengine run workflow.yaml
+```
+
+### Como consultar status
+
+```bash
+# Via API (quando API estiver rodando)
+curl http://127.0.0.1:8000/api/v1/worker/status
+
+# Via CLI
+python manage.py status
+```
+
+### Como encerrar
+
+```bash
+# SIGTERM ou SIGINT (enviado automaticamente pelo sistema)
+kill <worker_pid>
+```
+
+## Fase 1.6 — API de execução e fila persistente ✅ CONCLUÍDA (2026-12-18)
 
 - **Persistência incremental de steps**: `WorkflowEngine._execute_step_and_persist()` cria registro em `execution_steps` com status `running` antes da execução de cada nó e persiste `completed`/`failed`/`cancelled` (e `skipped` via marcador `{"skipped": true}`) imediatamente após cada nó.
 - **Retomada inteligente com skip de etapas concluídas**: `WorkflowWorker._execute_workflow()` carrega `list_steps(execution_id)` e repassa `completed_steps` para `WorkflowEngine.execute_sync()`, que restaura `node_results` no `ExecutionContext` e reativa arestas de saída (incluindo `branch` de `core.condition`) sem re-executar nós concluídos.

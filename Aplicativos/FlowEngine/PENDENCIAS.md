@@ -1,6 +1,13 @@
 # Pendências
 
-## Fase 1.5.2 — Integração Loader/Validator com API e Persistência (concluída no host aarch64)
+## Fase 1.7 — Ciclo de Vida e Operação Controlada do Worker ✅ CONCLUÍDA (2026-12-18)
+
+- **Implementado**: integração ciclo de vida, endpoint `/api/v1/worker/status`, espera adaptativa, encerramento graciano.
+- **Testes**: 15 novos em `tests/test_worker_lifecycle.py`; suite total **277 passed** no host.
+- **Validação J4 ARMv7**: pendente (requer execução no dispositivo real).
+- **Próxima evolução**: cancelamento coordenado operação+execução, observabilidade avançada, autenticação.
+
+## Fase 1.5.2 — Integração Loader/Validator com API e Persistência
 
 - Endpoints REST: `POST/GET/PUT/DELETE /api/v1/workflows`, `POST /api/v1/workflows/validate`, `GET /api/v1/workflows/schema` implementados.
 - Validação obrigatória em criação/atualização: sintática, estrutural e semântica antes de persistir.

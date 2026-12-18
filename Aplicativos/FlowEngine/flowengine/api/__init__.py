@@ -266,4 +266,29 @@ def create_app(application: Application | None = None) -> FastAPI:
         result["database_ok"] = int(app_state.database.check())
         return result
 
+    # Worker lifecycle endpoint (Phase 1.7)
+    @api.get("/api/v1/worker/status")
+    def worker_status():
+        """Get worker status and metrics if worker is running."""
+        if app_state.worker is None:
+            return {
+                "running": False,
+                "worker_id": None,
+                "metrics": None,
+            }
+        return {
+            "running": app_state.worker.is_running,
+            "worker_id": app_state.worker.worker_id,
+            "metrics": {
+                "operations_processed": app_state.worker.metrics.operations_processed,
+                "operations_completed": app_state.worker.metrics.operations_completed,
+                "operations_failed": app_state.worker.metrics.operations_failed,
+                "operations_retried": app_state.worker.metrics.operations_retried,
+                "lease_claims": app_state.worker.metrics.lease_claims,
+                "lease_waits": app_state.worker.metrics.lease_waits,
+                "started_at": app_state.worker.metrics.started_at,
+                "last_operation_at": app_state.worker.metrics.last_operation_at,
+            },
+        }
+
     return api
