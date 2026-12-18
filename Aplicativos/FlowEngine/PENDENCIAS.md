@@ -116,3 +116,15 @@
 - SQLite WAL passou neste filesystem Linux local; Android shared storage não recomendado, usar `$HOME` privado e validar locks após reinício no telefone.
 - Termux/Debian, `runit` e `systemd` podem não estar instalados; selecionar supervisor conforme ambiente real.
 - Atualização segura requer backup, parar serviço e impedir duas instâncias; procedimento documentado no README.
+
+## Fase 1.6 — Integração API e Worker
+
+- Implementação e testes J4 concluídos: 262 testes aprovados.
+- API cria execução e operação de fila atomicamente e responde HTTP 202.
+- Idempotência da requisição completa validada; conflitos e chaves finalizadas rejeitados.
+- API desabilitada retorna 409 sem gravações.
+- Integração API→SQLite→Worker validada em banco temporário.
+- `execution.enabled: false` permanece padrão.
+- Sem alterações de schema.
+- Pendente: commit/push e homologação final da branch.
+- Próxima evolução: avaliar cancelamento coordenado da operação enfileirada e execução, observabilidade de submissões e autenticação antes de qualquer exposição além de loopback.

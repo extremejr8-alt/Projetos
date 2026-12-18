@@ -137,3 +137,13 @@ Manter DB em filesystem privado do Debian/Termux; não presumir lock/WAL correto
 ## 2026-12-15 — Lifespan e health readiness
 
 Uma instância `Application` coordena configuração, logging e banco. FastAPI lifespan chama os mesmos métodos; `/health` verifica aplicação e banco, enquanto `/api/v1/system/info` expõe apenas nome, versão e estado.
+
+## 2026-12-18 — Submissão de execução pela API
+
+A API não executa workflows diretamente. `POST /api/v1/executions` registra execution e operação `execute_workflow` na mesma transação SQLite e responde HTTP 202. O Worker é o único consumidor e executor da fila.
+
+A submissão exige `execution.enabled: true`; caso contrário retorna HTTP 409 sem gravações. O padrão de produção permanece `false`.
+
+`Idempotency-Key` identifica a requisição completa: workflow, trigger_type, trigger_data e input_data. Repetições idênticas retornam os registros existentes enquanto a operação estiver pendente, em retry ou processing. Requisições diferentes e chaves finalizadas são rejeitadas.
+
+A criação é atômica com `BEGIN IMMEDIATE`; não foi necessária alteração de schema.

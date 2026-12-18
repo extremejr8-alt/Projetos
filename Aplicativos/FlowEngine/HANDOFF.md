@@ -290,3 +290,29 @@ Arquivo: `Aplicativos/FlowEngine/j4_validation_script.sh`
 ## Segurança
 
 `execution.enabled` deve continuar `false`; API sem autenticação fica restrita a loopback. Não publicar credenciais, arquivos locais de DB/log/cache/venv ou dados de produção.
+
+## Handoff — Fase 1.6 (2026-12-18)
+
+Branch local: `feature/flowengine-phase1.6`.
+
+Implementação:
+- API de execução integrada à fila persistente.
+- Repository `create_execution_with_operation()` cria execução, operação, chave de idempotência e eventos em uma única transação `BEGIN IMMEDIATE`.
+- API retorna 202 e aceita `Idempotency-Key`.
+- Configuração desabilitada retorna 409 sem gravações.
+- Worker consome a operação criada pela API.
+
+Validação J4 ARMv7 / Debian PRoot / Python 3.13.5:
+- 262 testes passaram em 86,79s.
+- Testes específicos de idempotência e integração API→Worker passaram.
+- `pip check`, compileall e `git diff --check` sem erros.
+- `execution.enabled: false` mantido.
+- Nenhuma migration ou mudança de schema.
+- Banco de produção `data/flowengine.db` não foi acessado.
+- Avisos não bloqueantes: Pydantic `schema` e Starlette TestClient/HTTPX.
+
+Estado pendente:
+- Atualizar documentação e revisar diff final.
+- Confirmar integridade SQLite somente em DB temporário.
+- Executar auditoria final Git, commit e push para `feature/flowengine-phase1.6`.
+- Não fazer merge para `main` sem autorização explícita.

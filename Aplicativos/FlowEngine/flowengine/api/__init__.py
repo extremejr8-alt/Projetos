@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 import yaml
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from flowengine.core import Application
@@ -202,10 +202,26 @@ def create_app(application: Application | None = None) -> FastAPI:
         if not deleted:
             raise HTTPException(status_code=404, detail="Workflow not found")
 
-    @api.post("/api/v1/executions", status_code=201)
-    def create_execution(data: ExecutionInput):
+    @api.post("/api/v1/executions", status_code=202)
+    def create_execution(
+        data: ExecutionInput,
+        idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    ):
+        if app_state.settings is None or not app_state.settings.execution.enabled:
+            raise HTTPException(
+                status_code=409,
+                detail="Workflow execution is disabled in configuration",
+            )
         try:
-            return repositories().create_execution(data.workflow_id, trigger_type=data.trigger_type, trigger_data=data.trigger_data, input_data=data.input_data, execution_id=data.id)
+            return repositories().create_execution_with_operation(
+                data.workflow_id,
+                trigger_type=data.trigger_type,
+                trigger_data=data.trigger_data,
+                input_data=data.input_data,
+                execution_id=data.id,
+                idempotency_key=idempotency_key,
+                max_attempts=app_state.settings.execution.retry.max_attempts,
+            )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Workflow not found") from exc
         except ValueError as exc:

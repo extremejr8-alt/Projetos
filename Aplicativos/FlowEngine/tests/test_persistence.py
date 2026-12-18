@@ -15,6 +15,7 @@ from flowengine.core import Application
 from flowengine.storage import DatabaseManager
 from flowengine.storage.migrations import apply, current_version
 from flowengine.storage.repositories import Repositories
+from flowengine.worker import WorkerSettings, WorkflowWorker
 
 
 # Valid workflow definitions for testing (compatible with Phase 1.5.1 schema)
@@ -165,6 +166,51 @@ def test_idempotency_claim_lease_retry_exhaustion_and_concurrency(tmp_path):
         assert len(claims) == 1
 
 
+
+
+def test_create_execution_with_operation_idempotency_contract(tmp_path):
+    with DatabaseManager(tmp_path / "execution-idempotency.db") as db:
+        repo = db.repositories
+        repo.create_workflow("wf", MINIMAL_WORKFLOW_YAML, workflow_id="wf")
+
+        kwargs = {
+            "trigger_type": "webhook",
+            "trigger_data": {"source": "sensor-a"},
+            "input_data": {"value": 10},
+            "idempotency_key": "execution-key",
+        }
+
+        first = repo.create_execution_with_operation("wf", **kwargs)
+        duplicate = repo.create_execution_with_operation("wf", **kwargs)
+
+        assert duplicate["execution"]["id"] == first["execution"]["id"]
+        assert duplicate["operation"]["id"] == first["operation"]["id"]
+
+        variations = [
+            {"trigger_type": "manual", "trigger_data": {"source": "sensor-a"}, "input_data": {"value": 10}},
+            {"trigger_type": "webhook", "trigger_data": {"source": "sensor-b"}, "input_data": {"value": 10}},
+            {"trigger_type": "webhook", "trigger_data": {"source": "sensor-a"}, "input_data": {"value": 11}},
+        ]
+
+        for variation in variations:
+            with pytest.raises(ValueError, match="different request"):
+                repo.create_execution_with_operation(
+                    "wf", **{**variation, "idempotency_key": "execution-key"}
+                )
+
+        repo.update_workflow("wf", enabled=False)
+        repeated = repo.create_execution_with_operation("wf", **kwargs)
+        assert repeated["execution"]["id"] == first["execution"]["id"]
+
+        claimed = repo.claim_operation("idempotency-test-worker")
+        assert claimed is not None
+        assert claimed["id"] == first["operation"]["id"]
+        assert repo.finish_operation(claimed["id"])
+
+        with pytest.raises(ValueError, match="already finalized"):
+            repo.create_execution_with_operation("wf", **kwargs)
+
+
 def test_recovery_interruption_preserves_external_operation_and_metrics(tmp_path):
     with DatabaseManager(tmp_path / "recover.db") as db:
         repo = db.repositories
@@ -189,7 +235,7 @@ def test_recovery_interruption_preserves_external_operation_and_metrics(tmp_path
 
 def test_api_workflow_execution_pagination_and_metrics(tmp_path):
     config = tmp_path / "settings.yaml"
-    config.write_text(f"storage:\n  sqlite_path: '{tmp_path / 'api.db'}'\nlogging:\n  file_path: '{tmp_path / 'app.log'}'\n", encoding="utf-8")
+    config.write_text(f"storage:\n  sqlite_path: '{tmp_path / 'api.db'}'\nlogging:\n  file_path: '{tmp_path / 'app.log'}'\nexecution:\n  enabled: true\n", encoding="utf-8")
     with TestClient(create_app(Application(config, base_dir=tmp_path))) as client:
         response = client.post("/api/v1/workflows", json={"id":"wf","name":"demo","definition_yaml": MINIMAL_WORKFLOW_YAML})
         assert response.status_code == 201
@@ -197,9 +243,14 @@ def test_api_workflow_execution_pagination_and_metrics(tmp_path):
         assert client.get("/api/v1/workflows?limit=1").json()[0]["id"] == "wf"
         assert client.get("/api/v1/workflows?limit=0").status_code == 422
         execution = client.post("/api/v1/executions", json={"workflow_id":"wf","input_data":{"a":1}})
-        assert execution.status_code == 201
-        eid = execution.json()["id"]
-        assert client.get("/api/v1/executions?status=pending").json()[0]["id"] == eid
+        assert execution.status_code == 202
+        execution_body = execution.json()
+        eid = execution_body["execution"]["id"]
+        assert execution_body["execution"]["status"] == "queued"
+        assert execution_body["operation"]["operation_type"] == "execute_workflow"
+        assert execution_body["operation"]["status"] == "pending"
+        assert client.get("/api/v1/executions?status=queued").json()[0]["id"] == eid
+        assert client.get("/api/v1/operations?status=pending").json()[0]["execution_id"] == eid
         assert client.get("/api/v1/executions?status=completed").json() == []
         assert client.get("/api/v1/executions?limit=1&offset=1").json() == []
         assert client.get("/api/v1/executions?limit=101").status_code == 422
@@ -207,6 +258,98 @@ def test_api_workflow_execution_pagination_and_metrics(tmp_path):
         assert client.post(f"/api/v1/executions/{eid}/cancel").status_code == 409
         metrics = client.get("/api/v1/system/metrics").json()
         assert metrics["workflows"] == 1 and metrics["schema_version"] == 1
+
+
+
+
+def test_api_execution_is_consumed_and_completed_by_worker(tmp_path):
+    config = tmp_path / "settings-worker.yaml"
+    config.write_text(
+        f"""storage:
+  sqlite_path: '{tmp_path / 'worker-api.db'}'
+logging:
+  file_path: '{tmp_path / 'worker-api.log'}'
+execution:
+  enabled: true
+""",
+        encoding="utf-8",
+    )
+
+    application = Application(config, base_dir=tmp_path)
+
+    with TestClient(create_app(application)) as client:
+        workflow = client.post(
+            "/api/v1/workflows",
+            json={
+                "id": "api-worker-wf",
+                "name": "API Worker",
+                "definition_yaml": MINIMAL_WORKFLOW_YAML,
+            },
+        )
+        assert workflow.status_code == 201
+
+        response = client.post(
+            "/api/v1/executions",
+            json={"workflow_id": "api-worker-wf", "input_data": {"source": "api"}},
+        )
+        assert response.status_code == 202
+
+        body = response.json()
+        execution_id = body["execution"]["id"]
+        operation_id = body["operation"]["id"]
+
+        assert body["execution"]["status"] == "queued"
+        assert body["operation"]["status"] == "pending"
+
+        worker = WorkflowWorker(
+            application.database,
+            settings=WorkerSettings(worker_id="isolated-api-test-worker"),
+        )
+        assert worker.process_once() is True
+
+        execution = application.database.repositories.get_execution(execution_id)
+        operation = application.database.connection.execute(
+            "SELECT * FROM pending_operations WHERE id=?", (operation_id,)
+        ).fetchone()
+
+        assert execution["status"] == "completed"
+        assert operation["status"] == "completed"
+        assert execution["input_data"] == {"source": "api"}
+
+
+def test_api_execution_disabled_returns_conflict_without_writes(tmp_path):
+    config = tmp_path / "settings-disabled.yaml"
+    config.write_text(
+        f"""storage:
+  sqlite_path: '{tmp_path / 'disabled-api.db'}'
+logging:
+  file_path: '{tmp_path / 'disabled-api.log'}'
+""",
+        encoding="utf-8",
+    )
+
+    application = Application(config, base_dir=tmp_path)
+
+    with TestClient(create_app(application)) as client:
+        workflow = client.post(
+            "/api/v1/workflows",
+            json={
+                "id": "disabled-wf",
+                "name": "Disabled",
+                "definition_yaml": MINIMAL_WORKFLOW_YAML,
+            },
+        )
+        assert workflow.status_code == 201
+
+        response = client.post(
+            "/api/v1/executions",
+            json={"workflow_id": "disabled-wf"},
+        )
+        assert response.status_code == 409
+
+        repo = application.database.repositories
+        assert repo.list_executions() == []
+        assert repo.list_operations() == []
 
 
 def test_recovery_survives_process_restart(tmp_path):
@@ -301,17 +444,33 @@ def test_api_workflow_delete_endpoint(tmp_path):
 def test_api_workflow_delete_with_executions_fails(tmp_path):
     """Test that workflow with executions cannot be deleted."""
     config = tmp_path / "settings.yaml"
-    config.write_text(f"storage:\n  sqlite_path: '{tmp_path / 'api.db'}'\nlogging:\n  file_path: '{tmp_path / 'app.log'}'\n", encoding="utf-8")
+    config.write_text(
+        f"""storage:
+  sqlite_path: '{tmp_path / 'api.db'}'
+logging:
+  file_path: '{tmp_path / 'app.log'}'
+execution:
+  enabled: true
+""",
+        encoding="utf-8",
+    )
     with TestClient(create_app(Application(config, base_dir=tmp_path))) as client:
-        # Create a workflow
-        response = client.post("/api/v1/workflows", json={"id": "wf-with-exec", "name": "With Execution", "definition_yaml": VALID_WORKFLOW_YAML})
+        response = client.post(
+            "/api/v1/workflows",
+            json={
+                "id": "wf-with-exec",
+                "name": "With Execution",
+                "definition_yaml": VALID_WORKFLOW_YAML,
+            },
+        )
         assert response.status_code == 201
 
-        # Create an execution
-        response = client.post("/api/v1/executions", json={"workflow_id": "wf-with-exec", "input_data": {"x": 1}})
-        assert response.status_code == 201
+        response = client.post(
+            "/api/v1/executions",
+            json={"workflow_id": "wf-with-exec", "input_data": {"x": 1}},
+        )
+        assert response.status_code == 202
 
-        # Try to delete - should fail with 409
         response = client.delete("/api/v1/workflows/wf-with-exec")
         assert response.status_code == 409
         assert "executions" in response.json()["detail"].lower()

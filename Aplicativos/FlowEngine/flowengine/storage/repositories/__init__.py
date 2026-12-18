@@ -194,6 +194,186 @@ class Repositories:
                 self.event("execution", execution_id, "execution.created", {"workflow_id": workflow_id, "workflow_version": workflow["version"]})
             return self.get_execution(execution_id)  # type: ignore[return-value]
 
+    def create_execution_with_operation(
+        self,
+        workflow_id: str,
+        *,
+        trigger_type: str = "manual",
+        trigger_data: Any = None,
+        input_data: Any = None,
+        execution_id: str | None = None,
+        idempotency_key: str | None = None,
+        max_attempts: int = 5,
+    ) -> dict[str, Any]:
+        """Atomically create a queued execution and its worker operation."""
+        if max_attempts < 1:
+            raise ValueError("max_attempts must be >= 1")
+        if idempotency_key is not None:
+            idempotency_key = idempotency_key.strip()
+            if not idempotency_key or len(idempotency_key) > 255:
+                raise ValueError("idempotency_key must contain 1 to 255 characters")
+
+        payload = {
+            "workflow_id": workflow_id,
+            "trigger_type": trigger_type,
+            "trigger_data": trigger_data,
+            "input_data": input_data if input_data is not None else {},
+        }
+
+        with self.lock:
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                workflow = self.db.execute(
+                    "SELECT * FROM workflows WHERE id=?", (workflow_id,)
+                ).fetchone()
+                if workflow is None:
+                    raise KeyError("workflow not found")
+                if idempotency_key:
+                    existing_key = self.db.execute(
+                        "SELECT operation_type, execution_id FROM idempotency_keys "
+                        "WHERE idempotency_key=?",
+                        (idempotency_key,),
+                    ).fetchone()
+
+                    if existing_key:
+                        if existing_key["operation_type"] != "execute_workflow":
+                            raise ValueError(
+                                "idempotency key already belongs to a different operation"
+                            )
+
+                        existing_execution = self.db.execute(
+                            "SELECT * FROM executions WHERE id=?",
+                            (existing_key["execution_id"],),
+                        ).fetchone()
+                        existing_operation = self.db.execute(
+                            "SELECT * FROM pending_operations "
+                            "WHERE idempotency_key=?",
+                            (idempotency_key,),
+                        ).fetchone()
+
+                        if (
+                            existing_execution is None
+                            or existing_operation is None
+                            or existing_execution["workflow_id"] != workflow_id
+                            or (
+                                execution_id is not None
+                                and existing_execution["id"] != execution_id
+                            )
+                            or load(existing_operation["payload"]) != payload
+                        ):
+                            raise ValueError(
+                                "idempotency key already belongs to a different request"
+                            )
+
+                        if existing_operation["status"] not in {
+                            "pending", "retry", "processing"
+                        }:
+                            raise ValueError(
+                                "idempotency key already finalized; reconcile before reuse"
+                            )
+
+                        self.db.commit()
+                        return {
+                            "execution": row_dict(existing_execution),
+                            "operation": dict(existing_operation),
+                        }
+
+                if not workflow["enabled"]:
+                    raise ValueError("workflow is disabled")
+
+                new_execution_id = execution_id or str(uuid4())
+                operation_id = str(uuid4())
+                timestamp = now()
+
+                self.db.execute(
+                    "INSERT INTO executions "
+                    "(id,workflow_id,workflow_version,status,trigger_type,"
+                    "trigger_data,input_data,created_at,updated_at) "
+                    "VALUES(?,?,?,?,?,?,?,?,?)",
+                    (
+                        new_execution_id,
+                        workflow_id,
+                        workflow["version"],
+                        "queued",
+                        trigger_type,
+                        dump(trigger_data) if trigger_data is not None else None,
+                        dump(input_data) if input_data is not None else None,
+                        timestamp,
+                        timestamp,
+                    ),
+                )
+
+                if idempotency_key:
+                    self.db.execute(
+                        "INSERT INTO idempotency_keys "
+                        "(idempotency_key,operation_type,execution_id,step_id,"
+                        "status,created_at,updated_at) "
+                        "VALUES(?,?,?,?,?,?,?)",
+                        (
+                            idempotency_key,
+                            "execute_workflow",
+                            new_execution_id,
+                            None,
+                            "pending",
+                            timestamp,
+                            timestamp,
+                        ),
+                    )
+
+                self.db.execute(
+                    "INSERT INTO pending_operations "
+                    "(id,execution_id,step_id,operation_type,payload,status,"
+                    "max_attempts,next_retry_at,idempotency_key,created_at,updated_at) "
+                    "VALUES(?,?,NULL,?,?,'pending',?,?,?,?,?)",
+                    (
+                        operation_id,
+                        new_execution_id,
+                        "execute_workflow",
+                        dump(payload),
+                        max_attempts,
+                        timestamp,
+                        idempotency_key,
+                        timestamp,
+                        timestamp,
+                    ),
+                )
+
+                self.event(
+                    "execution",
+                    new_execution_id,
+                    "execution.created",
+                    {"workflow_id": workflow_id, "workflow_version": workflow["version"]},
+                )
+                self.event(
+                    "execution",
+                    new_execution_id,
+                    "execution.queued",
+                    {"operation_id": operation_id},
+                )
+                self.event(
+                    "operation",
+                    operation_id,
+                    "operation.queued",
+                    {"type": "execute_workflow"},
+                )
+
+                execution = self.db.execute(
+                    "SELECT * FROM executions WHERE id=?", (new_execution_id,)
+                ).fetchone()
+                operation = self.db.execute(
+                    "SELECT * FROM pending_operations WHERE id=?", (operation_id,)
+                ).fetchone()
+
+                self.db.commit()
+                return {
+                    "execution": row_dict(execution),
+                    "operation": dict(operation),
+                }
+
+            except Exception:
+                self.db.rollback()
+                raise
+
     def get_execution(self, execution_id: str) -> dict[str, Any] | None:
         with self.lock:
             return row_dict(self.db.execute("SELECT * FROM executions WHERE id=?", (execution_id,)).fetchone())

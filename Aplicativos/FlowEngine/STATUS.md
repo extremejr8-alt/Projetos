@@ -225,3 +225,16 @@
 - Nenhum teste executado no Samsung J4 Plus. Instalação/upgrade documentados no README como procedimento não validado no dispositivo.
 - Proposta para status/processo: supervisor nativo por SO e health endpoint; sem implementação nesta fase.
 - Nenhuma funcionalidade de workflows, plugins ou integrações implementada.
+
+## Fase 1.6 — API de execução e fila persistente (2026-12-18)
+
+- `POST /api/v1/executions` agora cria execução e operação `execute_workflow` atomicamente na fila SQLite.
+- Resposta HTTP 202 com execução e operação; estados iniciais `queued` e `pending`.
+- Suporte ao header `Idempotency-Key`, com comparação de workflow, trigger_type, trigger_data e input_data; conflitos e reutilização de chaves finalizadas são rejeitados.
+- Repetição válida retorna a execução/operação existentes mesmo se o workflow for desabilitado posteriormente.
+- Execução desabilitada por configuração retorna HTTP 409 sem gravar registros.
+- Worker consome operação criada pela API e conclui execução em teste de integração isolado.
+- J4 ARMv7, Debian PRoot, Python 3.13.5: 262 testes passaram em 86,79s. `pip check`, compileall e `git diff --check` limpos.
+- `execution.enabled: false` preservado. Nenhuma migration/schema adicionada. Banco de produção não acessado.
+- Avisos existentes: campo Pydantic `schema` e depreciação Starlette TestClient/HTTPX.
+- Commit e push da Fase 1.6 ainda pendentes.

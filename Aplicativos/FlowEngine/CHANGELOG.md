@@ -195,3 +195,14 @@
 - Smoke SQLite isolado validou migration/schema v1, CRUD e versionamento, execution/step, retry, idempotência, recovery e `integrity_check=ok`. Live server loopback 127.0.0.1:18763 health/info HTTP 200, bind externo recusado, graceful SIGTERM. Idle RSS ~29–30 MiB; pytest peak RSS ~40 MiB. J4 RAM/swap e limitações descritas em HANDOFF/STATUS.
 - Produção não acessada; processo inicial de configuração acidentalmente criou apenas DB no checkout temporário, detectado e limpo. Nenhum serviço existente interrompido.
 - Commit local `cc680c2` criado; push HTTPS falhou por falta de credencial interativa (`could not read Username for 'https://github.com': No such device or address`). Publicação remota pendente.
+
+## Unreleased — 2026-12-18 — Fase 1.6
+
+- API `POST /api/v1/executions` integrada à fila persistente; resposta HTTP 202 com execução e operação.
+- Criação atômica de execution, pending_operation, idempotency key e eventos.
+- Header `Idempotency-Key` com validação de tamanho e comparação dos dados completos da requisição.
+- Repetição idempotente válida preservada mesmo após desabilitação posterior do workflow; chaves finalizadas não podem ser reutilizadas.
+- Execução desabilitada retorna HTTP 409 sem persistência.
+- Testes de integração API→Worker e de configuração desabilitada.
+- J4 ARMv7: 262 testes passaram; `pip check`, compileall e diff check limpos.
+- Sem migration/schema; `execution.enabled: false` preservado.
