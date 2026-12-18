@@ -14,4 +14,4 @@ O app contém uma Activity Compose, uma tela inicial sem métricas e um tema esc
 
 ## Restrições
 
-Android 9/API 28 é a versão mínima. A compilação inicial limita a ABI a `armeabi-v7a`. O app não solicita permissões de rede nesta etapa. Dados indisponíveis por restrições do Android devem ser tratados como indisponíveis, nunca estimados como se fossem reais.
+Android 9/API 28 é a versão mínima. O APK inclui `armeabi-v7a` para o Galaxy J4 Plus e `x86_64` para execução no emulador local. O app não solicita permissões de rede nesta etapa. Dados indisponíveis por restrições do Android devem ser tratados como indisponíveis, nunca estimados como se fossem reais.

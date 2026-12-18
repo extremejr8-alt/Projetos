@@ -7,8 +7,8 @@
 
 ## 2026-12-16 — Compose, Android 9 e ARMv7
 
-- **Decisão:** Kotlin, Jetpack Compose, Material 3, `minSdk = 28` e ABI inicial `armeabi-v7a`.
-- **Motivo:** atender o Galaxy J4 Plus Android 9 sem incluir código nativo de outras arquiteturas nesta fase.
+- **Decisão:** Kotlin, Jetpack Compose, Material 3, `minSdk = 28`, ABI `armeabi-v7a` e `x86_64`.
+- **Motivo:** executar no Galaxy J4 Plus e também no emulador x86_64 deste computador; o código do app continua multiplataforma e não usa APIs dependentes de uma ABI.
 
 ## 2026-12-16 — Sem coleta ou conectividade nesta fase
 

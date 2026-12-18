@@ -7,7 +7,7 @@ Aplicativo Android nativo para acompanhar o Samsung Galaxy J4 Plus. Esta entrega
 - Kotlin, Gradle Kotlin DSL, Jetpack Compose e Material 3
 - Tema escuro personalizado, minimalista
 - Android 9 (API 28) como versão mínima; compile/target SDK 35
-- ABI inicial `armeabi-v7a` para o Galaxy J4 Plus
+- ABI `armeabi-v7a` para o Galaxy J4 Plus e `x86_64` para o emulador local
 - Nenhuma permissão de rede, dependência do Tailscale ou requisito de root
 
 ## Arquitetura

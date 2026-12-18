@@ -16,7 +16,8 @@ android {
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
-            abiFilters += "armeabi-v7a"
+            // ARMv7 for the Galaxy J4 Plus; x86_64 also enables a fast local emulator.
+            abiFilters += setOf("armeabi-v7a", "x86_64")
         }
     }
 
