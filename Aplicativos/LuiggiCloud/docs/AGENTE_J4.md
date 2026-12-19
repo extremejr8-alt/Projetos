@@ -1,0 +1,37 @@
+# Agente Termux do J4
+
+## Instalação
+
+No Galaxy J4 Plus, instale Termux de uma fonte confiável e execute:
+
+```sh
+pkg update
+pkg install python
+# Opcional: instale também Termux:API (app Android) e o pacote abaixo
+pkg install termux-api
+```
+
+Copie `agent-j4/luiggi_cloud_agent.py` para o J4 e inicie:
+
+```sh
+python ~/luiggi_cloud_agent.py --bind 0.0.0.0 --port 8787
+```
+
+Na primeira execução o agente grava uma chave aleatória em `~/.config/luiggi-cloud/agent.key` com permissão privada. Em uma segunda sessão local do Termux, leia a chave com `cat ~/.config/luiggi-cloud/agent.key` e digite-a em Ajustes no POCO; não cole a chave em conversas nem a compartilhe. O app a mantém cifrada no Android Keystore. Para reinício automático, é possível usar Termux:Boot opcional e um script que inicie o comando; Android e otimizações de bateria ainda podem encerrar o processo.
+
+## API v1
+
+Todas as rotas requerem assinatura HMAC-SHA256 e respondem com JSON identificando `source=android-host`, `device.id`, `device.name`, `device.agentVersion` e `collectedAt` (epoch milliseconds).
+
+| Método | Caminho | Conteúdo |
+|---|---|---|
+| GET | `/api/v1/health` | Identidade e estado do agente |
+| GET | `/api/v1/metrics` | Métricas, sistema e serviços |
+| GET | `/api/v1/services` | Verificações de n8n/SSH/Agente |
+| GET | `/api/v1/system` | Uptime, IP e conectividade disponível |
+
+Solicitação: `X-Luiggi-Timestamp` em segundos, nonce hexadecimal exclusivo e `X-Luiggi-Signature = HMAC(key, timestamp + LF + nonce + LF + method + LF + path)`. A resposta assina timestamp, nonce e SHA-256 do corpo. A chave nunca é enviada diretamente. Requisições repetidas e timestamps fora da janela são rejeitados. Não há rotas de controle.
+
+## Limites e segurança
+
+Use somente em LAN confiável ou em túnel cifrado privado opcional. O conteúdo HTTP não é cifrado: não redirecione a porta 8787 para a Internet. HMAC autentica e protege integridade, mas não esconde as métricas no transporte. CPU e sensores inacessíveis pelo Android aparecem como `null`; bateria e Wi-Fi dependem opcionalmente do Termux:API. Não requer root nem Tailscale. O teste da API no computador não substitui validação física no J4.

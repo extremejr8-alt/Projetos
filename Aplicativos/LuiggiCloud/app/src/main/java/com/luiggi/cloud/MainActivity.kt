@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.painterResource
 import androidx.core.content.ContextCompat
 import com.luiggi.cloud.data.AlertThresholds
 import com.luiggi.cloud.data.CloudPreferences
@@ -42,11 +43,13 @@ import com.luiggi.cloud.data.database.AlertEventEntity
 import com.luiggi.cloud.data.database.MetricSnapshotEntity
 import com.luiggi.cloud.data.database.ServiceCheckEntity
 import com.luiggi.cloud.services.MonitoringService
+import com.luiggi.cloud.services.J4AgentClient
 import com.luiggi.cloud.ui.theme.LuiggiCloudTheme
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
+import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -55,12 +58,12 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class CloudPage(val label: String, val icon: ImageVector) {
-    HOME("Início", Icons.Default.Home),
-    SERVICES("Serviços", Icons.AutoMirrored.Filled.List),
-    HISTORY("Histórico", Icons.Default.DateRange),
-    ALERTS("Alertas", Icons.Default.Notifications),
-    SETTINGS("Ajustes", Icons.Default.Settings),
+private enum class CloudPage(val label: String, val icon: Int) {
+    HOME("Início", R.drawable.home_icon),
+    SERVICES("Serviços", R.drawable.services_icon),
+    HISTORY("Histórico", R.drawable.history_icon),
+    ALERTS("Alertas", R.drawable.alerts_icon),
+    SETTINGS("Ajustes", R.drawable.settings_icon),
 }
 
 @Composable
@@ -80,6 +83,8 @@ private fun LuiggiCloudApp() {
     var message by remember { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
     var startAfterPermission by remember { mutableStateOf(false) }
+    var j4Status by remember { mutableStateOf(if (preferences.j4Host.isBlank() || preferences.j4Key.isBlank()) "NOT_CONFIGURED" else "DISCONNECTED") }
+    var j4DeviceName by remember { mutableStateOf<String?>(null) }
 
     val permissionRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (startAfterPermission && granted) runCatching { MonitoringService.start(context); monitoring = true }
@@ -103,23 +108,32 @@ private fun LuiggiCloudApp() {
     fun refreshAll() {
         scope.launch {
             loading = true
-            runCatching { repository.sampleAndStore() }
-                .onFailure { message = "Falha na leitura: ${it.localizedMessage ?: "erro desconhecido"}" }
+            if (preferences.j4Host.isBlank() || preferences.j4Key.isBlank()) {
+                snapshot = null; samples = emptyList(); checks = emptyMap(); j4Status = "NOT_CONFIGURED"
+            } else {
+                j4Status = "CONNECTING"
+                runCatching { J4AgentClient.fetch(preferences.j4Host, preferences.j4Port, preferences.j4Key, preferences.j4TimeoutMillis) }
+                    .onSuccess { response ->
+                        if (preferences.trustedDeviceId.isNotBlank() && preferences.trustedDeviceId != response.deviceId) {
+                            snapshot = null; samples = emptyList(); checks = emptyMap(); j4Status = "IDENTITY_MISMATCH"
+                        } else {
+                            preferences.trustedDeviceId = response.deviceId
+                            j4DeviceName = response.deviceName
+                            val m = response.values
+                            val remote = MetricSnapshotEntity(capturedAt=response.collectedAt, uptimeSeconds=m.optLong("uptimeSeconds", 0), memoryTotalBytes=m.optNullableLong("memoryTotalBytes"), memoryAvailableBytes=m.optNullableLong("memoryAvailableBytes"), swapTotalBytes=m.optNullableLong("swapTotalBytes"), swapFreeBytes=m.optNullableLong("swapFreeBytes"), storageTotalBytes=m.optNullableLong("storageTotalBytes"), storageAvailableBytes=m.optNullableLong("storageAvailableBytes"), cpuUsagePercent=m.optNullableDouble("cpuUsagePercent")?.toFloat(), cpuFrequencyKhz=null, systemLoad1m=m.optNullableDouble("systemLoad1m")?.toFloat(), cpuTemperatureC=m.optNullableDouble("cpuTemperatureC")?.toFloat(), batteryPercent=m.optNullableLong("batteryPercent")?.toInt(), batteryTemperatureC=m.optNullableDouble("batteryTemperatureC")?.toFloat(), batteryVoltageMv=m.optNullableLong("batteryVoltageMv")?.toInt(), batteryHealth=m.optString("batteryHealth").takeIf { it.isNotBlank() }, isCharging=m.optNullableBoolean("isCharging"), networkType=m.optString("networkType").takeIf { it.isNotBlank() }, localIpAddress=m.optString("localIpAddress").takeIf { it.isNotBlank() }, internetValidated=m.optNullableBoolean("internetValidated"), wifiSignalDbm=m.optNullableLong("wifiSignalDbm")?.toInt(), networkRxBytesSinceBoot=null, networkTxBytesSinceBoot=null)
+                            snapshot = remote; samples = listOf(remote)
+                            checks = response.services.associate { item -> val key=item.optString("key"); key to ServiceCheckEntity(serviceKey=key,displayName=item.optString("name",key),address=item.optString("address"),status=item.optString("status","UNKNOWN"),responseMillis=item.optNullableLong("responseMillis"),checkedAt=item.optLong("checkedAt",response.collectedAt),detail=item.optString("detail").takeIf { it.isNotBlank() }) }
+                            j4Status = if (System.currentTimeMillis() - response.collectedAt > preferences.sampleIntervalSeconds * 2000L) "STALE" else "CONNECTED"
+                        }
+                    }
+                    .onFailure { error -> snapshot = null; j4Status = when(error.message) { "AUTH_ERROR" -> "AUTH_ERROR"; "IDENTITY_MISMATCH" -> "IDENTITY_MISMATCH"; else -> if (error is java.net.SocketTimeoutException) "TIMEOUT" else "DISCONNECTED" } }
+            }
             loading = false
         }
     }
 
     LaunchedEffect(Unit) {
-        launch { repository.latestSnapshot.collect { snapshot = it } }
-        launch { repository.historySince(System.currentTimeMillis() - DAY_MS).collect { samples = it } }
-        launch { repository.activeAlerts.collect { activeAlerts = it } }
-        launch { repository.recentAlerts.collect { recentAlerts = it } }
-        listOf("n8n", "ssh", "termux").forEach { key ->
-            launch { repository.latestServiceCheck(key).collect { item -> checks = if (item == null) checks - key else checks + (key to item) } }
-        }
-        runCatching { repository.sampleAndStore() }
-            .onFailure { message = "Não foi possível atualizar as leituras" }
-        loading = false
+        refreshAll()
     }
 
     Scaffold(
@@ -131,7 +145,7 @@ private fun LuiggiCloudApp() {
                         modifier = Modifier.testTag("nav_${destination.name}"),
                         selected = destination == page,
                         onClick = { page = destination },
-                        icon = { Icon(destination.icon, contentDescription = destination.label) },
+                        icon = { Icon(painterResource(destination.icon), contentDescription = destination.label, tint = if (destination == page) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) },
                         label = { Text(destination.label) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = MaterialTheme.colorScheme.primary,
@@ -148,15 +162,15 @@ private fun LuiggiCloudApp() {
         Column(Modifier.fillMaxSize().padding(insets)) {
             AppHeader(page, activeAlerts.size, onAlerts = { page = CloudPage.ALERTS }, onSettings = { page = CloudPage.SETTINGS })
             when (page) {
-                CloudPage.HOME -> HomeScreen(snapshot, samples, checks, monitoring, loading, onMonitoring = ::setMonitoring, onHistory = { page = CloudPage.HISTORY }, onServices = { page = CloudPage.SERVICES })
+                CloudPage.HOME -> HomeScreen(snapshot, samples, checks, monitoring, loading, j4Status, j4DeviceName, onMonitoring = ::setMonitoring, onHistory = { page = CloudPage.HISTORY }, onServices = { page = CloudPage.SERVICES })
                 CloudPage.SERVICES -> ServicesScreen(checks, preferences.serviceConfiguration(), onSave = { config ->
                     preferences.saveServiceConfiguration(config); message = "Configurações dos serviços salvas"; refreshAll()
-                }, onCheck = { scope.launch { loading = true; runCatching { repository.checkServices() }.onFailure { message = "Falha ao verificar serviços" }; loading = false } })
+                }, onCheck = ::refreshAll)
                 CloudPage.HISTORY -> HistoryScreen(samples)
                 CloudPage.ALERTS -> AlertsScreen(activeAlerts, recentAlerts, preferences, onSave = { message = "Limites de alerta salvos" }, onRequestNotifications = {
                     if (Build.VERSION.SDK_INT >= 33) permissionRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
                 })
-                CloudPage.SETTINGS -> SettingsScreen(preferences, monitoring, onMonitoring = ::setMonitoring, onNavigate = { page = it }, onSave = { message = "Ajustes salvos" })
+                CloudPage.SETTINGS -> SettingsScreen(preferences, monitoring, onMonitoring = ::setMonitoring, onNavigate = { page = it }, onSave = { message = "Ajustes salvos"; refreshAll() }, onConnect = ::refreshAll, connectionStatus = j4Status, deviceName = j4DeviceName)
             }
         }
         message?.let { text -> LaunchedEffect(text) { snackbar.showSnackbar(text); message = null } }
@@ -170,7 +184,7 @@ private fun AppHeader(page: CloudPage, alertCount: Int, onAlerts: () -> Unit, on
         Modifier.fillMaxWidth().padding(start = 20.dp, top = 12.dp, end = 12.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.AutoMirrored.Filled.List, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
+        Icon(painterResource(R.drawable.server_icon), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
             Text("Luiggi Cloud", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(if (page == CloudPage.HOME) "Servidor pessoal" else page.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -186,13 +200,13 @@ private fun AppHeader(page: CloudPage, alertCount: Int, onAlerts: () -> Unit, on
 
 @Composable
 private fun HomeScreen(
-    snapshot: MetricSnapshotEntity?, history: List<MetricSnapshotEntity>, checks: Map<String, ServiceCheckEntity>, monitoring: Boolean, loading: Boolean,
+    snapshot: MetricSnapshotEntity?, history: List<MetricSnapshotEntity>, checks: Map<String, ServiceCheckEntity>, monitoring: Boolean, loading: Boolean, j4Status: String, j4DeviceName: String?,
     onMonitoring: (Boolean) -> Unit, onHistory: () -> Unit, onServices: () -> Unit,
 ) {
     LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { ServerStatusCard(snapshot, checks, monitoring, loading) }
+        item { ServerStatusCard(snapshot, checks, monitoring, loading, j4Status, j4DeviceName) }
         item {
-            SectionHeading("Dispositivo", "Leituras locais", Icons.Default.Build)
+            SectionHeading("J4 monitorado", "Leituras do host", Icons.Default.Build)
             Spacer(Modifier.height(8.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -234,12 +248,12 @@ private fun HomeScreen(
 }
 
 @Composable
-private fun ServerStatusCard(snapshot: MetricSnapshotEntity?, checks: Map<String, ServiceCheckEntity>, monitoring: Boolean, loading: Boolean) {
+private fun ServerStatusCard(snapshot: MetricSnapshotEntity?, checks: Map<String, ServiceCheckEntity>, monitoring: Boolean, loading: Boolean, j4Status: String, j4DeviceName: String?) {
     val states = listOfNotNull(checks["n8n"], checks["ssh"]).map { it.status }
     val offline = states.any { it == "OFFLINE" }
     val uncertain = states.isEmpty() || states.any { it in setOf("CONNECTION_ERROR", "DEGRADED", "NOT_CONFIGURED") }
-    val status = when { offline -> "Offline"; uncertain -> "Atenção"; else -> "Operacional" }
-    val color = when (status) { "Offline" -> MaterialTheme.colorScheme.error; "Atenção" -> Color(0xFFFFC857); else -> MaterialTheme.colorScheme.primary }
+    val status = when (j4Status) { "CONNECTED" -> if (offline) "Serviço offline" else "Conectado"; "CONNECTING" -> "Conectando ao J4"; "AUTH_ERROR" -> "Falha de autenticação"; "TIMEOUT" -> "Timeout do J4"; "STALE" -> "Dados desatualizados"; "IDENTITY_MISMATCH" -> "Host diferente"; "NOT_CONFIGURED" -> "J4 não configurado"; else -> "J4 desconectado" }
+    val color = when (j4Status) { "CONNECTED" -> if (offline) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary; "CONNECTING", "STALE" -> Color(0xFFFFC857); "NOT_CONFIGURED" -> MaterialTheme.colorScheme.onSurfaceVariant; else -> MaterialTheme.colorScheme.error }
     Card(
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
@@ -251,8 +265,8 @@ private fun ServerStatusCard(snapshot: MetricSnapshotEntity?, checks: Map<String
         ) {
             Box(Modifier.size(16.dp).clip(CircleShape).background(color))
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(if (loading && snapshot == null) "Verificando" else status, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(if (monitoring) "Monitoramento ativo" else "Monitoramento pausado", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (loading && snapshot == null) "Verificando J4" else status, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(j4DeviceName ?: if (monitoring) "Atualização em segundo plano ativa" else "Configure o J4 em Ajustes", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Column(horizontalAlignment = Alignment.End) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.DateRange, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant); Text("  Uptime", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -530,15 +544,28 @@ private fun AlertCard(alert: AlertEventEntity, active: Boolean) {
 }
 
 @Composable
-private fun SettingsScreen(preferences: CloudPreferences, monitoring: Boolean, onMonitoring: (Boolean) -> Unit, onNavigate: (CloudPage) -> Unit, onSave: () -> Unit) {
+private fun SettingsScreen(preferences: CloudPreferences, monitoring: Boolean, onMonitoring: (Boolean) -> Unit, onNavigate: (CloudPage) -> Unit, onSave: () -> Unit, onConnect: () -> Unit, connectionStatus: String, deviceName: String?) {
     var interval by remember { mutableIntStateOf(preferences.sampleIntervalSeconds) }
     var retention by remember { mutableIntStateOf(preferences.historyRetentionDays) }
     var showAbout by remember { mutableStateOf(false) }
+    var host by remember { mutableStateOf(preferences.j4Host) }
+    var port by remember { mutableStateOf(preferences.j4Port.toString()) }
+    var apiKey by remember { mutableStateOf(preferences.j4Key) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Dispositivo monitorado · J4", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("Estado: ${connectionStatusLabel(connectionStatus)}${deviceName?.let { " · $it" } ?: ""}", color = if (connectionStatus == "CONNECTED") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedTextField(host, { host = it.take(253) }, label = { Text("IP ou nome do J4") }, placeholder = { Text("192.168.1.20") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(port, { port = it.filter(Char::isDigit).take(5) }, label = { Text("Porta da API") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(apiKey, { apiKey = it.filter { c -> c.isDigit() || c.lowercaseChar() in 'a'..'f' }.take(64) }, label = { Text("Chave de pareamento (64 hex)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { preferences.j4Host = host; preferences.j4Port = port.toIntOrNull() ?: 8787; preferences.j4Key = apiKey; onConnect() }, modifier = Modifier.weight(1f)) { Text("Salvar e testar") }
+            OutlinedButton(onClick = { preferences.trustedDeviceId = ""; preferences.j4Key = ""; apiKey = ""; onConnect() }) { Text("Desvincular") }
+        }
+        Text("A chave fica cifrada no Android Keystore. Os dados do POCO não preenchem o dashboard do J4.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Card(shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.FavoriteBorder, null, tint = MaterialTheme.colorScheme.primary)
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text("Monitoramento", fontWeight = FontWeight.SemiBold); Text(if (monitoring) "Coletando em segundo plano" else "Coleta contínua pausada", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text("Coletor local legado", fontWeight = FontWeight.SemiBold); Text(if (monitoring) "Ativo · não representa o J4 remoto" else "Pausado · J4 é atualizado ao consultar", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Switch(monitoring, onMonitoring)
             }
         }
@@ -547,8 +574,8 @@ private fun SettingsScreen(preferences: CloudPreferences, monitoring: Boolean, o
         Button(onClick = { preferences.sampleIntervalSeconds = interval; preferences.historyRetentionDays = retention; onSave() }, modifier = Modifier.fillMaxWidth()) { Text("Salvar ajustes") }
         SettingsLink(Icons.AutoMirrored.Filled.List, "Serviços", "Endereços, portas e verificações", { onNavigate(CloudPage.SERVICES) })
         SettingsLink(Icons.Default.Notifications, "Alertas", "Limites e permissões de notificação", { onNavigate(CloudPage.ALERTS) })
-        SettingsLink(Icons.Default.Info, "Sobre", "Luiggi Cloud · versão 1.1 · Android 9+ · ARMv7/ARM64", { showAbout = true })
-        InfoCard(Icons.Default.Phone, "Execução em segundo plano", "O modo contínuo usa uma notificação persistente. Economia de bateria e regras do fabricante podem interromper a coleta; o WorkManager pode executar com atraso.")
+        SettingsLink(Icons.Default.Info, "Sobre", "Luiggi Cloud · versão 1.2 · Android 9+ · ARMv7/ARM64", { showAbout = true })
+        InfoCard(Icons.Default.Phone, "Coleta local legada", "O agendamento existente coleta o dispositivo cliente e não alimenta o dashboard do J4. A consulta remota v1.2 ocorre ao abrir ou testar a conexão; polling remoto em segundo plano ainda está pendente.")
         InfoCard(Icons.Default.Lock, "Privacidade e rede", "Métricas e histórico ficam no dispositivo. HTTP é permitido para os hosts configurados; prefira HTTPS fora da rede local. O verificador não oferece configuração de credenciais.")
     }
     if (showAbout) AlertDialog(
@@ -559,6 +586,12 @@ private fun SettingsScreen(preferences: CloudPreferences, monitoring: Boolean, o
         confirmButton = { TextButton(onClick = { showAbout = false }) { Text("Fechar") } },
     )
 }
+
+private fun connectionStatusLabel(status: String) = when(status) { "CONNECTED" -> "J4 conectado"; "CONNECTING" -> "Conectando"; "AUTH_ERROR" -> "Falha de autenticação"; "TIMEOUT" -> "Tempo esgotado"; "STALE" -> "Dados desatualizados"; "IDENTITY_MISMATCH" -> "Host diferente do vinculado"; "NOT_CONFIGURED" -> "J4 não configurado"; else -> "Desconectado" }
+
+private fun JSONObject.optNullableLong(name: String): Long? = if (!has(name) || isNull(name)) null else optLong(name)
+private fun JSONObject.optNullableDouble(name: String): Double? = if (!has(name) || isNull(name)) null else optDouble(name)
+private fun JSONObject.optNullableBoolean(name: String): Boolean? = if (!has(name) || isNull(name)) null else optBoolean(name)
 
 @Composable
 private fun SettingsLink(icon: ImageVector, title: String, detail: String, onClick: () -> Unit = {}) {

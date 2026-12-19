@@ -1,9 +1,8 @@
 # Pendências
 
-- Definir se o proprietário usará o próprio APK no J4, um navegador remoto ou também um cliente Android em outro aparelho.
-- Definir modelo de ameaça, autenticação e transporte antes de qualquer acesso remoto.
-- Confirmar no Galaxy J4 Plus quais sensores e métricas o Android 9 expõe ao aplicativo sem root, em especial se o kernel permite ler `/proc/stat` para uso total de CPU.
-- Validar que host/porta configurados para n8n e SSH correspondem à rede do dispositivo; `localhost` representa o próprio celular.
-- Implementar agente Termux opcional com protocolo local autenticado antes de detectar processos ou versão do serviço.
-- Avaliar limites de execução em segundo plano, notificações e otimização de bateria no aparelho.
-- Executar suíte instrumentada de navegação, Room e WorkManager em dispositivo inicializado.
+- Implementar e testar preferências de visibilidade/reordenação das métricas e seções do dashboard.
+- Persistir snapshots e serviços do J4 em Room separados dos dados locais legados; consultar gráfico de 24 horas e alertas por ID do host.
+- Direcionar o ciclo em segundo plano ao agente J4 e classificar estado stale usando coleta real em todos os ciclos.
+- Reaplicar os 25 vetores convertidos na navegação e componentes de todas as telas.
+- Validar pareamento, autenticação e coleta no J4 Android 9/ARMv7 e no POCO M5s; executar AndroidTest em dispositivo online.
+- Considerar configuração TLS ou manter acesso restrito a LAN/túnel privado; HMAC não cifra tráfego HTTP.

@@ -1,20 +1,16 @@
 # Roadmap
 
-- [x] Preparar módulo Android, Compose, tema escuro e pacotes iniciais.
-- [x] Implementar dashboard com dados reais disponíveis nas APIs do Android.
-- [x] Definir persistência local, retenção e histórico.
-- [x] Criar regras configuráveis e notificações para alertas.
-- [ ] Investigar limites de monitoramento de processos do Termux sem root.
-- [ ] Definir se haverá cliente remoto, transporte, autenticação e modelo de ameaça.
-- [ ] Avaliar execução em segundo plano e consumo no J4 real.
+## v1.2 — Base de monitoramento remoto
 
-## v1.1
+- [x] Implementar agente Termux read-only, identidade de host e autenticação HMAC.
+- [x] Configurar conexão do app e cifrar chave local com Android Keystore.
+- [x] Impedir que o dashboard use dados do POCO como métricas do J4.
+- [x] Converter os 25 SVG em VectorDrawable.
+- [x] Validar build e testes unitários de agente/Kotlin.
+- [ ] Persistência remota e histórico Room por dispositivo.
+- [ ] Personalização persistente e reordenação do dashboard.
+- [ ] Polling remoto em segundo plano e alertas J4.
+- [ ] Integrar os vetores em todas as telas.
+- [ ] Validar em Galaxy J4 e POCO M5s físicos.
 
-- [x] Refinar as cinco telas para o layout de monitoramento dark navy/verde.
-- [x] Tornar host de n8n e host/porta de SSH configuráveis.
-- [x] Diferenciar serviço online, offline, resposta inesperada, erro de conexão e não configurado.
-- [x] Incluir gráfico selecionável com amostras reais de 24 horas.
-- [x] Preservar versão do banco Room e dados existentes.
-- [ ] Executar testes instrumentados em emulador ou Galaxy J4 físico.
-
-Itens só são marcados como concluídos depois da validação registrada em `STATUS.md`.
+Itens concluídos indicam somente o escopo descrito em `STATUS.md`.

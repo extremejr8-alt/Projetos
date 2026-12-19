@@ -1,61 +1,39 @@
-# Luiggi Cloud
+# Luiggi Cloud v1.2
 
-Aplicativo Android nativo para acompanhar métricas locais do dispositivo e verificar serviços locais configuráveis. A versão inicial salva amostras e alertas no próprio dispositivo.
+Cliente Android nativo para monitorar o Galaxy J4 Plus via agente Termux autenticado. O POCO M5s é o dispositivo de visualização. O dashboard mostra métricas somente após resposta autenticada do host; não usa amostras locais do POCO como substituição.
 
-## Tecnologias e compatibilidade
+## Tecnologias
 
-- Kotlin, Gradle Kotlin DSL, Jetpack Compose e Material 3
-- Tema escuro personalizado, minimalista
-- Android 9 (API 28) como versão mínima; compile/target SDK 35
-- ABIs `armeabi-v7a` (aparelhos antigos), `arm64-v8a` (inclui o POCO M5s) e `x86_64` (emuladores)
-- Verificações opcionais de hosts e portas configuráveis; não depende do Tailscale nem exige root
+Kotlin, Jetpack Compose, Material 3, Gradle Kotlin DSL, Room, WorkManager, Android Keystore AES/GCM, Android mínimo API 28. ABIs: `armeabi-v7a`, `arm64-v8a` e `x86_64`. Package: `com.luiggi.cloud`.
 
-## Recursos
+## Agente e configuração
 
-- Dashboard com leituras reais de memória, armazenamento, CPU quando acessível, bateria, conectividade e tempo ligado. Métricas bloqueadas pelo Android ou fabricante aparecem como “Indisponível”.
-- Histórico local em Room com gráficos das últimas 24 horas e retenção configurável.
-- Verificação configurável de n8n em `http(s)://<host>:<porta>/<caminho>` (padrão `/healthz`) e de porta TCP SSH. `localhost` se refere ao celular onde o app roda. A verificação TCP não valida autenticação SSH.
-- Estado de instalação do Termux, sem alegar que processos internos estejam ativos. Um agente complementar ainda não está implementado.
-- Alertas locais configuráveis para memória, armazenamento e bateria; notificações quando permitidas pelo usuário.
-- Coleta contínua opcional por serviço em primeiro plano, com tarefa periódica de recuperação e tentativa de retomada após reinício.
+Consulte [instalação do agente e protocolo](docs/AGENTE_J4.md). O cliente aceita IP, porta e chave HMAC. Ajustes no app: informe o IP/porta do agente e a chave do J4. Host sem configuração, desconexão, falha de autenticação, timeout, dados antigos e identidade diferente são estados próprios.
 
-Inicie o monitoramento dentro do app para habilitar a coleta em segundo plano. Android pode atrasar tarefas e limitar serviços conforme bateria, fabricante e versão. O agendamento periódico do WorkManager tem intervalo mínimo de 15 minutos; a cadência escolhida é usada pelo serviço contínuo enquanto o sistema o mantém ativo.
+O agente expõe somente GET e não requer root, Tailscale ou serviços externos. HTTP não cifra o corpo: use apenas rede privada confiável ou túnel cifrado privado, sem publicar a porta na Internet.
 
 ## Arquitetura
 
-O módulo `app` organiza a apresentação e os pontos de extensão por responsabilidade:
+- `agent-j4/`: API Python de leitura para Termux.
+- `app`: app Compose; `services/J4AgentClient` assina requisições e valida assinatura da resposta.
+- `data`: preferências; chave local cifrada pelo Android Keystore; Room conserva dados existentes da versão 1.1.
+- `monitoring`: coletores Android legados e regras; não são fonte do dashboard remoto.
+- `ui`: dashboard e telas existentes.
+- `docs`: protocolo, limitações, decisões e status de validação.
 
-```text
-com.luiggi.cloud/
-├── data/                 # preferências, repositório e banco Room
-├── monitoring/           # coleta local, métricas e regras de alerta
-├── services/             # verificações, notificações e coleta em segundo plano
-└── ui/
-    ├── alerts/           # alertas
-    ├── dashboard/        # tela inicial
-    ├── history/           # histórico
-    ├── services/          # estado dos serviços
-    └── theme/             # paleta e tema Material 3
-```
+Os 25 SVG fornecidos foram convertidos em VectorDrawable em `app/src/main/res/drawable/*_icon.xml`. A substituição global dos ícones na interface ainda está pendente.
 
-Detalhes, decisões e validações estão em [`docs/`](docs/).
+## Desenvolvimento e validação
 
-## Desenvolvimento
-
-Use Java 17 e Android SDK com a plataforma 35 instalada:
+Com JDK 17 e Android SDK 35:
 
 ```powershell
-.\gradlew.bat testDebugUnitTest
-.\gradlew.bat assembleDebug
+.\gradlew.bat testDebugUnitTest assembleDebug assembleDebugAndroidTest
+python -m unittest -v
 ```
 
-O APK de debug é gerado em `app/build/outputs/apk/debug/app-debug.apk`.
+O APK de debug fica em `app/build/outputs/apk/debug/LuiggiCloud-v1.2-debug.apk`.
 
-## Etapas planejadas
+## Pendências da versão
 
-1. Validar métricas e ciclo de vida em Galaxy J4 Plus físico.
-2. Melhorar os gráficos e exportação local de histórico a partir de uso real.
-3. Avaliar integração opcional e segura com Termux, se o sistema expuser uma interface apropriada.
-4. Definir autenticação e transporte antes de qualquer função de acesso remoto.
-
-Cada etapa deve respeitar limites do Android 9 e apresentar indisponibilidade de sensores como tal, sem inventar valores.
+A personalização com ocultar/reordenar e persistência, o histórico Room separado por host remoto, o polling em segundo plano direcionado ao J4 e a integração visual completa do pacote de ícones seguem pendentes. Comunicação física com J4/POCO e testes Android instrumentados precisam de dispositivos conectados; não são alegados como realizados.

@@ -1,6 +1,14 @@
 package com.luiggi.cloud.data
 
 import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 data class AlertThresholds(
     val memoryPercent: Int = 85,
@@ -22,6 +30,39 @@ data class ServiceConfiguration(
 
 class CloudPreferences(context: Context) {
     private val values = context.applicationContext.getSharedPreferences("cloud_preferences", Context.MODE_PRIVATE)
+
+    var j4Host: String
+        get() = values.getString("j4_host", "") ?: ""
+        set(value) { values.edit().putString("j4_host", value.trim().take(253)).apply() }
+    var j4Port: Int
+        get() = values.getInt("j4_port", 8787).coerceIn(1, 65535)
+        set(value) { values.edit().putInt("j4_port", value.coerceIn(1, 65535)).apply() }
+    var j4Key: String
+        get() = values.getString("j4_key", null)?.let { runCatching { decrypt(it) }.getOrNull() } ?: ""
+        set(value) { values.edit().putString("j4_key", if (value.isBlank()) "" else encrypt(value.trim())).apply() }
+    var j4TimeoutMillis: Int
+        get() = values.getInt("j4_timeout", 5000).coerceIn(1000, 15000)
+        set(value) { values.edit().putInt("j4_timeout", value.coerceIn(1000, 15000)).apply() }
+    var trustedDeviceId: String
+        get() = values.getString("j4_device_id", "") ?: ""
+        set(value) { values.edit().putString("j4_device_id", value.take(80)).apply() }
+
+    private fun secretKey(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey("luiggi_cloud_j4_secret", null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(KeyGenParameterSpec.Builder("luiggi_cloud_j4_secret", KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
+        return generator.generateKey()
+    }
+    private fun encrypt(value: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, secretKey()) }
+        return Base64.encodeToString(cipher.iv + cipher.doFinal(value.toByteArray()), Base64.NO_WRAP)
+    }
+    private fun decrypt(value: String): String {
+        val bytes = Base64.decode(value, Base64.NO_WRAP)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, bytes.copyOfRange(0, 12))) }
+        return String(cipher.doFinal(bytes.copyOfRange(12, bytes.size)))
+    }
 
     var monitoringEnabled: Boolean
         get() = values.getBoolean(KEY_MONITORING, false)
