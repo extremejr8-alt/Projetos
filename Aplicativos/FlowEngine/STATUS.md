@@ -1,5 +1,16 @@
 # Status
 
+## Fase 1.8.1 — Contrato e Metadados dos Plugins ✅ CONCLUÍDA (2026-12-19)
+
+- **Metadados imutáveis** (`PluginMetadata`): id único com namespace (`namespace/name`), nome, descrição, versão semântica, versão mínima do engine, autor, dependências. Validação Pydantic com `extra="forbid"` e `frozen=True`.
+- **Dependências** (`PluginDependency`): plugin_id obrigatório, min_version opcional, validação de formato.
+- **Estados do plugin** (`PluginStatus`): `DISCOVERED`, `VALIDATED`, `LOADED`, `ACTIVE`, `DISABLED`, `FAILED` com helpers `is_valid()` e `is_terminal()`.
+- **Contrato abstrato** (`PluginInterface`): property `metadata`, método abstrato `register(registry: NodeRegistry)`, método opcional `shutdown()` com implementação padrão vazia. Documentação explícita de que plugins são código Python confiável sem sandbox.
+- **Exceções**: `PluginError` (base), `PluginValidationError`, `PluginLoadError`, `PluginDependencyError`, `PluginConflictError`.
+- **Testes**: 37 testes em `tests/test_plugins_contract.py` cobrindo metadados válidos/inválidos, dependências, estados, interface, registro com `NodeRegistry`, shutdown.
+- **Validação host (Python 3.14.11)**: `315 passed`, `pip check` limpo, `compileall` limpo, `execution.enabled: false` mantido.
+- **Compatibilidade**: Python 3.11+, ARMv7/ARM64/x86_64, sem deps novas.
+
 ## Fase 1.7 — Ciclo de Vida e Operação Controlada do Worker ✅ CONCLUÍDA (2026-12-18)
 
 - **Integração com ciclo de vida**: `Application.worker` exposto para integração API, inicialização controlada do Worker junto ao processo principal quando habilitado via `execution.enabled: true`.

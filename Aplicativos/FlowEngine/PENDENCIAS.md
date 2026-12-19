@@ -1,5 +1,13 @@
 # Pendências
 
+## Fase 1.8.1 — Contrato e Metadados dos Plugins ✅ CONCLUÍDA (2026-12-19)
+
+- **Implementado**: `PluginMetadata`, `PluginDependency`, `PluginStatus`, `PluginInterface`, exceções.
+- **Testes**: 37 testes em `tests/test_plugins_contract.py`; suite total **315 passed** no host.
+- **Validação J4 ARMv7**: pendente (requer execução no dispositivo real).
+- **Escopo deliberado**: apenas contratos e modelos; carregamento dinâmico, descoberta, Plugin Manager para 1.8.2+.
+- **Próxima evolução**: Plugin Manager, descoberta automática, carregamento dinâmico, endpoints de gerenciamento.
+
 ## Fase 1.7 — Ciclo de Vida e Operação Controlada do Worker ✅ CONCLUÍDA (2026-12-18)
 
 - **Implementado**: integração ciclo de vida, endpoint `/api/v1/worker/status`, espera adaptativa, encerramento graciano.

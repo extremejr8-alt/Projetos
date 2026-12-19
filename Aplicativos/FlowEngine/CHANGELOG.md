@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — 2026-12-19 — Fase 1.8.1 (Contrato e Metadados dos Plugins)
+
+- **Metadados de plugin** (`PluginMetadata`): id único `namespace/name`, nome, descrição, versão semântica (`X.Y.Z`), versão mínima do engine, autor, dependências. Validação Pydantic com `extra="forbid"` e `frozen=True` (imutável).
+- **Dependências** (`PluginDependency`): `plugin_id` obrigatório formato `namespace/name`, `min_version` opcional semântico. Validação de duplicatas e formato.
+- **Estados do plugin** (`PluginStatus`): `DISCOVERED`, `VALIDATED`, `LOADED`, `ACTIVE`, `DISABLED`, `FAILED` com helpers `is_valid()` e `is_terminal()`.
+- **Interface de plugin** (`PluginInterface`): ABC com property abstrata `metadata`, método abstrato `register(registry: NodeRegistry)`, método opcional `shutdown()` (padrão vazio). Documentação explícita: plugins são código Python confiável, mesmo processo, sem sandbox.
+- **Exceções tipadas**: `PluginError` (base), `PluginValidationError`, `PluginLoadError`, `PluginDependencyError`, `PluginConflictError`.
+- **Testes**: 37 testes em `tests/test_plugins_contract.py` cobrindo validação, imutabilidade, dependências, estados, interface abstrata, integração `NodeRegistry`, `shutdown()` padrão e sobrescrito.
+- **Suite total**: **315 passed** no host aarch64 (Python 3.14.11), `pip check` limpo, `compileall` limpo.
+- **Compatibilidade**: Python 3.11+, ARMv7/ARM64/x86_64; `execution.enabled: false` mantido; sem deps novas.
+- **Escopo deliberado**: apenas contratos e modelos de dados. Carregamento dinâmico, descoberta, Plugin Manager, endpoints ficam para 1.8.2+.
+
 ## Unreleased — 2026-12-18 — Fase 1.7 (Ciclo de Vida e Operação Controlada do Worker)
 
 - **Integração ciclo de vida**: `Application.worker` exposto para consulta via API.

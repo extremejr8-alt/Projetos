@@ -12,6 +12,17 @@ Etapas planejadas; nenhuma funcionalidade posterior à estrutura inicial é cons
 
 Critérios, escopo e ordem poderão ser ajustados com evidências e decisões futuras.
 
+## Fase 1.8.1 — Contrato e Metadados dos Plugins (concluída)
+
+- `flowengine/plugins/`: `__init__.py`, `models.py`, `interface.py`, `exceptions.py`.
+- `PluginMetadata`: id `namespace/name`, nome, descrição, versão semântica, min_engine_version, autor, dependências. Imutável, validação estrita.
+- `PluginDependency`: plugin_id obrigatório, min_version opcional.
+- `PluginStatus`: DISCOVERED, VALIDATED, LOADED, ACTIVE, DISABLED, FAILED com helpers.
+- `PluginInterface` (ABC): `metadata`, `register(registry)`, `shutdown()` opcional. Sem sandbox.
+- Exceções: `PluginError`, `PluginValidationError`, `PluginLoadError`, `PluginDependencyError`, `PluginConflictError`.
+- 37 testes em `tests/test_plugins_contract.py`; suite total **315 passed**.
+- **Escopo deliberado**: apenas contratos. Plugin Manager, descoberta, carregamento dinâmico para 1.8.2+.
+
 ## Fase 1.7 — Ciclo de Vida e Operação Controlada do Worker (concluída)
 
 - `Application.worker` exposto para integração API.

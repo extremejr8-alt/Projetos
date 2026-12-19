@@ -1,5 +1,16 @@
 # Decisões
 
+## 2026-12-19 — Sistema de Plugins: Contratos e Metadados (Fase 1.8.1)
+
+- **Aproveitamento do NodeRegistry existente**: Plugins registram nodes via `NodeRegistry.register()` — sem alterar o registry, sem nova camada de abstração.
+- **Metadados imutáveis (frozen=True)**: `PluginMetadata` usa Pydantic `frozen=True` + `extra="forbid"` para garantir imutabilidade e rejeitar campos desconhecidos. Isso simplifica cache, serialização e evita mutação acidental.
+- **Namespace obrigatório no id**: Formato `namespace/name` (ex: `com.example/my-plugin`) previne colisões e permite organização. Validado por regex no Pydantic.
+- **Sem sandbox / trusted code only**: Documentação explícita no `PluginInterface` de que plugins executam no mesmo processo com acesso total. Decisão consciente por performance e simplicidade; isolamento (se necessário) virá via processos separados ou WASM no futuro.
+- **Dependências declarativas apenas**: `PluginDependency` lista dependências; resolução de ordem de carregamento e verificação de versões fica para Plugin Manager (1.8.2). Não implementamos resolver de grafo agora.
+- **Estados simples e explícitos**: `PluginStatus` como classe com constantes (não Enum) permite uso direto em strings/JSON sem conversão. Helpers `is_valid()` e `is_terminal()` para lógica de transição.
+- **Exceções hierárquicas**: `PluginError` base + 4 especializadas permite `except PluginError` para pegar todos ou tratamento específico.
+- **Escopo deliberadamente limitado**: Esta fase NÃO implementa Plugin Manager, descoberta, carregamento dinâmico, endpoints. Evita feature creep; cada fase tem entrega testável e revisável.
+
 ## 2026-12-18 — Persistência Incremental e Retomada Inteligente (Fase 1.5.6)
 
 - **Persistência por nó sem mudança de schema**: `WorkflowEngine.execute_sync()` aceita `repo`, `attempt` e `completed_steps` opcionais (mantendo uso standalone sem SQLite nos testes de runtime). Cada nó é gravado como `running` antes da execução e finalizado imediatamente após.

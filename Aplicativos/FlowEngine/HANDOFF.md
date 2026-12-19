@@ -1,4 +1,17 @@
-# Handoff — 2026-12-18
+# Handoff — 2026-12-19
+
+## Fase 1.8.1 — Contrato e Metadados dos Plugins (2026-12-19)
+
+- **Branch**: `feature/flowengine-phase1.8.1` (criada a partir de `feature/flowengine-phase1.7`, commit `f5ea2d0`).
+- **Módulos novos**:
+  - `flowengine/plugins/__init__.py`: exports públicos.
+  - `flowengine/plugins/models.py`: `PluginMetadata`, `PluginDependency`, `PluginStatus`.
+  - `flowengine/plugins/interface.py`: `PluginInterface` (ABC).
+  - `flowengine/plugins/exceptions.py`: `PluginError`, `PluginValidationError`, `PluginLoadError`, `PluginDependencyError`, `PluginConflictError`.
+- **Testes**: 37 novos em `tests/test_plugins_contract.py` (metadados, dependências, estados, interface abstrata, integração `NodeRegistry`, `shutdown()`).
+- **Validação host (Python 3.14.11)**: `315 passed`, `pip check` limpo, `compileall` limpo, `execution.enabled: false`.
+- **Escopo**: Apenas contratos e modelos de dados. Carregamento dinâmico, descoberta, Plugin Manager ficam para 1.8.2+.
+- **Próxima fase**: Plugin Manager, descoberta automática, carregamento dinâmico, endpoints de gerenciamento.
 
 ## Fase 1.7 — Ciclo de Vida e Operação Controlada do Worker (2026-12-18)
 
