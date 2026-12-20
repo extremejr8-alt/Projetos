@@ -12,6 +12,13 @@ Etapas planejadas; nenhuma funcionalidade posterior à estrutura inicial é cons
 
 Critérios, escopo e ordem poderão ser ajustados com evidências e decisões futuras.
 
+## Fase 1.8.2 — Plugin Manager e Descoberta (concluída no host)
+
+- `flowengine/plugins/manager.py`: `PluginManager`, `PluginRecord`, `_ScopedNodeRegistry`.
+- Descoberta segura em `plugins/` sem executar código, resolução topológica de dependências, detecção de ciclos, rollback parcial no `NodeRegistry`, desativação seletiva e unloading controlado.
+- 20 novos testes em `tests/test_plugins_manager.py`; suite total **335 passed** no host.
+- Pendente: validação real no J4 ARMv7.
+
 ## Fase 1.8.1 — Contrato e Metadados dos Plugins (concluída)
 
 - `flowengine/plugins/`: `__init__.py`, `models.py`, `interface.py`, `exceptions.py`.

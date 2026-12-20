@@ -6,6 +6,7 @@ dependency management, and lifecycle states.
 """
 
 from flowengine.plugins.interface import PluginInterface
+from flowengine.plugins.manager import PluginManager, PluginRecord
 from flowengine.plugins.models import (
     PluginDependency,
     PluginMetadata,
@@ -21,6 +22,8 @@ from flowengine.plugins.exceptions import (
 
 __all__ = [
     "PluginInterface",
+    "PluginManager",
+    "PluginRecord",
     "PluginMetadata",
     "PluginDependency",
     "PluginStatus",

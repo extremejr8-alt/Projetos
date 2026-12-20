@@ -1,0 +1,640 @@
+"""
+Plugin Manager for FlowEngine.
+
+Handles safe discovery, validation, dependency resolution, loading,
+registration into NodeRegistry, deactivation, and controlled unloading
+of local Python plugins.
+
+Security Note:
+    Plugins are trusted Python code executed in the same process as FlowEngine
+    without sandboxing. Path traversal, unauthorized directories, circular
+    dependencies, duplicate IDs, and partial registration failures are
+    guarded against, but loaded plugin code has full process access.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import importlib
+import importlib.util
+import inspect
+import json
+import logging
+import sys
+import threading
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+from pydantic import ValidationError
+
+from flowengine.nodes.interface import NodeInterface
+from flowengine.nodes.registry import NodeRegistry, get_node_registry
+from flowengine.plugins.exceptions import (
+    PluginConflictError,
+    PluginDependencyError,
+    PluginError,
+    PluginLoadError,
+    PluginValidationError,
+)
+from flowengine.plugins.interface import PluginInterface
+from flowengine.plugins.models import PluginMetadata, PluginStatus
+
+logger = logging.getLogger("flowengine.plugins.manager")
+
+_MANIFEST_NAMES = ("plugin.yaml", "plugin.yml", "plugin.json")
+
+
+def _parse_version(version: str) -> tuple[int, ...]:
+    """Parse a dot-separated numeric version string into an integer tuple."""
+    return tuple(int(part) for part in version.strip().split("."))
+
+
+def _compare_versions(v1: str, v2: str) -> int:
+    """Compare two version strings. Returns -1 if v1 < v2, 0 if equal, 1 if v1 > v2."""
+    p1 = _parse_version(v1)
+    p2 = _parse_version(v2)
+    max_len = max(len(p1), len(p2))
+    p1 = p1 + (0,) * (max_len - len(p1))
+    p2 = p2 + (0,) * (max_len - len(p2))
+    if p1 < p2:
+        return -1
+    if p1 > p2:
+        return 1
+    return 0
+
+
+class _ScopedNodeRegistry:
+    """Lightweight proxy around NodeRegistry to track nodes registered by a single plugin."""
+
+    def __init__(self, registry: NodeRegistry) -> None:
+        self._registry = registry
+        self.registered_types: list[str] = []
+
+    def register(self, implementation: NodeInterface, *, replace: bool = False) -> None:
+        node_type = implementation.metadata.type
+        if not replace and self._registry.has_implementation(node_type):
+            raise PluginConflictError(f"Node type '{node_type}' is already registered")
+        try:
+            self._registry.register(implementation, replace=replace)
+        except ValueError as exc:
+            raise PluginConflictError(str(exc)) from exc
+        if node_type not in self.registered_types:
+            self.registered_types.append(node_type)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._registry, name)
+
+
+@dataclass
+class PluginRecord:
+    """Runtime record tracking a discovered or loaded plugin."""
+
+    plugin_id: str
+    status: str
+    path: Path
+    entrypoint: Path
+    metadata: PluginMetadata | None = None
+    instance: PluginInterface | None = None
+    registered_nodes: list[str] = field(default_factory=list)
+    module_names: list[str] = field(default_factory=list)
+    error: str | None = None
+
+
+class PluginManager:
+    """Manages discovery, validation, dependency resolution, loading, and unloading of plugins."""
+
+    def __init__(
+        self,
+        plugin_dirs: list[str | Path] | None = None,
+        *,
+        registry: NodeRegistry | None = None,
+        engine_version: str = "1.0.0",
+    ) -> None:
+        raw_dirs = [Path("plugins")] if plugin_dirs is None else [Path(d) for d in plugin_dirs]
+        self._plugin_dirs: list[Path] = []
+        seen_dirs: set[Path] = set()
+        for d in raw_dirs:
+            resolved = d.resolve()
+            if resolved not in seen_dirs:
+                seen_dirs.add(resolved)
+                self._plugin_dirs.append(resolved)
+
+        self._registry = registry if registry is not None else get_node_registry()
+        self._engine_version = engine_version
+        self._records: dict[str, PluginRecord] = {}
+        self._load_order: list[str] = []
+        self._lock = threading.RLock()
+
+    @property
+    def plugin_dirs(self) -> tuple[Path, ...]:
+        """Authorized plugin directories."""
+        return tuple(self._plugin_dirs)
+
+    @property
+    def registry(self) -> NodeRegistry:
+        """NodeRegistry used by this manager."""
+        return self._registry
+
+    def get_plugin(self, plugin_id: str) -> PluginRecord | None:
+        """Return the PluginRecord for a plugin ID, if known."""
+        with self._lock:
+            return self._records.get(plugin_id)
+
+    def get_status(self, plugin_id: str) -> str | None:
+        """Return the current PluginStatus string for a plugin ID."""
+        with self._lock:
+            rec = self._records.get(plugin_id)
+            return rec.status if rec else None
+
+    def list_plugins(self) -> dict[str, PluginRecord]:
+        """Return a shallow copy of all known plugin records."""
+        with self._lock:
+            return dict(self._records)
+
+    def _is_authorized_path(self, target: Path) -> bool:
+        """Verify target resolves inside one of the authorized plugin directories."""
+        try:
+            resolved = target.resolve()
+        except OSError:
+            return False
+        return any(resolved.is_relative_to(base) for base in self._plugin_dirs)
+
+    def _read_manifest(self, manifest_path: Path) -> PluginMetadata:
+        """Read and validate a plugin.yaml / plugin.json manifest without executing Python code."""
+        try:
+            raw_text = manifest_path.read_text(encoding="utf-8")
+            if manifest_path.suffix == ".json":
+                data = json.loads(raw_text)
+            else:
+                data = yaml.safe_load(raw_text)
+        except Exception as exc:
+            raise PluginValidationError(f"Failed to parse manifest '{manifest_path}': {exc}") from exc
+
+        if not isinstance(data, dict):
+            raise PluginValidationError(f"Manifest '{manifest_path}' must be a mapping/object")
+
+        try:
+            meta = PluginMetadata(**data)
+        except ValidationError as exc:
+            raise PluginValidationError(f"Invalid metadata in '{manifest_path}': {exc}") from exc
+
+        for dep in meta.dependencies:
+            if dep.plugin_id == meta.id:
+                raise PluginDependencyError(f"Plugin '{meta.id}' cannot depend on itself")
+
+        return meta
+
+    def discover(self) -> list[PluginRecord]:
+        """
+        Discover valid local plugins in authorized directories without executing Python code.
+
+        Supported layouts inside each authorized directory (non-recursive):
+        1. `<plugin_dir>/` with `plugin.yaml` | `plugin.yml` | `plugin.json` and `plugin.py` or `__init__.py`
+        2. `<plugin_dir>/` with `__init__.py` (no manifest)
+        3. `<plugin_name>.py` file (not starting with `_` or `.`)
+        """
+        discovered: list[PluginRecord] = []
+
+        with self._lock:
+            known_paths: set[Path] = {rec.entrypoint.resolve() for rec in self._records.values()}
+
+            for base_dir in self._plugin_dirs:
+                if not base_dir.exists() or not base_dir.is_dir():
+                    continue
+
+                for entry in sorted(base_dir.iterdir(), key=lambda p: p.name):
+                    if entry.name.startswith((".", "_")):
+                        continue
+                    if not self._is_authorized_path(entry):
+                        logger.warning("Skipping unauthorized plugin path (traversal/symlink): %s", entry)
+                        continue
+
+                    resolved_entry = entry.resolve()
+                    record: PluginRecord | None = None
+
+                    if resolved_entry.is_dir():
+                        record = self._discover_dir_plugin(resolved_entry, base_dir)
+                    elif resolved_entry.is_file() and resolved_entry.suffix == ".py":
+                        if resolved_entry in known_paths:
+                            continue
+                        plugin_id = f"local/{resolved_entry.stem}"
+                        if plugin_id in self._records:
+                            continue
+                        record = PluginRecord(
+                            plugin_id=plugin_id,
+                            status=PluginStatus.DISCOVERED,
+                            path=resolved_entry,
+                            entrypoint=resolved_entry,
+                        )
+
+                    if record is None:
+                        continue
+
+                    ep_resolved = record.entrypoint.resolve()
+                    if ep_resolved in known_paths:
+                        continue
+
+                    if record.plugin_id in self._records:
+                        existing = self._records[record.plugin_id]
+                        if existing.entrypoint.resolve() != ep_resolved:
+                            logger.warning(
+                                "Duplicate plugin ID '%s' ignored at %s (already registered from %s)",
+                                record.plugin_id,
+                                ep_resolved,
+                                existing.entrypoint,
+                            )
+                        continue
+
+                    known_paths.add(ep_resolved)
+                    self._records[record.plugin_id] = record
+                    discovered.append(record)
+
+        return discovered
+
+    def _discover_dir_plugin(self, plugin_dir: Path, base_dir: Path) -> PluginRecord | None:
+        """Inspect a subdirectory for a valid plugin layout without importing it."""
+        manifest_path: Path | None = None
+        for name in _MANIFEST_NAMES:
+            candidate = plugin_dir / name
+            if candidate.is_file() and self._is_authorized_path(candidate):
+                manifest_path = candidate
+                break
+
+        entrypoint: Path | None = None
+        for ep_name in ("plugin.py", "__init__.py"):
+            candidate = plugin_dir / ep_name
+            if candidate.is_file() and self._is_authorized_path(candidate):
+                entrypoint = candidate
+                break
+
+        if entrypoint is None:
+            return None
+
+        if manifest_path is not None:
+            try:
+                meta = self._read_manifest(manifest_path)
+                return PluginRecord(
+                    plugin_id=meta.id,
+                    status=PluginStatus.VALIDATED,
+                    path=plugin_dir,
+                    entrypoint=entrypoint,
+                    metadata=meta,
+                )
+            except PluginError as exc:
+                fallback_id = f"invalid/{plugin_dir.name}"
+                return PluginRecord(
+                    plugin_id=fallback_id,
+                    status=PluginStatus.FAILED,
+                    path=plugin_dir,
+                    entrypoint=entrypoint,
+                    error=str(exc),
+                )
+
+        # Package directory with __init__.py but no manifest
+        return PluginRecord(
+            plugin_id=f"local/{plugin_dir.name}",
+            status=PluginStatus.DISCOVERED,
+            path=plugin_dir,
+            entrypoint=entrypoint,
+        )
+
+    def _validate_compatibility_and_deps(
+        self,
+        meta: PluginMetadata,
+        *,
+        visiting: set[str],
+    ) -> None:
+        """Validate engine version compatibility and plugin dependencies."""
+        if _compare_versions(self._engine_version, meta.min_engine_version) < 0:
+            raise PluginDependencyError(
+                f"Plugin '{meta.id}' requires FlowEngine >= {meta.min_engine_version}, "
+                f"current version is {self._engine_version}"
+            )
+
+        for dep in meta.dependencies:
+            if dep.plugin_id == meta.id:
+                raise PluginDependencyError(f"Plugin '{meta.id}' cannot depend on itself")
+            if dep.plugin_id in visiting:
+                raise PluginDependencyError(
+                    f"Circular dependency detected involving '{meta.id}' -> '{dep.plugin_id}'"
+                )
+
+            dep_record = self._records.get(dep.plugin_id)
+            if dep_record is None:
+                raise PluginDependencyError(
+                    f"Plugin '{meta.id}' missing required dependency '{dep.plugin_id}'"
+                )
+
+            if dep_record.status not in (PluginStatus.ACTIVE, PluginStatus.LOADED):
+                # Attempt to load discovered/validated dependency first
+                if dep_record.status in (PluginStatus.DISCOVERED, PluginStatus.VALIDATED):
+                    self._load_record(dep_record, visiting=visiting)
+                else:
+                    raise PluginDependencyError(
+                        f"Dependency '{dep.plugin_id}' for '{meta.id}' is in state {dep_record.status}"
+                    )
+
+            if dep.min_version is not None and dep_record.metadata is not None:
+                if _compare_versions(dep_record.metadata.version, dep.min_version) < 0:
+                    raise PluginDependencyError(
+                        f"Plugin '{meta.id}' requires '{dep.plugin_id}' >= {dep.min_version}, "
+                        f"found {dep_record.metadata.version}"
+                    )
+
+    def _import_plugin_class(self, record: PluginRecord) -> tuple[type[PluginInterface], list[str]]:
+        """Safely import module from authorized path and locate concrete PluginInterface subclass."""
+        if not self._is_authorized_path(record.entrypoint):
+            raise PluginLoadError(f"Unauthorized plugin path: {record.entrypoint}")
+        if not record.entrypoint.is_file():
+            raise PluginLoadError(f"Plugin entrypoint not found: {record.entrypoint}")
+
+        digest = hashlib.sha256(str(record.entrypoint.resolve()).encode("utf-8")).hexdigest()[:12]
+        safe_stem = "".join(c if c.isalnum() else "_" for c in record.plugin_id)
+        mod_name = f"_flowengine_plugin_{safe_stem}_{digest}"
+
+        is_pkg = record.entrypoint.name == "__init__.py"
+        search_locs = [str(record.entrypoint.parent)] if is_pkg else None
+        spec = importlib.util.spec_from_file_location(
+            mod_name,
+            str(record.entrypoint),
+            submodule_search_locations=search_locs,
+        )
+        if spec is None or spec.loader is None:
+            raise PluginLoadError(f"Could not create module spec for '{record.entrypoint}'")
+
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[mod_name] = module
+        try:
+            spec.loader.exec_module(module)
+        except Exception as exc:
+            self._purge_modules([mod_name])
+            raise PluginLoadError(f"Error executing plugin module '{record.entrypoint}': {exc}") from exc
+
+        loaded_modules = [
+            name for name in list(sys.modules.keys()) if name == mod_name or name.startswith(f"{mod_name}.")
+        ]
+
+        candidates: list[type[PluginInterface]] = []
+        for _, obj in inspect.getmembers(module, inspect.isclass):
+            if (
+                issubclass(obj, PluginInterface)
+                and obj is not PluginInterface
+                and not inspect.isabstract(obj)
+                and obj.__module__ == mod_name
+            ):
+                candidates.append(obj)
+
+        if not candidates:
+            self._purge_modules(loaded_modules)
+            raise PluginLoadError(f"No concrete PluginInterface subclass found in '{record.entrypoint}'")
+        if len(candidates) > 1:
+            self._purge_modules(loaded_modules)
+            raise PluginLoadError(
+                f"Multiple PluginInterface subclasses found in '{record.entrypoint}': "
+                f"{[c.__name__ for c in candidates]}"
+            )
+
+        return candidates[0], loaded_modules
+
+    def _purge_modules(self, module_names: list[str]) -> None:
+        """
+        Remove plugin modules from sys.modules.
+
+        Limitation: Python cannot guarantee full memory reclamation of a module if
+        external references, threads, or C extensions remain alive.
+        """
+        for name in module_names:
+            sys.modules.pop(name, None)
+        importlib.invalidate_caches()
+
+    def load_plugin(self, plugin_id: str) -> PluginRecord:
+        """Load, validate, resolve dependencies, and register a discovered plugin."""
+        with self._lock:
+            record = self._records.get(plugin_id)
+            if record is None:
+                raise PluginLoadError(f"Plugin '{plugin_id}' not found. Run discover() first.")
+            return self._load_record(record, visiting=set())
+
+    def _load_record(self, record: PluginRecord, *, visiting: set[str]) -> PluginRecord:
+        if record.status in (PluginStatus.ACTIVE, PluginStatus.LOADED):
+            raise PluginConflictError(f"Plugin '{record.plugin_id}' is already loaded")
+        if record.status == PluginStatus.FAILED and record.error:
+            raise PluginValidationError(record.error)
+
+        visiting.add(record.plugin_id)
+        try:
+            # Pre-check manifest dependencies if metadata is already known
+            if record.metadata is not None:
+                self._validate_compatibility_and_deps(record.metadata, visiting=visiting)
+
+            plugin_cls, module_names = self._import_plugin_class(record)
+            try:
+                instance = plugin_cls()
+                meta = instance.metadata
+            except Exception as exc:
+                self._purge_modules(module_names)
+                raise PluginValidationError(f"Failed to instantiate/read metadata: {exc}") from exc
+
+            if not isinstance(meta, PluginMetadata):
+                self._purge_modules(module_names)
+                raise PluginValidationError(f"metadata must return PluginMetadata, got {type(meta).__name__}")
+
+            # Check ID conflicts if plugin_id was provisional (e.g. no manifest)
+            if meta.id != record.plugin_id:
+                existing = self._records.get(meta.id)
+                if existing is not None and existing is not record:
+                    self._purge_modules(module_names)
+                    raise PluginConflictError(f"Plugin ID conflict: '{meta.id}' is already registered")
+                self._records.pop(record.plugin_id, None)
+                record.plugin_id = meta.id
+                self._records[meta.id] = record
+
+            record.metadata = meta
+            record.module_names = module_names
+
+            # Validate dependencies against actual instance metadata
+            visiting.add(meta.id)
+            try:
+                self._validate_compatibility_and_deps(meta, visiting=visiting)
+            except Exception:
+                self._purge_modules(module_names)
+                record.module_names = []
+                raise
+
+            record.status = PluginStatus.LOADED
+            scoped_registry = _ScopedNodeRegistry(self._registry)
+
+            try:
+                instance.register(scoped_registry)  # type: ignore[arg-type]
+            except Exception as exc:
+                # Rollback partial node registrations
+                for node_type in reversed(scoped_registry.registered_types):
+                    self._registry.unregister(node_type)
+                try:
+                    instance.shutdown()
+                except Exception:
+                    logger.exception("Error during rollback shutdown for plugin '%s'", meta.id)
+                self._purge_modules(module_names)
+                record.module_names = []
+                record.registered_nodes = []
+                if isinstance(exc, PluginError):
+                    raise
+                raise PluginLoadError(f"Plugin '{meta.id}' register() failed: {exc}") from exc
+
+            record.instance = instance
+            record.registered_nodes = list(scoped_registry.registered_types)
+            record.status = PluginStatus.ACTIVE
+            record.error = None
+            if meta.id not in self._load_order:
+                self._load_order.append(meta.id)
+            return record
+
+        except Exception as exc:
+            record.status = PluginStatus.FAILED
+            record.error = str(exc)
+            raise
+        finally:
+            visiting.discard(record.plugin_id)
+
+    def resolve_load_order(self) -> list[str]:
+        """
+        Compute a valid topological load order for discovered plugins with metadata.
+
+        Raises PluginDependencyError on missing dependencies, version mismatches, or cycles.
+        """
+        with self._lock:
+            candidates = {
+                pid: rec for pid, rec in self._records.items() if rec.status != PluginStatus.DISABLED
+            }
+
+            visited: dict[str, int] = {}  # 0=unvisited, 1=visiting, 2=done
+            order: list[str] = []
+
+            def visit(pid: str) -> None:
+                state = visited.get(pid, 0)
+                if state == 1:
+                    raise PluginDependencyError(f"Circular dependency detected involving '{pid}'")
+                if state == 2:
+                    return
+
+                rec = candidates.get(pid)
+                if rec is None:
+                    raise PluginDependencyError(f"Missing dependency '{pid}'")
+
+                visited[pid] = 1
+                if rec.metadata is not None:
+                    for dep in rec.metadata.dependencies:
+                        if dep.plugin_id == pid:
+                            raise PluginDependencyError(f"Plugin '{pid}' cannot depend on itself")
+                        dep_rec = candidates.get(dep.plugin_id)
+                        if dep_rec is None:
+                            raise PluginDependencyError(
+                                f"Plugin '{pid}' missing required dependency '{dep.plugin_id}'"
+                            )
+                        if dep.min_version is not None and dep_rec.metadata is not None:
+                            if _compare_versions(dep_rec.metadata.version, dep.min_version) < 0:
+                                raise PluginDependencyError(
+                                    f"Plugin '{pid}' requires '{dep.plugin_id}' >= {dep.min_version}, "
+                                    f"found {dep_rec.metadata.version}"
+                                )
+                        visit(dep.plugin_id)
+                visited[pid] = 2
+                order.append(pid)
+
+            for pid in sorted(candidates.keys()):
+                if visited.get(pid, 0) == 0:
+                    visit(pid)
+
+            return order
+
+    def load_all(self) -> dict[str, PluginRecord]:
+        """
+        Load all discovered/validated plugins, isolating failures per plugin.
+
+        Returns the dictionary of all known PluginRecords after attempting load.
+        """
+        with self._lock:
+            # Try topological order first when possible; fall back to sorted keys so
+            # independent plugins still load even if one plugin has a cycle/missing dep.
+            try:
+                pids = self.resolve_load_order()
+            except PluginDependencyError:
+                pids = sorted(self._records.keys())
+
+            for pid in pids:
+                rec = self._records.get(pid)
+                if rec is None or rec.status in (PluginStatus.ACTIVE, PluginStatus.LOADED, PluginStatus.DISABLED):
+                    continue
+                if rec.status == PluginStatus.FAILED:
+                    continue
+                try:
+                    self._load_record(rec, visiting=set())
+                except Exception as exc:
+                    logger.error("Failed to load plugin '%s': %s", pid, exc)
+
+            return dict(self._records)
+
+    def disable_plugin(self, plugin_id: str) -> PluginRecord:
+        """
+        Deactivate an active/loaded plugin, run shutdown(), and remove only its nodes.
+
+        Failures inside shutdown() are logged and isolated so nodes are still
+        cleaned up and other plugins remain unaffected.
+        """
+        with self._lock:
+            record = self._records.get(plugin_id)
+            if record is None:
+                raise PluginError(f"Plugin '{plugin_id}' is not registered")
+            if record.status not in (PluginStatus.ACTIVE, PluginStatus.LOADED):
+                raise PluginError(
+                    f"Cannot disable plugin '{plugin_id}' in state '{record.status}'"
+                )
+
+            shutdown_error: str | None = None
+            if record.instance is not None:
+                try:
+                    record.instance.shutdown()
+                except Exception as exc:
+                    shutdown_error = f"shutdown() error: {exc}"
+                    logger.exception("Error during shutdown() of plugin '%s'", plugin_id)
+
+            for node_type in reversed(record.registered_nodes):
+                self._registry.unregister(node_type)
+
+            record.registered_nodes = []
+            record.status = PluginStatus.DISABLED
+            if shutdown_error:
+                record.error = shutdown_error
+            if plugin_id in self._load_order:
+                self._load_order.remove(plugin_id)
+            return record
+
+    def unload_plugin(self, plugin_id: str) -> PluginRecord:
+        """
+        Disable (if active) and unload a plugin's Python modules from sys.modules.
+        """
+        with self._lock:
+            record = self._records.get(plugin_id)
+            if record is None:
+                raise PluginError(f"Plugin '{plugin_id}' is not registered")
+            if record.status in (PluginStatus.ACTIVE, PluginStatus.LOADED):
+                self.disable_plugin(plugin_id)
+
+            if record.module_names:
+                self._purge_modules(record.module_names)
+                record.module_names = []
+            record.instance = None
+            return record
+
+    def shutdown_all(self) -> None:
+        """Disable all active/loaded plugins in reverse load order, isolating errors."""
+        with self._lock:
+            for pid in list(reversed(self._load_order)):
+                rec = self._records.get(pid)
+                if rec is not None and rec.status in (PluginStatus.ACTIVE, PluginStatus.LOADED):
+                    try:
+                        self.disable_plugin(pid)
+                    except Exception:
+                        logger.exception("Unexpected error shutting down plugin '%s'", pid)

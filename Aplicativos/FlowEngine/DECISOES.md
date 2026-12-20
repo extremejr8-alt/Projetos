@@ -1,5 +1,11 @@
 # Decisões
 
+## 2026-12-20 — Plugin Manager, Descoberta Segura e Rastreamento no NodeRegistry (Fase 1.8.2)
+
+- **Descoberta sem execução de código**: `PluginManager.discover()` lê apenas manifestos `plugin.yaml`/`plugin.json` ou identifica entrypoints (`plugin.py`, `__init__.py`, `.py`) sem chamar `importlib` durante a descoberta. Código Python só é importado em `load_plugin()`/`load_all()`.
+- **Rastreamento seletivo via `_ScopedNodeRegistry`**: Em vez de alterar `NodeRegistry` para armazenar dono de cada node, `PluginManager` passa um proxy leve `_ScopedNodeRegistry` para `plugin.register(registry)`. Ele registra os tipos adicionados pelo plugin, bloqueia conflitos sem `replace=True` e permite rollback parcial e remoção seletiva em `disable_plugin()`.
+- **Limites de descarregamento em Python**: `unload_plugin()` remove módulos do plugin de `sys.modules` e invalida caches de importação, mas a liberação real de memória depende do garbage collector caso referências externas ou threads permaneçam ativas.
+
 ## 2026-12-19 — Sistema de Plugins: Contratos e Metadados (Fase 1.8.1)
 
 - **Aproveitamento do NodeRegistry existente**: Plugins registram nodes via `NodeRegistry.register()` — sem alterar o registry, sem nova camada de abstração.

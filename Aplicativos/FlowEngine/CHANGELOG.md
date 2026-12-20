@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — 2026-12-20 — Fase 1.8.2 (Plugin Manager e Descoberta)
+
+- **PluginManager** (`flowengine/plugins/manager.py`):
+  - Descoberta não recursiva e sem execução de código em `plugins/` e diretórios adicionais configuráveis (`plugin.yaml`/`plugin.yml`/`plugin.json`, pacotes `__init__.py` ou `.py`).
+  - Proteção contra path traversal, symlinks externos, caminhos duplicados e IDs duplicados.
+  - Carregamento com validação de `PluginMetadata`, `min_engine_version`, resolução topológica de dependências, detecção de ciclos e versões mínimas.
+  - Integração não invasiva com `NodeRegistry` via `_ScopedNodeRegistry`, garantindo rollback de registros parciais em falhas e remoção seletiva de nodes na desativação.
+  - `disable_plugin()`, `unload_plugin()` e `shutdown_all()` com isolamento de falhas em `shutdown()` e limpeza de `sys.modules`.
+- **Testes**: 20 novos testes em `tests/test_plugins_manager.py`; suite total **335 passed** no host aarch64 (Python 3.14.11), `pip check` e `compileall` limpos, `execution.enabled: false` mantido.
+
 ## Unreleased — 2026-12-19 — Fase 1.8.1 (Contrato e Metadados dos Plugins)
 
 - **Metadados de plugin** (`PluginMetadata`): id único `namespace/name`, nome, descrição, versão semântica (`X.Y.Z`), versão mínima do engine, autor, dependências. Validação Pydantic com `extra="forbid"` e `frozen=True` (imutável).

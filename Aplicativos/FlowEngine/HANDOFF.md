@@ -1,4 +1,16 @@
-# Handoff — 2026-12-19
+# Handoff — 2026-12-20
+
+## Fase 1.8.2 — Plugin Manager e Descoberta (2026-12-20)
+
+- **Branch**: `feature/flowengine-phase1.8.2` (criada a partir de `feature/flowengine-phase1.8.1`, commit `7596a86`).
+- **Módulos novos / alterados**:
+  - `flowengine/plugins/manager.py`: `PluginManager`, `PluginRecord`, `_ScopedNodeRegistry`.
+  - `flowengine/plugins/__init__.py`: exporta `PluginManager` e `PluginRecord`.
+  - `tests/test_plugins_manager.py`: 20 testes isolados.
+- **Validação host (Python 3.14.11)**: `335 passed`, `pip check` limpo, `compileall` limpo, `git diff --check` limpo, RSS `35188 KB` (~34.4 MiB), `execution.enabled: false`.
+- **Validação J4 ARMv7**: pendente (executar no dispositivo real).
+- **Escopo**: `PluginManager` ainda não é inicializado automaticamente em `Application`; sem endpoints HTTP ou marketplace.
+- **Próxima fase**: Integração controlada do `PluginManager` com `Application` e endpoints de consulta/gerenciamento (1.8.3).
 
 ## Fase 1.8.1 — Contrato e Metadados dos Plugins (2026-12-19)
 

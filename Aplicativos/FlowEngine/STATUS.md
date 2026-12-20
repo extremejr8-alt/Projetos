@@ -1,5 +1,14 @@
 # Status
 
+## Fase 1.8.2 — Plugin Manager e Descoberta ✅ CONCLUÍDA NO HOST (2026-12-20)
+
+- **Plugin Manager** (`flowengine/plugins/manager.py`): descoberta, validação, resolução topológica de dependências, carregamento explícito, registro seletivo no `NodeRegistry` via `_ScopedNodeRegistry` (com rollback de registros parciais), desativação e descarregamento controlado.
+- **Descoberta segura**: diretório padrão `plugins/` + diretórios adicionais configuráveis; busca não recursiva; não executa código Python durante `discover()`; proteção contra path traversal e symlinks externos; ignora ocultos e `_`; evita caminhos e IDs duplicados.
+- **Dependências e compatibilidade**: valida `min_engine_version`, dependências ausentes, versões mínimas e ciclos.
+- **Desativação e descarregamento**: `disable_plugin()` e `shutdown_all()` executam `shutdown()` com isolamento de falhas e removem apenas os nodes do respectivo plugin; `unload_plugin()` limpa `sys.modules` (documentando limites de GC do Python).
+- **Testes**: 20 novos testes em `tests/test_plugins_manager.py`; suite completa **335 passed** no host aarch64 (Python 3.14.11), `pip check` e `compileall` limpos, RSS ~34.4 MiB, `execution.enabled: false` mantido.
+- **Validação J4 ARMv7**: pendente execução no dispositivo real.
+
 ## Fase 1.8.1 — Contrato e Metadados dos Plugins ✅ CONCLUÍDA (2026-12-19)
 
 - **Metadados imutáveis** (`PluginMetadata`): id único com namespace (`namespace/name`), nome, descrição, versão semântica, versão mínima do engine, autor, dependências. Validação Pydantic com `extra="forbid"` e `frozen=True`.
