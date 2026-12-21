@@ -11,10 +11,10 @@ pkg install python
 pkg install termux-api
 ```
 
-Copie `agent-j4/luiggi_cloud_agent.py` para o J4 e inicie:
+Copie `agent-j4/luiggi_cloud_agent.py` para `~/luiggi_cloud_agent.py` no J4 e instale a biblioteca mDNS diretamente (não é necessário copiar `requirements.txt`):
 
 ```sh
-python -m pip install -r requirements.txt
+python -m pip install zeroconf
 python ~/luiggi_cloud_agent.py --bind 0.0.0.0
 ```
 

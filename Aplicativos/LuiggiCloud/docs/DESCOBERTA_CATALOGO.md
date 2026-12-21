@@ -8,8 +8,8 @@ No Termux:
 
 ```sh
 pkg install python
-python -m pip install -r requirements.txt
-python luiggi_cloud_agent.py --bind 0.0.0.0
+python -m pip install zeroconf
+python ~/luiggi_cloud_agent.py --bind 0.0.0.0
 ```
 
 Sem `--port`, o sistema escolhe uma porta efêmera livre e o agente anuncia a porta ligada. Se for informada uma porta ocupada, o bind falha sem interferir no processo existente. mDNS é link-local; roteadores com isolamento de clientes, VLANs e redes diferentes podem bloquear descoberta. A chave continua disponível em `~/.config/luiggi-cloud/agent.key` para configuração manual.

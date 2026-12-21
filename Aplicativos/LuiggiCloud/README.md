@@ -6,7 +6,7 @@ Aplicativo Android nativo para usar o POCO M5s como cliente e o Galaxy J4 Plus c
 
 Em Ajustes, use **Descobrir agente na rede** para localizar o anúncio mDNS, ou preencha IP/porta manualmente. A descoberta nunca anuncia nem substitui a chave de autenticação; pareamento HMAC continua obrigatório. Host ausente ou falha de descoberta mantém a alternativa manual.
 
-O guia de API v1.2 está em [`docs/AGENTE_J4.md`](docs/AGENTE_J4.md); descoberta, catálogo e limitações em [`docs/DESCOBERTA_CATALOGO.md`](docs/DESCOBERTA_CATALOGO.md). Para mDNS no Termux instale Python e `python -m pip install -r requirements.txt`. O agente escolhe porta livre quando `--port` não é fornecida.
+O guia de API v1.2 está em [`docs/AGENTE_J4.md`](docs/AGENTE_J4.md); descoberta, catálogo e limitações em [`docs/DESCOBERTA_CATALOGO.md`](docs/DESCOBERTA_CATALOGO.md). Para mDNS no Termux instale Python e execute `python -m pip install zeroconf`; não é preciso copiar `requirements.txt`. O agente escolhe porta livre quando `--port` não é fornecida.
 
 ## Catálogo e limites v1.3
 
