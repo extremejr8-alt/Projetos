@@ -44,8 +44,9 @@ import com.luiggi.cloud.data.database.AlertEventEntity
 import com.luiggi.cloud.data.database.MetricSnapshotEntity
 import com.luiggi.cloud.data.database.ServiceCheckEntity
 import com.luiggi.cloud.services.MonitoringService
-import com.luiggi.cloud.services.J4AgentClient
 import com.luiggi.cloud.services.toSnapshotEntity
+import com.luiggi.cloud.services.J4ServiceDiscovery
+import com.luiggi.cloud.services.catalogDetail
 import com.luiggi.cloud.ui.theme.LuiggiCloudTheme
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
@@ -116,9 +117,10 @@ private fun LuiggiCloudApp() {
             if (preferences.j4Host.isBlank() || preferences.j4Key.isBlank()) {
                 snapshot = null; samples = emptyList(); checks = emptyMap(); j4Status = "NOT_CONFIGURED"
             } else {
+                val previousStatus = j4Status
                 j4Status = "CONNECTING"
-                runCatching { J4AgentClient.fetch(preferences.j4Host, preferences.j4Port, preferences.j4Key, preferences.j4TimeoutMillis) }
-                    .onSuccess { response ->
+                runCatching { repository.pollRemoteAndStore() }
+                    .onSuccess { response -> if (response == null) { j4Status = previousStatus; return@onSuccess }
                         if (preferences.trustedDeviceId.isNotBlank() && preferences.trustedDeviceId != response.deviceId) {
                             snapshot = null; samples = emptyList(); checks = emptyMap(); j4Status = "IDENTITY_MISMATCH"
                         } else {
@@ -126,10 +128,9 @@ private fun LuiggiCloudApp() {
                             trustedIdState = response.deviceId
                             j4DeviceName = response.deviceName
                             val remote = response.toSnapshotEntity()
-                            repository.saveRemoteSnapshot(remote)
                             samples = repository.historyForDevice(response.deviceId, System.currentTimeMillis() - DAY_MS).first()
                             snapshot = samples.lastOrNull() ?: remote
-                            checks = response.services.associate { item -> val key=item.optString("key"); val check=ServiceCheckEntity(serviceKey=key,displayName=item.optString("name",key),address=item.optString("address"),status=item.optString("status","UNKNOWN"),responseMillis=item.optNullableLong("responseMillis"),checkedAt=item.optLong("checkedAt",response.collectedAt),detail=item.optString("detail").takeIf { it.isNotBlank() },sourceDeviceId=response.deviceId); repository.saveRemoteServiceCheck(check); key to check }
+                            checks = response.services.associate { item -> val key=item.optString("key"); key to ServiceCheckEntity(serviceKey=key,displayName=item.optString("name",key),address=item.optString("address"),status=item.optString("status","UNKNOWN"),responseMillis=item.optNullableLong("responseMillis"),checkedAt=item.optLong("checkedAt",response.collectedAt),detail=item.catalogDetail(),sourceDeviceId=response.deviceId) }
                             j4Status = if (System.currentTimeMillis() - response.collectedAt > preferences.sampleIntervalSeconds * 2000L) "STALE" else "CONNECTED"
                         }
                     }
@@ -143,9 +144,7 @@ private fun LuiggiCloudApp() {
         val savedHostId = trustedIdState
         if (savedHostId.isNotBlank()) {
             launch { repository.historyForDevice(savedHostId, System.currentTimeMillis() - DAY_MS).collect { history -> samples = history; snapshot = history.lastOrNull() } }
-            listOf("n8n", "ssh", "termux-agent").forEach { key -> launch {
-                repository.latestServiceCheck(key, savedHostId).collect { item -> checks = if (item == null) checks - key else checks + (key to item) }
-            } }
+            launch { repository.serviceCatalog(savedHostId).collect { rows -> checks = rows.distinctBy { it.serviceKey }.associateBy { it.serviceKey } } }
         }
     }
     LaunchedEffect(Unit) {
@@ -194,7 +193,14 @@ private fun LuiggiCloudApp() {
                 CloudPage.ALERTS -> AlertsScreen(activeAlerts, recentAlerts, preferences, onSave = { message = "Limites de alerta salvos" }, onRequestNotifications = {
                     if (Build.VERSION.SDK_INT >= 33) permissionRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
                 })
-                CloudPage.SETTINGS -> SettingsScreen(preferences, monitoring, dashboardLayout, onLayoutChange = { preferences.saveDashboardLayout(it); dashboardLayout = it }, onMonitoring = ::setMonitoring, onNavigate = { page = it }, onSave = { message = "Ajustes salvos"; refreshAll() }, onConnect = ::refreshAll, connectionStatus = j4Status, deviceName = j4DeviceName)
+                CloudPage.SETTINGS -> SettingsScreen(preferences, monitoring, dashboardLayout, onLayoutChange = { preferences.saveDashboardLayout(it); dashboardLayout = it }, onDiscover = {
+                    scope.launch {
+                        val results = J4ServiceDiscovery.find(context)
+                        val found = results.firstOrNull { it.id == preferences.trustedDeviceId } ?: results.firstOrNull()
+                        if (found == null) message = "Nenhum agente Luiggi Cloud encontrado nesta rede"
+                        else { preferences.j4Host = found.host; preferences.j4Port = found.port; message = "Agente descoberto em ${found.host}:${found.port}; confirme a chave HMAC"; refreshAll() }
+                    }
+                }, onMonitoring = ::setMonitoring, onNavigate = { page = it }, onSave = { message = "Ajustes salvos"; refreshAll() }, onConnect = ::refreshAll, connectionStatus = j4Status, deviceName = j4DeviceName)
             }
         }
         message?.let { text -> LaunchedEffect(text) { snackbar.showSnackbar(text); message = null } }
@@ -346,6 +352,11 @@ private fun ServiceCompactRow(key: String, check: ServiceCheckEntity?) {
 @Composable
 private fun ServicesScreen(checks: Map<String, ServiceCheckEntity>, initial: ServiceConfiguration, onSave: (ServiceConfiguration) -> Unit, onCheck: () -> Unit) {
     var configuring by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var statusFilter by remember { mutableStateOf("ALL") }
+    var selected by remember { mutableStateOf<ServiceCheckEntity?>(null) }
+    val catalog = checks.values.filter { it.displayName.contains(query, ignoreCase = true) || it.serviceKey.contains(query, ignoreCase = true) }
+        .filter { statusFilter == "ALL" || (statusFilter == "ACTIVE" && it.status == "ONLINE") || (statusFilter == "INACTIVE" && it.status != "ONLINE") }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -353,7 +364,16 @@ private fun ServicesScreen(checks: Map<String, ServiceCheckEntity>, initial: Ser
                 IconButton(onClick = onCheck) { Icon(Icons.Default.Refresh, "Verificar agora", tint = MaterialTheme.colorScheme.primary) }
             }
         }
-        items(listOf("n8n", "ssh", "termux-agent")) { key -> ServiceDetailCard(key, checks[key]) }
+        item { OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Pesquisar serviços") }) }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(statusFilter == "ALL", { statusFilter = "ALL" }, label = { Text("Todos") })
+                FilterChip(statusFilter == "ACTIVE", { statusFilter = "ACTIVE" }, label = { Text("Ativos") })
+                FilterChip(statusFilter == "INACTIVE", { statusFilter = "INACTIVE" }, label = { Text("Inativos") })
+            }
+        }
+        if (catalog.isEmpty()) item { InfoCard(Icons.Default.Info, "Nenhum serviço descoberto", "Abra o agente Termux e atualize o catálogo.") }
+        items(catalog, key = { it.serviceKey }) { check -> ServiceDetailCard(check, onClick = { selected = check }) }
         item {
             Button(onClick = { configuring = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
                 Icon(Icons.Default.Settings, null); Text("  Configurar serviços")
@@ -363,23 +383,24 @@ private fun ServicesScreen(checks: Map<String, ServiceCheckEntity>, initial: Ser
         item { InfoCard(Icons.Default.Build, "Termux Agent", "O app detecta se o pacote Termux está instalado. Para monitorar processos, é necessário instalar e configurar um agente local separado; sem ele, o estado permanece Não configurado.") }
     }
     if (configuring) ServiceConfigDialog(initial, onDismiss = { configuring = false }, onSave = { onSave(it); configuring = false })
+    selected?.let { item -> AlertDialog(onDismissRequest = { selected = null }, title = { Text(item.displayName) }, text = { Text("Estado: ${statusLabel(item.status)}\nOrigem: ${item.detail ?: "Não informada"}\nEndereço: ${item.address.ifBlank { "Indisponível" }}\nÚltima verificação: ${dateTime(item.checkedAt)}") }, confirmButton = { TextButton(onClick = { selected = null }) { Text("Fechar") } }) }
 }
 
 @Composable
-private fun ServiceDetailCard(key: String, check: ServiceCheckEntity?) {
-    val title = when (key) { "n8n" -> "n8n"; "ssh" -> "SSH"; else -> "Termux Agent" }
-    val icon = when (key) { "n8n" -> Icons.Default.Email; "ssh" -> Icons.Default.Build; else -> Icons.Default.Info }
-    val status = check?.status ?: if (key == "termux") "NOT_CONFIGURED" else "NOT_CONFIGURED"
+private fun ServiceDetailCard(check: ServiceCheckEntity, onClick: () -> Unit) {
+    val title = check.displayName
+    val status = check.status
     Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+                Icon(painterResource(R.drawable.services_icon), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
                 Text(title, Modifier.weight(1f).padding(start = 10.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 StatusChip(status)
             }
-            Text(check?.address?.ifBlank { null } ?: if (key == "termux") "Agente não configurado" else "Endereço não configurado", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(check?.detail ?: "Ainda não verificado", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(check?.let { "Verificado ${dateTime(it.checkedAt)}${it.responseMillis?.let { ms -> " · ${ms} ms" } ?: ""}" } ?: "Última verificação indisponível", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(check.address.ifBlank { "Endereço/porta indisponível" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(check.detail ?: "Origem não informada", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Verificado ${dateTime(check.checkedAt)}${check.responseMillis?.let { ms -> " · ${ms} ms" } ?: ""}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(onClick = onClick) { Text("Detalhes") }
         }
     }
 }
@@ -569,7 +590,7 @@ private fun AlertCard(alert: AlertEventEntity, active: Boolean) {
 }
 
 @Composable
-private fun SettingsScreen(preferences: CloudPreferences, monitoring: Boolean, dashboardLayout: DashboardLayout, onLayoutChange: (DashboardLayout) -> Unit, onMonitoring: (Boolean) -> Unit, onNavigate: (CloudPage) -> Unit, onSave: () -> Unit, onConnect: () -> Unit, connectionStatus: String, deviceName: String?) {
+private fun SettingsScreen(preferences: CloudPreferences, monitoring: Boolean, dashboardLayout: DashboardLayout, onLayoutChange: (DashboardLayout) -> Unit, onDiscover: () -> Unit, onMonitoring: (Boolean) -> Unit, onNavigate: (CloudPage) -> Unit, onSave: () -> Unit, onConnect: () -> Unit, connectionStatus: String, deviceName: String?) {
     var interval by remember { mutableIntStateOf(preferences.sampleIntervalSeconds) }
     var retention by remember { mutableIntStateOf(preferences.historyRetentionDays) }
     var showAbout by remember { mutableStateOf(false) }
@@ -577,6 +598,7 @@ private fun SettingsScreen(preferences: CloudPreferences, monitoring: Boolean, d
     var port by remember { mutableStateOf(preferences.j4Port.toString()) }
     var timeout by remember { mutableStateOf(preferences.j4TimeoutMillis.toString()) }
     var apiKey by remember { mutableStateOf(preferences.j4Key) }
+    LaunchedEffect(preferences.j4Host, preferences.j4Port) { host = preferences.j4Host; port = preferences.j4Port.toString() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Dispositivo monitorado · J4", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text("Estado: ${connectionStatusLabel(connectionStatus)}${deviceName?.let { " · $it" } ?: ""}", color = if (connectionStatus == "CONNECTED") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -584,6 +606,7 @@ private fun SettingsScreen(preferences: CloudPreferences, monitoring: Boolean, d
         OutlinedTextField(port, { port = it.filter(Char::isDigit).take(5) }, label = { Text("Porta da API") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(timeout, { timeout = it.filter(Char::isDigit).take(5) }, label = { Text("Timeout · milissegundos") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(apiKey, { apiKey = it.filter { c -> c.isDigit() || c.lowercaseChar() in 'a'..'f' }.take(64) }, label = { Text("Chave de pareamento (64 hex)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedButton(onClick = onDiscover, modifier = Modifier.fillMaxWidth()) { Icon(painterResource(R.drawable.refresh_icon), null); Text("  Descobrir agente na rede") }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { preferences.j4Host = host; preferences.j4Port = port.toIntOrNull() ?: 8787; preferences.j4TimeoutMillis = timeout.toIntOrNull() ?: 5000; preferences.j4Key = apiKey; onConnect() }, modifier = Modifier.weight(1f)) { Text("Salvar e testar") }
             OutlinedButton(onClick = { preferences.trustedDeviceId = ""; preferences.j4Key = ""; apiKey = ""; onConnect() }) { Text("Desvincular") }

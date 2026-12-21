@@ -8,6 +8,9 @@ import com.luiggi.cloud.services.AlertProcessor
 import com.luiggi.cloud.services.ServiceProbe
 import com.luiggi.cloud.services.J4AgentClient
 import com.luiggi.cloud.services.toSnapshotEntity
+import com.luiggi.cloud.services.catalogDetail
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -35,14 +38,18 @@ class MonitoringRepository(context: Context) {
 
     fun latestServiceCheck(key: String, sourceDeviceId: String = "client") = dao.observeLatestServiceCheck(key, sourceDeviceId)
 
+    fun serviceCatalog(sourceDeviceId: String) = dao.observeServiceCatalog(sourceDeviceId)
+
     suspend fun saveRemoteServiceCheck(check: com.luiggi.cloud.data.database.ServiceCheckEntity) = withContext(Dispatchers.IO) {
         dao.insertServiceCheck(check)
     }
 
-    suspend fun pollRemoteAndStore() = withContext(Dispatchers.IO) {
+    suspend fun pollRemoteAndStore(): com.luiggi.cloud.services.J4Metrics? = withContext(Dispatchers.IO) {
         val host = preferences.j4Host
         val key = preferences.j4Key
-        if (host.isBlank() || key.isBlank()) return@withContext false
+        if (host.isBlank() || key.isBlank()) return@withContext null
+        if (!remotePollMutex.tryLock()) return@withContext null
+        try {
         val response = J4AgentClient.fetch(host, preferences.j4Port, key, preferences.j4TimeoutMillis)
         val trustedId = preferences.trustedDeviceId
         check(trustedId.isBlank() || trustedId == response.deviceId) { "IDENTITY_MISMATCH" }
@@ -53,11 +60,12 @@ class MonitoringRepository(context: Context) {
             dao.insertServiceCheck(com.luiggi.cloud.data.database.ServiceCheckEntity(
                 serviceKey=serviceKey, displayName=item.optString("name", serviceKey), address=item.optString("address"),
                 status=item.optString("status", "UNKNOWN"), responseMillis=if (item.has("responseMillis") && !item.isNull("responseMillis")) item.optLong("responseMillis") else null,
-                checkedAt=item.optLong("checkedAt", response.collectedAt), detail=item.optString("detail").takeIf { it.isNotBlank() }, sourceDeviceId=response.deviceId,
+                checkedAt=item.optLong("checkedAt", response.collectedAt), detail=item.catalogDetail(), sourceDeviceId=response.deviceId,
             ))
         }
         pruneOldData()
-        true
+        response
+        } finally { remotePollMutex.unlock() }
     }
 
     suspend fun sampleAndStore() = withContext(Dispatchers.IO) {
@@ -88,6 +96,7 @@ class MonitoringRepository(context: Context) {
     }
 
     companion object {
+        private val remotePollMutex = Mutex()
         private const val MILLIS_PER_DAY = 24L * 60L * 60L * 1_000L
     }
 }

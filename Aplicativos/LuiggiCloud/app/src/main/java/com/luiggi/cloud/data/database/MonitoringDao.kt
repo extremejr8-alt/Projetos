@@ -26,6 +26,9 @@ interface MonitoringDao {
     @Query("SELECT * FROM service_checks WHERE serviceKey = :key AND sourceDeviceId = :sourceDeviceId ORDER BY checkedAt DESC LIMIT 1")
     fun observeLatestServiceCheck(key: String, sourceDeviceId: String = "client"): Flow<ServiceCheckEntity?>
 
+    @Query("SELECT * FROM service_checks WHERE sourceDeviceId = :sourceDeviceId ORDER BY checkedAt DESC LIMIT 500")
+    fun observeServiceCatalog(sourceDeviceId: String): Flow<List<ServiceCheckEntity>>
+
     @Query("SELECT * FROM service_checks WHERE serviceKey = :key AND sourceDeviceId = :sourceDeviceId ORDER BY checkedAt DESC LIMIT 1")
     suspend fun latestServiceCheck(key: String, sourceDeviceId: String = "client"): ServiceCheckEntity?
 

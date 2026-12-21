@@ -14,10 +14,11 @@ pkg install termux-api
 Copie `agent-j4/luiggi_cloud_agent.py` para o J4 e inicie:
 
 ```sh
-python ~/luiggi_cloud_agent.py --bind 0.0.0.0 --port 8787
+python -m pip install -r requirements.txt
+python ~/luiggi_cloud_agent.py --bind 0.0.0.0
 ```
 
-Na primeira execução o agente grava uma chave aleatória em `~/.config/luiggi-cloud/agent.key` com permissão privada. Em uma segunda sessão local do Termux, leia a chave com `cat ~/.config/luiggi-cloud/agent.key` e digite-a em Ajustes no POCO; não cole a chave em conversas nem a compartilhe. O app a mantém cifrada no Android Keystore. Para reinício automático, é possível usar Termux:Boot opcional e um script que inicie o comando; Android e otimizações de bateria ainda podem encerrar o processo.
+Sem `--port`, o agente pede ao sistema uma porta efêmera livre e anuncia a porta vinculada por mDNS. Se mDNS/zeroconf não iniciar, use host/porta manual; uma porta explícita ocupada gera erro de bind. Na primeira execução o agente grava uma chave aleatória em `~/.config/luiggi-cloud/agent.key` com permissão privada. Em uma segunda sessão local do Termux, leia a chave com `cat ~/.config/luiggi-cloud/agent.key` e digite-a em Ajustes no POCO; não cole a chave em conversas nem a compartilhe. O app a mantém cifrada no Android Keystore.
 
 ## API v1
 

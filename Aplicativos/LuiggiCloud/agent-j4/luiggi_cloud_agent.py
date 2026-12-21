@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-AGENT_VERSION = "1.2.0"
+AGENT_VERSION = "1.3.0"
 API_PREFIX = "/api/v1"
 AUTH_WINDOW_SECONDS = 120
 MAX_NONCES = 4096
@@ -316,6 +316,10 @@ class DeviceCollector:
         self.n8n_port = n8n_port
         self.ssh_port = ssh_port
         self.cpu = CpuSampler()
+        self._service_cache: list[dict[str, Any]] = []
+        self._service_cache_at = 0.0
+        self._service_lock = threading.Lock()
+        self.service_discovery_millis: int | None = None
 
     def identity(self) -> dict[str, Any]:
         model = property_value("ro.product.model")
@@ -333,19 +337,65 @@ class DeviceCollector:
     def metrics(self) -> dict[str, Any]:
         values = {**read_memory(), **read_storage(), **read_battery()}
         values["cpuUsagePercent"] = self.cpu.read()
+        values["serviceDiscoveryMillis"] = self.service_discovery_millis
         return values
 
     def system(self) -> dict[str, Any]:
         return read_system()
 
     def services(self) -> list[dict[str, Any]]:
-        n8n_port = self.n8n_port
-        ssh_port = self.ssh_port
-        return [
-            check_http("127.0.0.1", n8n_port, "/healthz"),
-            check_tcp("127.0.0.1", ssh_port),
-            {"key": "termux-agent", "name": "Termux Agent", "address": "127.0.0.1", "status": "ONLINE", "checkedAt": int(time.time() * 1000), "responseMillis": 0, "detail": f"Agente v{AGENT_VERSION} respondeu"},
-        ]
+        now = time.monotonic()
+        with self._service_lock:
+            if self._service_cache and now - self._service_cache_at < 15:
+                return [dict(item) for item in self._service_cache]
+            started = time.monotonic()
+            self._service_cache = self._discover_services()
+            self._service_cache_at = time.monotonic()
+            self.service_discovery_millis = int((self._service_cache_at - started) * 1000)
+            return [dict(item) for item in self._service_cache]
+
+    def _discover_services(self) -> list[dict[str, Any]]:
+        now = int(time.time() * 1000)
+        found: dict[str, dict[str, Any]] = {}
+        uid = getattr(os, "getuid", lambda: -1)()
+        proc = Path("/proc")
+        try:
+            entries = list(proc.iterdir())
+        except OSError:
+            entries = []
+        for entry in entries:
+            if not entry.name.isdigit():
+                continue
+            try:
+                status_text = read_text(str(entry / "status"), 8192) or ""
+                uid_line = next(line for line in status_text.splitlines() if line.startswith("Uid:"))
+                if int(uid_line.split()[1]) != uid:
+                    continue
+                raw = (entry / "cmdline").read_bytes()[:1024].split(b"\0")
+                command = next((part.decode("utf-8", "replace") for part in raw if part), "")
+                name = Path(command).name or (read_text(str(entry / "comm"), 128) or "process")
+                if not name or name in ("sh", "bash", "zsh"):
+                    continue
+                key = "process-" + hashlib.sha1(name.lower().encode()).hexdigest()[:12]
+                install_path = command if command.startswith((str(Path.home()), os.environ.get("PREFIX", "/termux"))) else None
+                found[key] = {"key": key, "id": key, "name": name, "category": "process", "status": "ONLINE", "discoverySource": "process", "pid": int(entry.name), "installPath": install_path, "port": None, "checkedAt": now, "responseMillis": None, "detail": "Processo do usuário Termux visível ao agente", "cpuUsagePercent": None, "memoryBytes": None}
+            except (OSError, StopIteration, ValueError, PermissionError):
+                continue
+
+        # Package names are metadata only; package contents/configuration are never read.
+        try:
+            result = subprocess.run(["dpkg-query", "-W", "-f=${binary:Package}\\t${db:Status-Status}\\n"], capture_output=True, text=True, timeout=2, check=False)
+            for line in result.stdout.splitlines():
+                package, _, state = line.partition("\t")
+                if state != "installed" or not package:
+                    continue
+                key = "package-" + hashlib.sha1(package.lower().encode()).hexdigest()[:12]
+                found.setdefault(key, {"key": key, "id": key, "name": package, "category": "package", "status": "OFFLINE", "discoverySource": "installed-package", "pid": None, "installPath": None, "port": None, "checkedAt": now, "responseMillis": None, "detail": "Pacote instalado; nenhum processo correspondente visível", "cpuUsagePercent": None, "memoryBytes": None})
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+        found["termux-agent"] = {"key": "termux-agent", "id": "termux-agent", "name": "Luiggi Cloud Agent", "category": "agent", "status": "ONLINE", "discoverySource": "self", "pid": os.getpid(), "installPath": str(Path(__file__).resolve()), "port": None, "checkedAt": now, "responseMillis": 0, "detail": f"Agente v{AGENT_VERSION} respondeu", "cpuUsagePercent": None, "memoryBytes": None}
+        return sorted(found.values(), key=lambda item: (item["status"] != "ONLINE", item["name"].lower()))
 
 
 def envelope(identity: dict[str, Any], collected_at: int, **data: Any) -> dict[str, Any]:
@@ -423,7 +473,7 @@ class AgentHTTPServer(http.server.ThreadingHTTPServer):
 def main() -> None:
     parser = argparse.ArgumentParser(description="Luiggi Cloud read-only Termux agent")
     parser.add_argument("--bind", default=os.environ.get("LUIGGI_CLOUD_BIND", "0.0.0.0"))
-    parser.add_argument("--port", type=int, default=int(os.environ.get("LUIGGI_CLOUD_PORT", "8787")))
+    parser.add_argument("--port", type=int, default=int(os.environ.get("LUIGGI_CLOUD_PORT", "0")))
     parser.add_argument("--config-dir", type=Path, default=Path(os.environ.get("LUIGGI_CLOUD_CONFIG", Path.home() / ".config/luiggi-cloud")))
     parser.add_argument("--n8n-port", type=int, default=int(os.environ.get("LUIGGI_N8N_PORT", "5680")))
     parser.add_argument("--ssh-port", type=int, default=int(os.environ.get("LUIGGI_SSH_PORT", "8022")))
@@ -432,7 +482,28 @@ def main() -> None:
     key = load_or_create_key(key_path)
     collector = DeviceCollector(args.config_dir, args.n8n_port, args.ssh_port)
     server = AgentHTTPServer((args.bind, args.port), key, collector)
-    print(f"Luiggi Cloud Agent v{AGENT_VERSION} listening on {args.bind}:{args.port}", flush=True)
+    zeroconf = None
+    service_info = None
+    try:
+        from zeroconf import ServiceInfo, Zeroconf
+        local_ip = collector.system().get("localIpAddress")
+        if local_ip:
+            zeroconf = Zeroconf()
+            service_info = ServiceInfo(
+                "_luiggi-cloud._tcp.local.",
+                f"Luiggi Cloud {collector.device_id}._luiggi-cloud._tcp.local.",
+                addresses=[socket.inet_aton(local_ip)],
+                port=server.server_address[1],
+                properties={b"id": collector.device_id.encode(), b"name": collector.identity()["name"].encode("utf-8", "replace"), b"agentVersion": AGENT_VERSION.encode()},
+                server=f"luiggi-cloud-{collector.device_id}.local.",
+            )
+            zeroconf.register_service(service_info)
+    except (ImportError, OSError, ValueError) as error:
+        if zeroconf:
+            zeroconf.close()
+        zeroconf = None
+        print(f"mDNS discovery unavailable ({type(error).__name__}); manual connection remains available", flush=True)
+    print(f"Luiggi Cloud Agent v{AGENT_VERSION} listening on {args.bind}:{server.server_address[1]}", flush=True)
     print(f"Pairing key stored in {key_path} (copy it into the client app; do not share it)", flush=True)
     try:
         server.serve_forever(poll_interval=0.5)
@@ -440,6 +511,10 @@ def main() -> None:
         pass
     finally:
         server.server_close()
+        if zeroconf:
+            if service_info:
+                zeroconf.unregister_service(service_info)
+            zeroconf.close()
 
 
 if __name__ == "__main__":

@@ -1,39 +1,29 @@
-# Luiggi Cloud v1.2
+# Luiggi Cloud v1.3
 
-Cliente Android nativo para monitorar o Galaxy J4 Plus via agente Termux autenticado. O POCO M5s é o dispositivo de visualização. O dashboard mostra métricas somente após resposta autenticada do host; não usa amostras locais do POCO como substituição.
+Aplicativo Android nativo para usar o POCO M5s como cliente e o Galaxy J4 Plus como host Termux, preservando API 28+, package `com.luiggi.cloud`, ARMv7/ARM64/x86_64. Kotlin, Compose, Material 3, Room e WorkManager.
 
-## Tecnologias
+## Conexão
 
-Kotlin, Jetpack Compose, Material 3, Gradle Kotlin DSL, Room, WorkManager, Android Keystore AES/GCM, Android mínimo API 28. ABIs: `armeabi-v7a`, `arm64-v8a` e `x86_64`. Package: `com.luiggi.cloud`.
+Em Ajustes, use **Descobrir agente na rede** para localizar o anúncio mDNS, ou preencha IP/porta manualmente. A descoberta nunca anuncia nem substitui a chave de autenticação; pareamento HMAC continua obrigatório. Host ausente ou falha de descoberta mantém a alternativa manual.
 
-## Agente e configuração
+O guia de API v1.2 está em [`docs/AGENTE_J4.md`](docs/AGENTE_J4.md); descoberta, catálogo e limitações em [`docs/DESCOBERTA_CATALOGO.md`](docs/DESCOBERTA_CATALOGO.md). Para mDNS no Termux instale Python e `python -m pip install -r requirements.txt`. O agente escolhe porta livre quando `--port` não é fornecida.
 
-Consulte [instalação do agente e protocolo](docs/AGENTE_J4.md). O cliente aceita IP, porta e chave HMAC. Ajustes no app: informe o IP/porta do agente e a chave do J4. Host sem configuração, desconexão, falha de autenticação, timeout, dados antigos e identidade diferente são estados próprios.
+## Catálogo e limites v1.3
 
-O agente expõe somente GET e não requer root, Tailscale ou serviços externos. HTTP não cifra o corpo: use apenas rede privada confiável ou túnel cifrado privado, sem publicar a porta na Internet.
+O endpoint de serviços enumera processos visíveis do UID Termux e pacotes instalados. A tela oferece pesquisa, filtros e detalhes básicos. Isso não é inventário completo do Android: permissões do sandbox escondem processos de outros UIDs. Fixar/remover cartões individuais desconhecidos ainda segue pendente.
 
-## Arquitetura
+## Desempenho
 
-- `agent-j4/`: API Python de leitura para Termux.
-- `app`: app Compose; `services/J4AgentClient` assina requisições e valida assinatura da resposta.
-- `data`: preferências; chave local cifrada pelo Android Keystore; Room conserva dados existentes da versão 1.1.
-- `monitoring`: coletores Android legados e regras; não são fonte do dashboard remoto.
-- `ui`: dashboard e telas existentes.
-- `docs`: protocolo, limitações, decisões e status de validação.
+O polling da Activity foi movido para IO para não bloquear a thread principal durante HTTP e autenticação. Uma mutex evita requests simultâneos. Não há medição de frame-time ou benchmark físico nesta rodada; veja [`docs/STATUS.md`](docs/STATUS.md).
 
-Os 25 SVG fornecidos foram convertidos em VectorDrawable em `app/src/main/res/drawable/*_icon.xml`; navegação e cartões principais já usam os vetores.
-
-## Desenvolvimento e validação
+## Build e testes
 
 Com JDK 17 e Android SDK 35:
 
 ```powershell
 .\gradlew.bat testDebugUnitTest assembleDebug assembleDebugAndroidTest
+cd agent-j4
 python -m unittest -v
 ```
 
-O APK de debug fica em `app/build/outputs/apk/debug/LuiggiCloud-v1.2-debug.apk`.
-
-## Pendências da versão
-
-Alertas baseados em métricas remotas e uso dos ícones em componentes secundários seguem pendentes. Comunicação física com J4/POCO e testes Android instrumentados exigem dispositivos conectados; não são alegados como realizados.
+APK: `app/build/outputs/apk/debug/LuiggiCloud-v1.3-debug.apk`. Os testes instrumentados precisam de emulador/aparelho online. Não foi realizado teste físico no J4 nesta sessão.

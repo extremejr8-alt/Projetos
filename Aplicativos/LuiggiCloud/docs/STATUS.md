@@ -1,26 +1,26 @@
-# Status v1.2
+# Status v1.3
 
-## Implementado
+## Alterações desta rodada
 
-- Agente Termux Python, sem root, com GET autenticados para health, métricas, serviços e sistema.
-- HMAC-SHA256 em solicitações/respostas, anti-replay, identidade persistente e API sem rotas de controle.
-- POCO permite configurar IP/porta/chave do J4; chave cifrada via Android Keystore e ID de host fixado após pareamento.
-- Dashboard mostra somente dados autenticados do host; sem conexão não usa métricas locais.
-- Room v2 migra sem apagar dados v1 e distingue snapshots e verificações por `sourceDeviceId`. Histórico de 24 h usa o host vinculado.
-- Personalização salva visibilidade e ordem de cartões/seções, atualiza na hora e permite restaurar padrão. O indicador de conexão permanece fixo.
-- 25 SVG convertidos em vetores; navegação e cartões de métricas usam os ícones fornecidos.
-- Package `com.luiggi.cloud`, minSdk 28, ABIs ARMv7/ARM64/x86_64, versionCode 3/versionName 1.2.0.
+- Busca manual/foreground agora chama repositório suspenso em `Dispatchers.IO`; uma `Mutex` compartilhada evita consultas simultâneas entre Activity, foreground service e WorkManager.
+- NSD no app descobre agentes DNS-SD `_luiggi-cloud._tcp` por janela curta e preenche IP/porta; a chave HMAC continua necessária e não é anunciada.
+- Agente usa porta efêmera quando `--port` não é informado e anuncia ID/nome/versão/porta via zeroconf/mDNS. Instalar `agent-j4/requirements.txt` habilita descoberta; sem a biblioteca, a API segue disponível para configuração manual.
+- Catálogo da API agora inclui processos do UID Termux visíveis e pacotes `dpkg` instalados, separados por origem; varredura tem cache de 15 s. A UI mostra catálogo recebido com busca, filtro ativo/inativo e detalhes básicos.
+- App versionCode 4/versionName 1.3.0; minSdk 28, package e ABIs preservados.
+
+## Desempenho: evidência e limite
+
+O caminho manual anterior chamava `HttpURLConnection` síncrono dentro de coroutine Compose (Main), permitindo bloquear a interface até o timeout configurado. O polling do repositório já era IO. A consulta foi movida ao contexto IO e protegida contra concorrência. Não há perfil comparável antes/depois no aparelho real; ADB estava sem dispositivo. O teste de build não equivale a benchmark.
 
 ## Validação
 
-- JDK 17: `gradlew.bat testDebugUnitTest assembleDebug assembleDebugAndroidTest` — BUILD SUCCESSFUL.
-- Testes Kotlin unitários passaram e AndroidTest compilou; instrumentados não foram executados porque ADB não tem dispositivo online.
-- Agente: `python -m unittest -v` — 6 testes passaram (HMAC, anti-replay, API, identidade, chave privada e dados indisponíveis).
-- Não foi alegado teste físico no Galaxy J4 Plus ou POCO M5s.
+- Gradle: unit tests, `assembleDebug` e compilação de `assembleDebugAndroidTest` executados localmente.
+- Agente: 8 testes Python passam, incluindo formato do catálogo e cache. Não há teste automatizado de NSD físico ou visibilidade real de processos Android.
+- Não testado fisicamente no J4; portas e visibilidade real de processos do aparelho não puderam ser inventariadas nesta sessão.
 
-## Limitações restantes
+## Pendências
 
-- O serviço em primeiro plano consulta o host na cadência escolhida e WorkManager é recuperação periódica; alertas do J4 ainda não são avaliados.
-- Telas secundárias ainda usam alguns Material Icons.
-- HMAC protege autenticidade e integridade, não cifra HTTP; restringir a LAN confiável ou túnel cifrado privado.
-- Teste físico e validação de sensores/Termux:API continuam necessários.
+- UI ainda não permite adicionar/remover serviços individuais do dashboard nem persistir sua ordenação separada; os cartões conhecidos preexistentes continuam sendo exibidos.
+- Catálogo de inativos é limitado a pacotes Termux instalados; descoberta por diretórios/scripts/configuração, sockets associados e health checks desconhecidos ainda precisa ser completada.
+- Comparação de desempenho e reconexão/discovery mDNS em rede do J4/POCO requer teste físico.
+- Polling pode ser pulado quando outra consulta já está em andamento; não enfileira requests redundantes.

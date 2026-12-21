@@ -1,5 +1,13 @@
 # Decisões técnicas v1.2
 
+## 2026-12-19 — Descoberta v1.3 e porta
+
+O agente anuncia DNS-SD `_luiggi-cloud._tcp.local.` por zeroconf e usa porta efêmera quando não configurada; o app usa Android NSD para preencher host/porta. O anúncio não inclui chave. HMAC e ID fixado continuam protegendo o pareamento; configuração manual segue disponível. Porta ocupada explicitamente informada resulta em falha de bind sem encerrar outro processo.
+
+## 2026-12-19 — Catálogo limitado ao escopo Termux
+
+O inventário lista processos e pacotes visíveis do UID Termux; não acessa conteúdo de configuração nem processos de outros UIDs. A Activity faz chamadas de rede em IO, e um mutex evita polls concorrentes. Não se afirma benchmark físico nem inventário completo do Android.
+
 ## 2026-12-19 — J4 host e POCO cliente
 
 O agente Termux do J4 fornece os dados e o POCO consulta a API. O dashboard não recorre ao coletor local Android para preencher leituras ausentes. O histórico local legado é preservado; dados remotos ainda aguardam tabela separada.

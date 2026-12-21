@@ -94,6 +94,24 @@ class AgentEndpointTests(unittest.TestCase):
 
 
 class GeneratedKeyTests(unittest.TestCase):
+    def test_service_catalog_identifies_agent_and_discovery_metadata(self):
+        with tempfile.TemporaryDirectory() as root:
+            items = agent.DeviceCollector(Path(root)).services()
+        service = next(item for item in items if item["key"] == "termux-agent")
+        self.assertEqual("self", service["discoverySource"])
+        self.assertEqual("ONLINE", service["status"])
+        self.assertIn("id", service)
+        self.assertIn("checkedAt", service)
+
+    def test_service_catalog_scan_is_cached(self):
+        with tempfile.TemporaryDirectory() as root:
+            collector = agent.DeviceCollector(Path(root))
+            calls = []
+            collector._discover_services = lambda: calls.append(1) or [{"key": "sample"}]
+            self.assertEqual("sample", collector.services()[0]["key"])
+            self.assertEqual("sample", collector.services()[0]["key"])
+            self.assertEqual(1, len(calls))
+
     def test_key_is_generated_once_and_private(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "agent.key"

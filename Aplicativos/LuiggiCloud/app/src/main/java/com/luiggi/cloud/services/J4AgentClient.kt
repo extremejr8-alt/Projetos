@@ -30,6 +30,16 @@ private fun JSONObject.optLongOrNull(key: String): Long? = if (!has(key) || isNu
 private fun JSONObject.optDoubleOrNull(key: String): Double? = if (!has(key) || isNull(key)) null else optDouble(key)
 private fun JSONObject.optBooleanOrNull(key: String): Boolean? = if (!has(key) || isNull(key)) null else optBoolean(key)
 
+fun JSONObject.catalogDetail(): String = buildList {
+    optString("detail").takeIf { it.isNotBlank() }?.let(::add)
+    optString("discoverySource").takeIf { it.isNotBlank() }?.let { add("Origem: $it") }
+    optInt("pid").takeIf { it > 0 }?.let { add("PID: $it") }
+    optInt("port").takeIf { it > 0 }?.let { add("Porta: $it") }
+    optString("installPath").takeIf { it.isNotBlank() }?.let { add("Caminho: $it") }
+    optDouble("cpuUsagePercent").takeIf { it > 0.0 }?.let { add("CPU: ${"%.1f".format(it)}%") }
+    optLong("memoryBytes").takeIf { it > 0L }?.let { add("RAM: $it bytes") }
+}.joinToString(" · ").take(500)
+
 /** Client for the authenticated read-only Termux agent. Never logs credentials or response bodies. */
 object J4AgentClient {
     fun fetch(host: String, port: Int, keyHex: String, timeoutMillis: Int): J4Metrics {
