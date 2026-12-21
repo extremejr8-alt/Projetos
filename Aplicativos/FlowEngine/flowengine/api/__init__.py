@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 import yaml
-from fastapi import FastAPI, Form, Header, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from flowengine.core import Application
@@ -457,44 +457,61 @@ def create_app(application: Application | None = None) -> FastAPI:
     # Worker lifecycle endpoint (Phase 1.7)
     @api.get("/api/v1/worker/status")
     # Event receiver / webhook (Phase 1.9.2)
+    # Event receiver / webhook (Phase 1.9.2)
     @api.post("/api/v1/events", status_code=202)
-    def receive_event(
+    async def receive_event(
         *,
-        source: str = Form(...),
-        event_type: str = Form(...),
-        content_type: str = Form(default="application/json"),
-        payload: str = Form(...),
-        correlation_id: str | None = Form(default=None),
+        request: Request,
     ):
         """Receive an external event from a webhook or external source.
 
         - Validates Content-Type (application/json expected for payload).
+        - Reads and validates the JSON payload.
+        - Limits payload size via Content-Length header (max 1 MiB).
         - Normalizes the event and persists it to SQLite with deduplication.
         - Dispatches to registered handlers without executing workflows
           when execution is disabled.
         - Returns 202 with event_id.
         """
         # Validate Content-Type
+        content_type = request.headers.get("Content-Type", "")
         if not content_type.startswith("application/json"):
             raise HTTPException(
                 status_code=415,
                 detail=f"Unsupported Content-Type: {content_type}. Expected application/json",
             )
 
-        # Parse payload JSON
-        import json as _json
+        # Read body as bytes
+        body = await request.body()
 
-        try:
-            raw_payload = _json.loads(payload)
-        except _json.JSONDecodeError as exc:
-            raise HTTPException(status_code=400, detail=f"Invalid JSON payload: {exc}") from exc
+        # Validate payload size via Content-Length header (fallback to body size)
+        content_length = request.headers.get("Content-Length")
+        max_payload_size = 1048576  # 1 MiB
+        if content_length:
+            try:
+                cl = int(content_length)
+                if cl > max_payload_size or cl < 0:
+                    raise HTTPException(
+                        status_code=413,
+                        detail="Payload exceeds maximum size of 1 MiB",
+                    )
+            except ValueError:
+                pass
 
-        # Validate payload size (conservative default: 1 MiB)
-        if len(payload) > 1048576:
+        # If body larger than Content-Length suggests, still check
+        if len(body) > max_payload_size:
             raise HTTPException(
                 status_code=413,
                 detail="Payload exceeds maximum size of 1 MiB",
             )
+
+        # Parse JSON payload
+        import json as _json
+
+        try:
+            raw_payload = _json.loads(body)
+        except _json.JSONDecodeError as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid JSON payload: {exc}") from exc
 
         # Build normalized event
         from uuid import uuid4
@@ -505,13 +522,37 @@ def create_app(application: Application | None = None) -> FastAPI:
 
         event = NormalizedEvent(
             event_id=event_id,
-            source=source,
-            event_type=event_type,
+            source="unknown",
+            event_type="unknown",
             received_at=received_at,
             payload=raw_payload if isinstance(raw_payload, dict) else None,
-            metadata={"content_type": content_type} if content_type else None,
-            correlation_id=correlation_id,
+            metadata=None,
+            correlation_id=None,
         )
+
+        # We need source and event_type from the payload or query
+        # For now, extract from payload if possible, otherwise use defaults
+        if isinstance(raw_payload, dict):
+            event = NormalizedEvent(
+                event_id=event_id,
+                source=raw_payload.get("source", "unknown"),
+                event_type=raw_payload.get("event_type", "unknown"),
+                received_at=received_at,
+                payload=raw_payload if isinstance(raw_payload, dict) else None,
+                metadata=None,
+                correlation_id=raw_payload.get("correlation_id", None),
+            )
+        else:
+            # Fallback: set source and event_type from defaults
+            event = NormalizedEvent(
+                event_id=event_id,
+                source=event.source,
+                event_type=event.event_type,
+                received_at=received_at,
+                payload=event.payload,
+                metadata=event.metadata,
+                correlation_id=event.correlation_id,
+            )
 
         # Persist with deduplication (atomic via EventRepositories)
         # Obtain repositories from app state (same pattern as other endpoints)
@@ -537,8 +578,8 @@ def create_app(application: Application | None = None) -> FastAPI:
                     "status": "accepted",
                     "delivered": result.get("delivered", 0),
                     "failed": result.get("failed", 0),
-                    "source": source,
-                    "event_type": event_type,
+                    "source": event.source,
+                    "event_type": event.event_type,
                 }
         except Exception as exc:
             logger.exception("Error during event dispatch for %s", persisted_id)
