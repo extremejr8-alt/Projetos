@@ -5,6 +5,7 @@
 - Serviços descobertos agora têm o controle “Mostrar na tela inicial”; a escolha é persistida e a seção inicial mostra somente os selecionados.
 - O agente faz duas leituras de `/proc/stat` na primeira requisição quando necessário, evitando que a CPU fique indisponível apenas por falta da amostra anterior.
 - Histórico e alertas foram convertidos para `LazyColumn`, com listas principais preenchendo a área de conteúdo para reduzir travamentos durante a rolagem.
+- Guia do J4 documenta execução persistente com `tmux`, `termux-wake-lock`, porta fixa e Termux:Boot opcional.
 - Guia do Termux agora tem comando de download verificável para colocar o agente em `~/luiggi_cloud_agent.py`, corrigindo a causa do erro de arquivo ausente.
 - Busca manual/foreground agora chama repositório suspenso em `Dispatchers.IO`; uma `Mutex` compartilhada evita consultas simultâneas entre Activity, foreground service e WorkManager.
 - NSD no app descobre agentes DNS-SD `_luiggi-cloud._tcp` por janela curta e preenche IP/porta; a chave HMAC continua necessária e não é anunciada.
