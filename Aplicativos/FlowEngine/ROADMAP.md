@@ -12,6 +12,12 @@ Etapas planejadas; nenhuma funcionalidade posterior à estrutura inicial é cons
 
 Critérios, escopo e ordem poderão ser ajustados com evidências e decisões futuras.
 
+## Fase 1.8.4 — Gerenciamento Operacional de Plugins (concluída no host)
+
+- Consultas tipadas imutáveis, `activate_plugin()`, `deactivate_plugin(cascade=False)`, proteção de execuções em andamento e segurança concorrente com `RLock`.
+- 10 novos testes em `tests/test_plugins_operational.py`; suite total **354 passed** no host.
+- Pendente: validação real no J4 ARMv7.
+
 ## Fase 1.8.3 — Integração do Plugin Manager com Application (concluída no host)
 
 - `PluginSettings` em `flowengine/config/__init__.py` e integração de `Application.plugin_manager` em `start()` / `stop()`.

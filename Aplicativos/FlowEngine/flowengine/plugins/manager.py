@@ -24,7 +24,7 @@ import sys
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import yaml
 from pydantic import ValidationError
@@ -39,7 +39,7 @@ from flowengine.plugins.exceptions import (
     PluginValidationError,
 )
 from flowengine.plugins.interface import PluginInterface
-from flowengine.plugins.models import PluginMetadata, PluginStatus
+from flowengine.plugins.models import PluginDependency, PluginMetadata, PluginStatus
 
 logger = logging.getLogger("flowengine.plugins.manager")
 
@@ -102,6 +102,40 @@ class PluginRecord:
     error: str | None = None
 
 
+@dataclass(frozen=True)
+class PluginQueryResponse:
+    """Immutable response from plugin query operations. Safe for concurrent inspection."""
+    plugin_id: str
+    status: str
+    metadata: PluginMetadata | None
+    nodes_registered: tuple[str, ...]
+    dependencies: tuple[PluginDependency, ...]
+    enabled_in_config: bool
+    error: str | None = None
+
+
+@dataclass(frozen=True)
+class PluginActivationResponse:
+    """Response from plugin activation attempt."""
+    plugin_id: str
+    success: bool
+    message: str
+    previous_status: str
+    new_status: str | None = None
+
+
+@dataclass(frozen=True)
+class PluginDeactivationResponse:
+    """Response from plugin deactivation attempt."""
+    plugin_id: str
+    success: bool
+    message: str
+    previous_status: str
+    new_status: str | None = None
+    nodes_removed: tuple[str, ...] | None = None
+    shutdown_error: str | None = None
+
+
 class PluginManager:
     """Manages discovery, validation, dependency resolution, loading, and unloading of plugins."""
 
@@ -111,6 +145,7 @@ class PluginManager:
         *,
         registry: NodeRegistry | None = None,
         engine_version: str = "1.0.0",
+        active_nodes_provider: Callable[[], set[str] | frozenset[str]] | None = None,
     ) -> None:
         raw_dirs = [Path("plugins")] if plugin_dirs is None else [Path(d) for d in plugin_dirs]
         self._plugin_dirs: list[Path] = []
@@ -123,9 +158,23 @@ class PluginManager:
 
         self._registry = registry if registry is not None else get_node_registry()
         self._engine_version = engine_version
+        self._active_nodes_provider = active_nodes_provider
+        self._configured_enabled: dict[str, bool] = {}
         self._records: dict[str, PluginRecord] = {}
         self._load_order: list[str] = []
         self._lock = threading.RLock()
+
+    def set_configured_enabled(self, plugin_id: str, enabled: bool) -> None:
+        """Record whether a plugin is enabled in static configuration (YAML)."""
+        with self._lock:
+            self._configured_enabled[plugin_id] = enabled
+
+    def is_enabled_in_config(self, plugin_id: str) -> bool | None:
+        """Return configured enabled flag for a known plugin, or None if unknown."""
+        with self._lock:
+            if plugin_id not in self._records:
+                return None
+            return self._configured_enabled.get(plugin_id, True)
 
     @property
     def plugin_dirs(self) -> tuple[Path, ...]:
@@ -638,3 +687,335 @@ class PluginManager:
                         self.disable_plugin(pid)
                     except Exception:
                         logger.exception("Unexpected error shutting down plugin '%s'", pid)
+
+    # -------------------------------------------------------------------
+    # Query / diagnostic operations (read-only, no state mutation)
+    # -------------------------------------------------------------------
+
+    def _to_query_response(self, pid: str, rec: PluginRecord) -> PluginQueryResponse:
+        meta = rec.metadata
+        deps: tuple[PluginDependency, ...] = tuple(meta.dependencies) if meta is not None else ()
+        return PluginQueryResponse(
+            plugin_id=pid,
+            status=rec.status,
+            metadata=meta,
+            nodes_registered=tuple(rec.registered_nodes),
+            dependencies=deps,
+            enabled_in_config=self._configured_enabled.get(pid, True),
+            error=rec.error,
+        )
+
+    def list_plugins_query(self) -> dict[str, PluginQueryResponse]:
+        """Return a read-only snapshot of all known plugin information."""
+        with self._lock:
+            return {pid: self._to_query_response(pid, rec) for pid, rec in self._records.items()}
+
+    def list_by_status(self, status: str) -> dict[str, PluginQueryResponse]:
+        """Return read-only snapshots of plugins matching a given PluginStatus."""
+        with self._lock:
+            return {
+                pid: self._to_query_response(pid, rec)
+                for pid, rec in self._records.items()
+                if rec.status == status
+            }
+
+    def get_plugin_query(self, plugin_id: str) -> PluginQueryResponse | None:
+        """Return a read-only snapshot for a single plugin, or ``None`` if unknown."""
+        with self._lock:
+            rec = self._records.get(plugin_id)
+            if rec is None:
+                return None
+            return self._to_query_response(plugin_id, rec)
+
+    def get_metadata(self, plugin_id: str) -> PluginMetadata | None:
+        """Return immutable PluginMetadata for a known plugin, or None."""
+        with self._lock:
+            rec = self._records.get(plugin_id)
+            return rec.metadata if rec is not None else None
+
+    def get_nodes(self, plugin_id: str) -> tuple[str, ...]:
+        """Return immutable tuple of node types currently registered by a plugin."""
+        with self._lock:
+            rec = self._records.get(plugin_id)
+            return tuple(rec.registered_nodes) if rec is not None else ()
+
+    def get_dependencies(self, plugin_id: str) -> tuple[PluginDependency, ...]:
+        """Return immutable tuple of dependencies declared by a plugin."""
+        with self._lock:
+            rec = self._records.get(plugin_id)
+            if rec is None or rec.metadata is None:
+                return ()
+            return tuple(rec.metadata.dependencies)
+
+    def get_errors(self, plugin_id: str) -> str | None:
+        """Return last recorded error message for a plugin, or None."""
+        with self._lock:
+            rec = self._records.get(plugin_id)
+            return rec.error if rec is not None else None
+
+    # -------------------------------------------------------------------
+    # Operational activation
+    # -------------------------------------------------------------------
+
+    def activate_plugin(self, plugin_id: str) -> PluginActivationResponse:
+        """Activate a discovered/validated/disabled plugin during runtime."""
+        with self._lock:
+            record = self._records.get(plugin_id)
+            if record is None:
+                return PluginActivationResponse(
+                    plugin_id=plugin_id,
+                    success=False,
+                    message=f"Plugin '{plugin_id}' not discovered. Run discover() first.",
+                    previous_status="",
+                    new_status=None,
+                )
+
+            previous_status = record.status
+            if previous_status in (PluginStatus.ACTIVE, PluginStatus.LOADED):
+                return PluginActivationResponse(
+                    plugin_id=plugin_id,
+                    success=False,
+                    message=f"Plugin '{plugin_id}' is already in state '{previous_status}'",
+                    previous_status=previous_status,
+                    new_status=previous_status,
+                )
+
+            # Operational reactivation of a disabled plugin is allowed in memory
+            # without mutating YAML configuration.
+            if previous_status == PluginStatus.DISABLED:
+                record.status = (
+                    PluginStatus.VALIDATED if record.metadata is not None else PluginStatus.DISCOVERED
+                )
+                record.error = None
+
+            # Ensure all mandatory dependencies are loaded first
+            if record.metadata is not None and record.metadata.dependencies:
+                visiting: set[str] = {plugin_id}
+                for dep in record.metadata.dependencies:
+                    dep_pid = dep.plugin_id
+                    dep_record = self._records.get(dep_pid)
+                    if dep_record is None:
+                        record.status = previous_status
+                        return PluginActivationResponse(
+                            plugin_id=plugin_id,
+                            success=False,
+                            message=f"Dependency '{dep_pid}' for '{plugin_id}' not discovered",
+                            previous_status=previous_status,
+                            new_status=previous_status,
+                        )
+                    if dep_record.status not in (PluginStatus.ACTIVE, PluginStatus.LOADED):
+                        if dep_record.status == PluginStatus.DISABLED:
+                            if not self._configured_enabled.get(dep_pid, True):
+                                record.status = previous_status
+                                return PluginActivationResponse(
+                                    plugin_id=plugin_id,
+                                    success=False,
+                                    message=f"Dependency '{dep_pid}' for '{plugin_id}' is disabled in configuration",
+                                    previous_status=previous_status,
+                                    new_status=previous_status,
+                                )
+                            dep_record.status = (
+                                PluginStatus.VALIDATED
+                                if dep_record.metadata is not None
+                                else PluginStatus.DISCOVERED
+                            )
+                            dep_record.error = None
+                        try:
+                            self._load_record(dep_record, visiting=visiting)
+                        except PluginError as exc:
+                            record.status = PluginStatus.FAILED
+                            record.error = f"Dependency '{dep_pid}' failed: {exc}"
+                            return PluginActivationResponse(
+                                plugin_id=plugin_id,
+                                success=False,
+                                message=f"Failed to load dependency '{dep_pid}': {exc}",
+                                previous_status=previous_status,
+                                new_status=record.status,
+                            )
+
+            try:
+                self._load_record(record, visiting=set())
+                new_status = self._records[plugin_id].status
+                return PluginActivationResponse(
+                    plugin_id=plugin_id,
+                    success=True,
+                    message=f"Plugin '{plugin_id}' activated successfully",
+                    previous_status=previous_status,
+                    new_status=new_status,
+                )
+            except PluginError as exc:
+                return PluginActivationResponse(
+                    plugin_id=plugin_id,
+                    success=False,
+                    message=f"Failed to activate plugin '{plugin_id}': {exc}",
+                    previous_status=previous_status,
+                    new_status=self._records.get(plugin_id, record).status,
+                )
+
+    # -------------------------------------------------------------------
+    # Operational deactivation & protection
+    # -------------------------------------------------------------------
+
+    def _get_active_node_types(self) -> set[str]:
+        """Collect node types currently in use by in-flight or running workflows."""
+        in_use: set[str] = set(self._registry.get_active_node_types())
+        if self._active_nodes_provider is not None:
+            in_use.update(self._active_nodes_provider())
+        return in_use
+
+    def _collect_active_dependents_reverse_order(self, root_id: str) -> list[str]:
+        """Return active/loaded plugins that depend on root_id, ordered dependents-first."""
+        active_ids = {
+            pid
+            for pid, rec in self._records.items()
+            if rec.status in (PluginStatus.ACTIVE, PluginStatus.LOADED)
+        }
+        # Build reverse adjacency: parent -> direct active dependents
+        dependents_map: dict[str, list[str]] = {pid: [] for pid in active_ids}
+        for pid in active_ids:
+            rec = self._records[pid]
+            if rec.metadata is not None:
+                for dep in rec.metadata.dependencies:
+                    if dep.plugin_id in dependents_map:
+                        dependents_map[dep.plugin_id].append(pid)
+
+        visited: set[str] = set()
+        post_order: list[str] = []
+
+        def dfs(pid: str) -> None:
+            if pid in visited:
+                return
+            visited.add(pid)
+            for child in sorted(dependents_map.get(pid, [])):
+                dfs(child)
+            if pid != root_id:
+                post_order.append(pid)
+
+        dfs(root_id)
+        # post_order already has deepest dependents first, then direct dependents
+        return post_order
+
+    def deactivate_plugin(
+        self,
+        plugin_id: str,
+        *,
+        cascade: bool = False,
+    ) -> PluginDeactivationResponse:
+        """
+        Deactivate an active/loaded plugin during runtime.
+
+        - Refuses if active dependents exist unless ``cascade=True``.
+        - Refuses if any node registered by the plugin (or cascaded dependents)
+          is currently in use by a running workflow.
+        - Executes ``shutdown()`` with error isolation, removes only the plugin's
+          nodes, and sets operational status to ``DISABLED`` without editing YAML.
+        """
+        with self._lock:
+            record = self._records.get(plugin_id)
+            if record is None:
+                return PluginDeactivationResponse(
+                    plugin_id=plugin_id,
+                    success=False,
+                    message=f"Plugin '{plugin_id}' is not registered",
+                    previous_status="",
+                    new_status=None,
+                    nodes_removed=None,
+                    shutdown_error=None,
+                )
+
+            previous_status = record.status
+            if previous_status not in (PluginStatus.ACTIVE, PluginStatus.LOADED):
+                return PluginDeactivationResponse(
+                    plugin_id=plugin_id,
+                    success=False,
+                    message=f"Plugin '{plugin_id}' is in state '{previous_status}', cannot deactivate",
+                    previous_status=previous_status,
+                    new_status=previous_status,
+                    nodes_removed=None,
+                    shutdown_error=None,
+                )
+
+            dependents_order = self._collect_active_dependents_reverse_order(plugin_id)
+            if dependents_order and not cascade:
+                return PluginDeactivationResponse(
+                    plugin_id=plugin_id,
+                    success=False,
+                    message=(
+                        f"Cannot deactivate plugin '{plugin_id}': active dependent(s): "
+                        f"{', '.join(dependents_order)}"
+                    ),
+                    previous_status=previous_status,
+                    new_status=previous_status,
+                    nodes_removed=None,
+                    shutdown_error=None,
+                )
+
+            targets = [*dependents_order, plugin_id]
+
+            # Check active workflow protection across all targets BEFORE mutating any plugin
+            try:
+                in_use_nodes = self._get_active_node_types()
+            except Exception as exc:
+                return PluginDeactivationResponse(
+                    plugin_id=plugin_id,
+                    success=False,
+                    message=f"Cannot safely verify active workflow executions: {exc}",
+                    previous_status=previous_status,
+                    new_status=previous_status,
+                    nodes_removed=None,
+                    shutdown_error=None,
+                )
+
+            for target_id in targets:
+                target_rec = self._records[target_id]
+                conflict_nodes = [n for n in target_rec.registered_nodes if n in in_use_nodes]
+                if conflict_nodes:
+                    return PluginDeactivationResponse(
+                        plugin_id=plugin_id,
+                        success=False,
+                        message=(
+                            f"Cannot deactivate plugin '{target_id}': node type(s) "
+                            f"{', '.join(conflict_nodes)} currently in use by running workflow(s)"
+                        ),
+                        previous_status=previous_status,
+                        new_status=previous_status,
+                        nodes_removed=None,
+                        shutdown_error=None,
+                    )
+
+            # Proceed with deactivation in reverse dependency order
+            all_removed: list[str] = []
+            shutdown_errors: list[str] = []
+            for target_id in targets:
+                target_rec = self._records[target_id]
+                if target_rec.instance is not None:
+                    try:
+                        target_rec.instance.shutdown()
+                    except Exception as exc:
+                        shutdown_errors.append(f"{target_id}: {exc}")
+                        target_rec.error = f"shutdown() error: {exc}"
+                        logger.exception("Error during shutdown() of plugin '%s'", target_id)
+
+                for node_type in reversed(target_rec.registered_nodes):
+                    if self._registry.unregister(node_type):
+                        all_removed.append(node_type)
+
+                target_rec.registered_nodes = []
+                target_rec.status = PluginStatus.DISABLED
+                if target_rec.module_names:
+                    self._purge_modules(target_rec.module_names)
+                    target_rec.module_names = []
+                target_rec.instance = None
+                if target_id in self._load_order:
+                    self._load_order.remove(target_id)
+
+            combined_sd_err = "; ".join(shutdown_errors) if shutdown_errors else None
+            return PluginDeactivationResponse(
+                plugin_id=plugin_id,
+                success=True,
+                message=f"Plugin '{plugin_id}' deactivated successfully",
+                previous_status=previous_status,
+                new_status=PluginStatus.DISABLED,
+                nodes_removed=tuple(all_removed),
+                shutdown_error=combined_sd_err,
+            )

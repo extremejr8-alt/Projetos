@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — 2026-12-21 — Fase 1.8.4 (Gerenciamento Operacional de Plugins)
+
+- **Consultas imutáveis** (`flowengine/plugins/manager.py`): `PluginQueryResponse` (frozen dataclass), `list_plugins_query()`, `list_by_status()`, `get_plugin_query()`, `get_metadata()`, `get_nodes()`, `get_dependencies()`, `get_errors()`, `is_enabled_in_config()`.
+- **Ativação e desativação operacional**: `activate_plugin()` com carregamento de dependências descobertas e `deactivate_plugin(cascade=False)` com bloqueio de dependentes ativos, cascata em ordem inversa, isolamento de `shutdown()` e remoção seletiva de nodes.
+- **Proteção de execuções ativas**: `NodeRegistry.acquire_nodes()` / `release_nodes()` no `WorkflowEngine` e `_active_nodes_from_db()` na `Application` recusam desativação quando nodes do plugin estão em uso por workflows em execução.
+- **Testes**: 10 novos testes em `tests/test_plugins_operational.py`; suite completa **354 passed** no host aarch64 (Python 3.14.11), `pip check` e `compileall` limpos, `execution.enabled: false` mantido.
+
 ## Unreleased — 2026-12-21 — Fase 1.8.3 (Integração do Plugin Manager com Application)
 
 - **Configuração de plugins** (`flowengine/config/__init__.py`): `PluginSettings` e `PluginItemSettings` com `enabled`, `directories`, `auto_load`, `items` e `Settings.resolve_plugin_directories()`, mantendo compatibilidade com YAMLs antigos.

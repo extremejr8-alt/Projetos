@@ -1,5 +1,19 @@
 # Handoff — 2026-12-21
 
+## Fase 1.8.4 — Gerenciamento Operacional de Plugins (2026-12-21)
+
+- **Branch**: `feature/flowengine-phase1.8.4` (criada a partir de `feature/flowengine-phase1.8.3`, commit `305bd47`).
+- **Módulos alterados / criados**:
+  - `flowengine/plugins/manager.py`: `PluginQueryResponse`, `PluginActivationResponse`, `PluginDeactivationResponse`, métodos de consulta (`list_plugins_query`, `list_by_status`, `get_plugin_query`, `get_metadata`, `get_nodes`, `get_dependencies`, `get_errors`, `is_enabled_in_config`), `activate_plugin()`, `deactivate_plugin(..., cascade=False)`.
+  - `flowengine/plugins/__init__.py`: exporta os novos tipos de resposta.
+  - `flowengine/nodes/registry.py`: `acquire_nodes()`, `release_nodes()`, `get_active_node_types()`.
+  - `flowengine/runtime/engine.py`: rastreamento de nodes em uso em `execute_sync()` e `execute_async()`.
+  - `flowengine/core/__init__.py`: `_active_nodes_from_db()` e `set_configured_enabled()`.
+  - `tests/test_plugins_operational.py`: 10 testes de consulta, ativação, desativação, cascata, proteção de workflows, concorrência e regressão.
+- **Validação host (Python 3.14.11)**: `354 passed`, `pip check` limpo, `compileall` limpo, `git diff --check` limpo, RSS `35144 KB` (~34.3 MiB), `execution.enabled: false`.
+- **Validação J4 ARMv7**: pendente (executar no dispositivo real).
+- **Limitações**: gerenciamento apenas por métodos internos do `PluginManager` (sem endpoints HTTP/UI nesta fase); proteção de workflows em memória cobre execuções via `WorkflowEngine` e execuções `running` no SQLite quando integrado à `Application`.
+
 ## Fase 1.8.3 — Integração do Plugin Manager com Application (2026-12-21)
 
 - **Branch**: `feature/flowengine-phase1.8.3` (criada a partir de `feature/flowengine-phase1.8.2`, commit `c96a968`).

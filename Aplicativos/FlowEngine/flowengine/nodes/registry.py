@@ -20,8 +20,30 @@ class NodeRegistry:
 
     def __init__(self) -> None:
         self._implementations: dict[str, NodeInterface] = {}
+        self._active_usage: dict[str, int] = {}
         self._lock = threading.RLock()
         self._known_types: set[str] = set(get_valid_node_types())
+
+    def acquire_nodes(self, node_types: list[str] | set[str] | tuple[str, ...]) -> None:
+        """Mark node types as actively in use by an executing workflow."""
+        with self._lock:
+            for nt in node_types:
+                self._active_usage[nt] = self._active_usage.get(nt, 0) + 1
+
+    def release_nodes(self, node_types: list[str] | set[str] | tuple[str, ...]) -> None:
+        """Release active usage count for node types when workflow execution finishes."""
+        with self._lock:
+            for nt in node_types:
+                count = self._active_usage.get(nt, 0)
+                if count <= 1:
+                    self._active_usage.pop(nt, None)
+                else:
+                    self._active_usage[nt] = count - 1
+
+    def get_active_node_types(self) -> frozenset[str]:
+        """Return immutable set of node types currently in use by running workflows."""
+        with self._lock:
+            return frozenset(self._active_usage.keys())
 
     def register(self, implementation: NodeInterface, *, replace: bool = False) -> None:
         """

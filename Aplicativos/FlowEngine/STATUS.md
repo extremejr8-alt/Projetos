@@ -1,5 +1,15 @@
 # Status
 
+## Fase 1.8.4 — Gerenciamento Operacional de Plugins ✅ CONCLUÍDA NO HOST (2026-12-21)
+
+- **Consulta e diagnóstico** (`flowengine/plugins/manager.py`): `list_plugins_query()`, `list_by_status()`, `get_plugin_query()`, `get_metadata()`, `get_nodes()`, `get_dependencies()`, `get_errors()`, `is_enabled_in_config()` retornando respostas imutáveis (`PluginQueryResponse` frozen dataclass e tuplas), sem mutar estado nem expor `PluginRecord`.
+- **Ativação operacional** (`activate_plugin`): verifica descoberta, valida metadados/versões, carrega dependências descobertas antes do plugin solicitado (sem ativar plugins não relacionados), impede duplicação, isola falhas e faz rollback parcial.
+- **Desativação operacional** (`deactivate_plugin`): recusa por padrão se houver dependentes ativos; suporta `cascade=True` em ordem inversa de dependências preservando plugins independentes; executa `shutdown()` com isolamento de erros; remove apenas nodes do plugin preservando core e outros plugins.
+- **Proteção de execuções em andamento**: `NodeRegistry.acquire_nodes()` / `release_nodes()` no `WorkflowEngine` + inspeção de execuções `running` no SQLite via `Application._active_nodes_from_db()` bloqueiam desativação se algum node do plugin estiver em uso, sem cancelar workflows.
+- **Concorrência e configuração**: operações protegidas por `threading.RLock()`; estado operacional em memória separado da configuração YAML (restart volta ao YAML).
+- **Testes**: 10 novos testes em `tests/test_plugins_operational.py`; suite completa **354 passed** no host aarch64 (Python 3.14.11), `pip check`, `compileall` e `git diff --check` limpos, RSS `35144 KB` (~34.3 MiB), `execution.enabled: false` mantido.
+- **Validação J4 ARMv7**: pendente execução no dispositivo real.
+
 ## Fase 1.8.3 — Integração do Plugin Manager com Application ✅ CONCLUÍDA NO HOST (2026-12-21)
 
 - **Configuração tipada** (`flowengine/config/__init__.py`): `PluginSettings` (`enabled`, `directories`, `auto_load`, `items`) e `PluginItemSettings` (`enabled`) com `extra="forbid"`, validação de chaves `namespace/name` e diretórios não vazios, mantendo compatibilidade quando ausente. Suporte a `FLOWENGINE_PLUGINS_ENABLED` e `FLOWENGINE_PLUGINS_AUTO_LOAD`.

@@ -343,8 +343,43 @@ class WorkflowEngine:
         topo_order = graph.topological_order()
         executed_order: list[str] = []
         active_edges: dict[tuple[str, str], Any] = {}
+        used_node_types = tuple({node.type for node in workflow.nodes})
         ctx.set_status("running")
+        self.registry.acquire_nodes(used_node_types)
+        try:
+            return self._run_sync_loop(
+                workflow,
+                graph,
+                topo_order,
+                steps,
+                executed_order,
+                active_edges,
+                ctx,
+                start_mono,
+                cancel_event=cancel_event,
+                repo=repo,
+                attempt=attempt,
+                completed_steps=completed_steps,
+            )
+        finally:
+            self.registry.release_nodes(used_node_types)
 
+    def _run_sync_loop(
+        self,
+        workflow: WorkflowDefinition,
+        graph: WorkflowGraph,
+        topo_order: list[str],
+        steps: dict[str, StepExecutionRecord],
+        executed_order: list[str],
+        active_edges: dict[tuple[str, str], Any],
+        ctx: ExecutionContext,
+        start_mono: float,
+        *,
+        cancel_event: threading.Event | None = None,
+        repo: Any = None,
+        attempt: int = 1,
+        completed_steps: dict[str, dict[str, Any]] | None = None,
+    ) -> ExecutionResult:
         for idx, node_id in enumerate(topo_order):
             db_cancelled = False
             if repo is not None:
@@ -516,8 +551,37 @@ class WorkflowEngine:
         topo_order = graph.topological_order()
         executed_order: list[str] = []
         active_edges: dict[tuple[str, str], Any] = {}
+        used_node_types = tuple({node.type for node in workflow.nodes})
         ctx.set_status("running")
+        self.registry.acquire_nodes(used_node_types)
+        try:
+            return await self._run_async_loop(
+                workflow,
+                graph,
+                topo_order,
+                steps,
+                executed_order,
+                active_edges,
+                ctx,
+                start_mono,
+                cancel_event=cancel_event,
+            )
+        finally:
+            self.registry.release_nodes(used_node_types)
 
+    async def _run_async_loop(
+        self,
+        workflow: WorkflowDefinition,
+        graph: WorkflowGraph,
+        topo_order: list[str],
+        steps: dict[str, StepExecutionRecord],
+        executed_order: list[str],
+        active_edges: dict[tuple[str, str], Any],
+        ctx: ExecutionContext,
+        start_mono: float,
+        *,
+        cancel_event: asyncio.Event | threading.Event | None = None,
+    ) -> ExecutionResult:
         for idx, node_id in enumerate(topo_order):
             if cancel_event is not None and cancel_event.is_set():
                 for rem_id in topo_order[idx:]:

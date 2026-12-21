@@ -1,5 +1,12 @@
 # Pendências
 
+## Fase 1.8.4 — Gerenciamento Operacional de Plugins ✅ CONCLUÍDA NO HOST (2026-12-21)
+
+- **Implementado**: consultas imutáveis, `activate_plugin`, `deactivate_plugin` (com recusa por dependentes ativos e opção `cascade=True`), proteção de workflows em execução (em memória e SQLite) e proteção contra concorrência com `RLock`.
+- **Testes**: 10 testes em `tests/test_plugins_operational.py`; suite total **354 passed** no host.
+- **Validação J4 ARMv7**: pendente (requer execução no dispositivo real).
+- **Próxima evolução**: endpoints HTTP de gerenciamento/consulta de plugins (restritos a `127.0.0.1`).
+
 ## Fase 1.8.3 — Integração do Plugin Manager com Application ✅ CONCLUÍDA NO HOST (2026-12-21)
 
 - **Implementado**: `PluginSettings` em `config`, `Application.plugin_manager` integrado em `start()` e `stop()` com isolamento de falhas e ordem reversa de shutdown.

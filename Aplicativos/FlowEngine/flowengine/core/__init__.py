@@ -84,6 +84,34 @@ class Application:
             logging.getLogger("flowengine.startup").exception("Falha ao inicializar FlowEngine")
             raise
 
+    def _active_nodes_from_db(self) -> set[str]:
+        """Collect node types used by currently running executions in SQLite."""
+        active: set[str] = set()
+        if self.database is None or self.database.repositories is None:
+            return active
+        repo = self.database.repositories
+        import yaml as _yaml
+
+        for ex in repo.list_executions(status="running", limit=100):
+            ex_id = ex.get("id")
+            if ex_id:
+                for step in repo.list_steps(ex_id):
+                    nt = step.get("node_type")
+                    if nt:
+                        active.add(nt)
+            wf_id = ex.get("workflow_id")
+            if wf_id:
+                wf = repo.get_workflow(wf_id)
+                if wf and wf.get("definition_yaml"):
+                    try:
+                        parsed = _yaml.safe_load(wf["definition_yaml"]) or {}
+                        for node in parsed.get("nodes") or []:
+                            if isinstance(node, dict) and node.get("type"):
+                                active.add(str(node["type"]))
+                    except Exception:
+                        pass
+        return active
+
     def _init_plugins(self, registry: Any) -> None:
         """Initialize PluginManager, discover plugins, apply config, and load enabled ones."""
         assert self.settings is not None
@@ -91,6 +119,7 @@ class Application:
         self.plugin_manager = PluginManager(
             plugin_dirs=self.settings.resolve_plugin_directories(),
             registry=registry,
+            active_nodes_provider=self._active_nodes_from_db,
         )
         if not plugin_cfg.enabled:
             self.logger.info("Sistema de plugins globalmente desabilitado (plugins.enabled=false)")
@@ -103,6 +132,7 @@ class Application:
             if pid not in known:
                 self.logger.warning("Plugin configurado em plugins.items não encontrado: %s", pid)
                 continue
+            self.plugin_manager.set_configured_enabled(pid, item_cfg.enabled)
             if not item_cfg.enabled:
                 known[pid].status = PluginStatus.DISABLED
                 self.logger.info("Plugin desabilitado pela configuração: %s", pid)

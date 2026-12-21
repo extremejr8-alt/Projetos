@@ -1,5 +1,12 @@
 # Decisões
 
+## 2026-12-21 — Gerenciamento Operacional de Plugins e Proteção de Execuções (Fase 1.8.4)
+
+- **Respostas imutáveis (`frozen=True` dataclass) nas consultas**: `list_plugins_query()` e `get_plugin_query()` retornam `PluginQueryResponse` com tuplas em vez de `PluginRecord`, garantindo que consultas nunca alterem estado nem exponham listas mutáveis internas.
+- **Recusa padrão de dependentes ativos com cascata explícita**: `deactivate_plugin()` recusa a operação quando há dependentes ativos; `cascade=True` precisa ser solicitado explicitamente e desativa em ordem inversa sem afetar plugins independentes.
+- **Proteção dupla para execuções em andamento**: `NodeRegistry` mantém contagem leve de uso ativo (`acquire_nodes`/`release_nodes`) atualizada por `WorkflowEngine.execute_sync`/`execute_async`, combinada com inspeção de execuções `running` no SQLite via `Application._active_nodes_from_db()`. Limitação: execuções externas que não passem por `WorkflowEngine` nem gravem `running` no mesmo SQLite não são visíveis em memória.
+- **Separação entre YAML e estado operacional**: `activate_plugin()` e `deactivate_plugin()` alteram apenas o estado em memória; o arquivo YAML nunca é modificado automaticamente, garantindo retorno à configuração original no restart.
+
 ## 2026-12-21 — Integração do Plugin Manager com Application (Fase 1.8.3)
 
 - **Plugins habilitados após `register_core_nodes()`**: `Application.start()` inicializa banco e registra nodes core antes de descobrir/carregar plugins, garantindo que plugins não sobrescrevam nodes core e que falhas isoladas de plugins não impeçam o startup do FlowEngine.
