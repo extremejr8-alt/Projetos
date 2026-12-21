@@ -205,7 +205,8 @@ def test_deduplication():
 
     def th_func():
         try:
-            con = sqlite3.connect(str(repos.db))
+            con = sqlite3.connect(str(db_path))
+            con.execute("PRAGMA busy_timeout = 5000")
             con.execute("BEGIN IMMEDIATE")
             existing = con.execute("SELECT event_id FROM events_dedup WHERE source=? AND event_id=?",
                                    ("test", cid)).fetchone()
