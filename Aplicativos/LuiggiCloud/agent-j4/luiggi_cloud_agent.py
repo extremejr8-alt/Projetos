@@ -336,7 +336,13 @@ class DeviceCollector:
 
     def metrics(self) -> dict[str, Any]:
         values = {**read_memory(), **read_storage(), **read_battery()}
-        values["cpuUsagePercent"] = self.cpu.read()
+        # A delta requires two /proc/stat samples. Take the second sample here
+        # so the first request after the agent starts also returns real CPU data.
+        cpu = self.cpu.read()
+        if cpu is None:
+            time.sleep(0.08)
+            cpu = self.cpu.read()
+        values["cpuUsagePercent"] = cpu
         values["serviceDiscoveryMillis"] = self.service_discovery_millis
         return values
 

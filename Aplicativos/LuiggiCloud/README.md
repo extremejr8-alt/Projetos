@@ -1,4 +1,4 @@
-# Luiggi Cloud v1.3
+# Luiggi Cloud v1.4
 
 Aplicativo Android nativo para usar o POCO M5s como cliente e o Galaxy J4 Plus como host Termux, preservando API 28+, package `com.luiggi.cloud`, ARMv7/ARM64/x86_64. Kotlin, Compose, Material 3, Room e WorkManager.
 
@@ -26,4 +26,4 @@ cd agent-j4
 python -m unittest -v
 ```
 
-APK: `app/build/outputs/apk/debug/LuiggiCloud-v1.3-debug.apk`. Os testes instrumentados precisam de emulador/aparelho online. Não foi realizado teste físico no J4 nesta sessão.
+APK: `app/build/outputs/apk/debug/LuiggiCloud-v1.4-debug.apk`. Os testes instrumentados precisam de emulador/aparelho online. Não foi realizado teste físico no J4 nesta sessão.

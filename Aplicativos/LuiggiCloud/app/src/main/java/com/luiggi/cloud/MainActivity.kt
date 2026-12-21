@@ -186,7 +186,9 @@ private fun LuiggiCloudApp() {
             AppHeader(page, activeAlerts.size, onAlerts = { page = CloudPage.ALERTS }, onSettings = { page = CloudPage.SETTINGS })
             when (page) {
                 CloudPage.HOME -> HomeScreen(snapshot, samples, checks, monitoring, loading, j4Status, j4DeviceName, dashboardLayout, onMonitoring = ::setMonitoring, onHistory = { page = CloudPage.HISTORY }, onServices = { page = CloudPage.SERVICES })
-                CloudPage.SERVICES -> ServicesScreen(checks, preferences.serviceConfiguration(), onSave = { config ->
+                CloudPage.SERVICES -> ServicesScreen(checks, dashboardLayout, preferences.serviceConfiguration(), onLayoutChange = { layout ->
+                    preferences.saveDashboardLayout(layout); dashboardLayout = layout
+                }, onSave = { config ->
                     preferences.saveServiceConfiguration(config); message = "Configurações dos serviços salvas"; refreshAll()
                 }, onCheck = ::refreshAll)
                 CloudPage.HISTORY -> HistoryScreen(samples)
@@ -233,7 +235,7 @@ private fun HomeScreen(
     snapshot: MetricSnapshotEntity?, history: List<MetricSnapshotEntity>, checks: Map<String, ServiceCheckEntity>, monitoring: Boolean, loading: Boolean, j4Status: String, j4DeviceName: String?, layout: DashboardLayout,
     onMonitoring: (Boolean) -> Unit, onHistory: () -> Unit, onServices: () -> Unit,
 ) {
-    LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { ServerStatusCard(snapshot, checks, monitoring, loading, j4Status, j4DeviceName) }
         layout.sectionOrder.filter { it in layout.visibleSections }.forEach { section ->
             when (section) {
@@ -255,7 +257,12 @@ private fun HomeScreen(
                 }
                 "services" -> item {
                     SectionHeading("Serviços", serviceSummary(checks), Icons.AutoMirrored.Filled.List, onClick = onServices)
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { listOf("n8n", "ssh", "termux-agent").forEach { key -> ServiceCompactRow(key, checks[key]) } }
+                    val visibleServices = layout.serviceOrder.filter { it in layout.visibleServices }
+                    if (visibleServices.isEmpty()) {
+                        Text("Nenhum serviço selecionado para a tela inicial", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { visibleServices.forEach { key -> ServiceCompactRow(key, checks[key]) } }
+                    }
                 }
                 "history" -> item { SectionHeading("Últimas 24 horas", "Ver histórico", Icons.Default.DateRange, onClick = onHistory); CompactHistoryCard(history) }
                 "connectivity" -> item { InfoCard(Icons.Default.Place, "Conectividade", "${snapshot?.networkType ?: "Rede indisponível"} · ${snapshot?.localIpAddress ?: "IP indisponível"} · ${snapshot?.wifiSignalDbm?.let { "$it dBm" } ?: "Sinal indisponível"}") }
@@ -350,14 +357,14 @@ private fun ServiceCompactRow(key: String, check: ServiceCheckEntity?) {
 }
 
 @Composable
-private fun ServicesScreen(checks: Map<String, ServiceCheckEntity>, initial: ServiceConfiguration, onSave: (ServiceConfiguration) -> Unit, onCheck: () -> Unit) {
+private fun ServicesScreen(checks: Map<String, ServiceCheckEntity>, layout: DashboardLayout, initial: ServiceConfiguration, onLayoutChange: (DashboardLayout) -> Unit, onSave: (ServiceConfiguration) -> Unit, onCheck: () -> Unit) {
     var configuring by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var statusFilter by remember { mutableStateOf("ALL") }
     var selected by remember { mutableStateOf<ServiceCheckEntity?>(null) }
     val catalog = checks.values.filter { it.displayName.contains(query, ignoreCase = true) || it.serviceKey.contains(query, ignoreCase = true) }
         .filter { statusFilter == "ALL" || (statusFilter == "ACTIVE" && it.status == "ONLINE") || (statusFilter == "INACTIVE" && it.status != "ONLINE") }
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text("Serviços monitorados", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold); Text("Estado confirmado na última verificação", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -373,7 +380,16 @@ private fun ServicesScreen(checks: Map<String, ServiceCheckEntity>, initial: Ser
             }
         }
         if (catalog.isEmpty()) item { InfoCard(Icons.Default.Info, "Nenhum serviço descoberto", "Abra o agente Termux e atualize o catálogo.") }
-        items(catalog, key = { it.serviceKey }) { check -> ServiceDetailCard(check, onClick = { selected = check }) }
+        items(catalog, key = { it.serviceKey }) { check ->
+            ServiceDetailCard(
+                check,
+                shownOnHome = check.serviceKey in layout.visibleServices,
+                onShownOnHomeChange = { shown ->
+                    onLayoutChange(layout.copy(visibleServices = if (shown) layout.visibleServices + check.serviceKey else layout.visibleServices - check.serviceKey))
+                },
+                onClick = { selected = check },
+            )
+        }
         item {
             Button(onClick = { configuring = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
                 Icon(Icons.Default.Settings, null); Text("  Configurar serviços")
@@ -387,7 +403,7 @@ private fun ServicesScreen(checks: Map<String, ServiceCheckEntity>, initial: Ser
 }
 
 @Composable
-private fun ServiceDetailCard(check: ServiceCheckEntity, onClick: () -> Unit) {
+private fun ServiceDetailCard(check: ServiceCheckEntity, shownOnHome: Boolean, onShownOnHomeChange: (Boolean) -> Unit, onClick: () -> Unit) {
     val title = check.displayName
     val status = check.status
     Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -400,6 +416,10 @@ private fun ServiceDetailCard(check: ServiceCheckEntity, onClick: () -> Unit) {
             Text(check.address.ifBlank { "Endereço/porta indisponível" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(check.detail ?: "Origem não informada", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Verificado ${dateTime(check.checkedAt)}${check.responseMillis?.let { ms -> " · ${ms} ms" } ?: ""}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Mostrar na tela inicial", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                Switch(checked = shownOnHome, onCheckedChange = onShownOnHomeChange)
+            }
             TextButton(onClick = onClick) { Text("Detalhes") }
         }
     }
@@ -450,7 +470,8 @@ private fun ServiceConfigDialog(initial: ServiceConfiguration, onDismiss: () -> 
 @Composable
 private fun HistoryScreen(history: List<MetricSnapshotEntity>) {
     var selected by remember { mutableStateOf(HistoryMetric.RAM) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Text("Histórico", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold); Text("Últimas 24 horas · ${history.size} leituras", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             var expanded by remember { mutableStateOf(false) }
@@ -459,10 +480,11 @@ private fun HistoryScreen(history: List<MetricSnapshotEntity>) {
                 DropdownMenu(expanded, { expanded = false }) { HistoryMetric.entries.forEach { metric -> DropdownMenuItem(text = { Text(metric.label) }, onClick = { selected = metric; expanded = false }) } }
             }
         }
-        HistoryMetricCard(selected, history, tall = true)
-        HistoryMetric.entries.filter { it != selected }.forEach { HistoryMetricCard(it, history, tall = false) }
-        if (history.isEmpty()) InfoCard(Icons.Default.DateRange, "Sem amostras", "Inicie o monitoramento para gravar leituras reais neste dispositivo.")
-        Spacer(Modifier.height(8.dp))
+        }
+        item { HistoryMetricCard(selected, history, tall = true) }
+        HistoryMetric.entries.filter { it != selected }.forEach { metric -> item(key = "history_${metric.name}") { HistoryMetricCard(metric, history, tall = false) } }
+        if (history.isEmpty()) item { InfoCard(Icons.Default.DateRange, "Sem amostras", "Inicie o monitoramento para gravar leituras reais neste dispositivo.") }
+        item { Spacer(Modifier.height(8.dp)) }
     }
 }
 
@@ -551,26 +573,26 @@ private fun AlertsScreen(active: List<AlertEventEntity>, recent: List<AlertEvent
     var temperature by remember { mutableIntStateOf(preferences.thresholds().batteryTemperatureC.toInt()) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val notificationsAllowed = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(if (notificationsAllowed) Icons.Default.Notifications else Icons.Default.Notifications, null, tint = MaterialTheme.colorScheme.primary)
                 Column(Modifier.weight(1f).padding(start = 12.dp)) { Text("Notificações", fontWeight = FontWeight.SemiBold); Text(if (notificationsAllowed) "Permissão concedida" else "Permissão desativada", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (!notificationsAllowed) TextButton(onClick = onRequestNotifications) { Text("Ativar") }
             }
-        }
-        Text("Limites de monitoramento", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        ThresholdControl("Uso de memória", memory, "%", 50..98) { memory = it }
-        ThresholdControl("Armazenamento usado", storage, "%", 50..99) { storage = it }
-        ThresholdControl("Temperatura da bateria", temperature, " °C", 30..60) { temperature = it }
-        Button(onClick = { preferences.saveThresholds(AlertThresholds(memory, storage, preferences.thresholds().batteryPercent, temperature.toFloat())); onSave() }, modifier = Modifier.fillMaxWidth()) { Text("Salvar limites") }
-        Text("Alertas ativos (${active.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        if (active.isEmpty()) EmptyState(Icons.Default.CheckCircle, "Nenhum alerta ativo", "As métricas disponíveis estão dentro dos limites configurados.")
-        active.forEach { AlertCard(it, active = true) }
-        Text("Histórico recente", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        if (recent.isEmpty()) Text("Os alertas detectados aparecerão aqui.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        recent.forEach { AlertCard(it, active = it.isActive) }
-        Spacer(Modifier.height(8.dp))
+        } }
+        item { Text("Limites de monitoramento", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
+        item { ThresholdControl("Uso de memória", memory, "%", 50..98) { memory = it } }
+        item { ThresholdControl("Armazenamento usado", storage, "%", 50..99) { storage = it } }
+        item { ThresholdControl("Temperatura da bateria", temperature, " °C", 30..60) { temperature = it } }
+        item { Button(onClick = { preferences.saveThresholds(AlertThresholds(memory, storage, preferences.thresholds().batteryPercent, temperature.toFloat())); onSave() }, modifier = Modifier.fillMaxWidth()) { Text("Salvar limites") } }
+        item { Text("Alertas ativos (${active.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
+        if (active.isEmpty()) item { EmptyState(Icons.Default.CheckCircle, "Nenhum alerta ativo", "As métricas disponíveis estão dentro dos limites configurados.") }
+        items(active, key = { "active_${it.id}" }) { AlertCard(it, active = true) }
+        item { Text("Histórico recente", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
+        if (recent.isEmpty()) item { Text("Os alertas detectados aparecerão aqui.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        items(recent, key = { "recent_${it.id}" }) { AlertCard(it, active = it.isActive) }
+        item { Spacer(Modifier.height(8.dp)) }
     }
 }
 

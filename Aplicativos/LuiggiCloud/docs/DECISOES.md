@@ -1,5 +1,13 @@
 # Decisões técnicas v1.2
 
+## 2026-12-20 — Serviços selecionáveis e coleta inicial de CPU
+
+A tela de Serviços passa a persistir, por serviço, se o cartão aparece na tela inicial. A ordem conhecida (`n8n`, `ssh`, `termux-agent`) é mantida no layout para que a seleção não dependa de uma resposta transitória do catálogo. O agente faz uma segunda leitura de `/proc/stat` após 80 ms quando ainda não existe amostra anterior; o valor continua sendo um delta real e não um dado estimado.
+
+## 2026-12-20 — Rolagem com listas lazy
+
+Histórico e alertas usam `LazyColumn`, e as telas de conteúdo principal ocupam explicitamente o espaço disponível. Isso evita compor dezenas de alertas e todos os cartões de histórico durante cada gesto de rolagem.
+
 ## 2026-12-19 — Descoberta v1.3 e porta
 
 O agente anuncia DNS-SD `_luiggi-cloud._tcp.local.` por zeroconf e usa porta efêmera quando não configurada; o app usa Android NSD para preencher host/porta. O anúncio não inclui chave. HMAC e ID fixado continuam protegendo o pareamento; configuração manual segue disponível. Porta ocupada explicitamente informada resulta em falha de bind sem encerrar outro processo.

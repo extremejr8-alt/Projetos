@@ -31,11 +31,14 @@ data class ServiceConfiguration(
 data class DashboardLayout(
     val metricOrder: List<String> = METRICS,
     val visibleMetrics: Set<String> = METRICS.toSet(),
+    val serviceOrder: List<String> = SERVICES,
+    val visibleServices: Set<String> = SERVICES.toSet(),
     val sectionOrder: List<String> = SECTIONS,
     val visibleSections: Set<String> = SECTIONS.toSet(),
 ) {
     companion object {
         val METRICS = listOf("ram", "storage", "cpu", "temperature", "battery", "wifi", "ip", "uptime")
+        val SERVICES = listOf("n8n", "ssh", "termux-agent")
         val SECTIONS = listOf("general", "metrics", "services", "history", "connectivity", "device")
     }
 }
@@ -65,15 +68,25 @@ class CloudPreferences(context: Context) {
             return (saved + defaults).distinct()
         }
         fun visible(key: String, defaults: List<String>): Set<String> = values.getString(key, null)?.split(',')?.filter { it in defaults }?.toSet() ?: defaults.toSet()
-        return DashboardLayout(order("dashboard_metric_order", DashboardLayout.METRICS), visible("dashboard_metric_visible", DashboardLayout.METRICS), order("dashboard_section_order", DashboardLayout.SECTIONS), visible("dashboard_section_visible", DashboardLayout.SECTIONS))
+        return DashboardLayout(
+            metricOrder = order("dashboard_metric_order", DashboardLayout.METRICS),
+            visibleMetrics = visible("dashboard_metric_visible", DashboardLayout.METRICS),
+            serviceOrder = order("dashboard_service_order", DashboardLayout.SERVICES),
+            visibleServices = visible("dashboard_service_visible", DashboardLayout.SERVICES),
+            sectionOrder = order("dashboard_section_order", DashboardLayout.SECTIONS),
+            visibleSections = visible("dashboard_section_visible", DashboardLayout.SECTIONS),
+        )
     }
 
     fun saveDashboardLayout(layout: DashboardLayout) {
         val metrics = layout.metricOrder.filter { it in DashboardLayout.METRICS }.distinct() + DashboardLayout.METRICS.filterNot { it in layout.metricOrder }
         val sections = layout.sectionOrder.filter { it in DashboardLayout.SECTIONS }.distinct() + DashboardLayout.SECTIONS.filterNot { it in layout.sectionOrder }
+        val services = layout.serviceOrder.filter { it in DashboardLayout.SERVICES }.distinct() + DashboardLayout.SERVICES.filterNot { it in layout.serviceOrder }
         values.edit()
             .putString("dashboard_metric_order", metrics.joinToString(","))
             .putString("dashboard_metric_visible", layout.visibleMetrics.intersect(DashboardLayout.METRICS.toSet()).joinToString(","))
+            .putString("dashboard_service_order", services.joinToString(","))
+            .putString("dashboard_service_visible", layout.visibleServices.intersect(DashboardLayout.SERVICES.toSet()).joinToString(","))
             .putString("dashboard_section_order", sections.joinToString(","))
             .putString("dashboard_section_visible", layout.visibleSections.intersect(DashboardLayout.SECTIONS.toSet()).joinToString(","))
             .apply()
