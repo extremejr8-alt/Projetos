@@ -10,6 +10,14 @@ from pydantic import BaseModel, Field
 from flowengine.core import Application
 from flowengine.nodes.registry import get_node_registry
 from flowengine.workflow import WorkflowDefinition, get_valid_node_types, validate_workflow
+from flowengine.plugins.manager import PluginManager, PluginQueryResponse
+from flowengine.plugins.models import (
+    PluginMetadata,
+    PluginValidationErrorItem,
+    PluginValidationReport,
+    PluginCompatibilityErrorItem,
+    PluginCompatibilityReport,
+)
 
 
 class WorkflowInput(BaseModel):
@@ -265,6 +273,186 @@ def create_app(application: Application | None = None) -> FastAPI:
         result.update({"schema_version": app_state.database.schema_version})
         result["database_ok"] = int(app_state.database.check())
         return result
+
+    # Plugin Management (Phase 1.8.6)
+    @api.get("/api/v1/plugins", response_model=list[PluginQueryResponse])
+    def list_plugins():
+        """List all discovered plugins with their current status and metadata."""
+        try:
+            pm: PluginManager = app_state.plugin_manager
+            if pm is None:
+                raise HTTPException(status_code=503, detail="Plugin Manager unavailable")
+            return pm.list_plugins_query()
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail="Internal error listing plugins") from exc
+
+    @api.get("/api/v1/plugins/{plugin_id}", response_model=PluginQueryResponse)
+    def get_plugin(plugin_id: str):
+        """Get details of a specific plugin by ID."""
+        try:
+            pm: PluginManager = app_state.plugin_manager
+            if pm is None:
+                raise HTTPException(status_code=503, detail="Plugin Manager unavailable")
+            response = pm.get_plugin_query(plugin_id)
+            if response is None:
+                raise HTTPException(status_code=404, detail=f"Plugin '{plugin_id}' not found")
+            return response
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail="Internal error fetching plugin") from exc
+
+    @api.get("/api/v1/plugins/{plugin_id}/validation")
+    def validate_plugin_endpoint(plugin_id: str):
+        """Validate a specific plugin and return the typed validation report."""
+        try:
+            pm: PluginManager = app_state.plugin_manager
+            if pm is None:
+                raise HTTPException(status_code=503, detail="Plugin Manager unavailable")
+            report = pm.validate_plugin(plugin_id)
+            if isinstance(report, tuple):
+                struct_report, compat_report = report
+                return {
+                    "structural": {
+                        "plugin_id": struct_report.plugin_id,
+                        "status": struct_report.status,
+                        "errors": [
+                            {"code": e.code, "message": e.message, "severity": e.severity, "location": e.location}
+                            for e in struct_report.errors
+                        ],
+                        "warnings": [
+                            {"code": w.code, "message": w.message, "severity": w.severity, "location": w.location}
+                            for w in struct_report.warnings
+                        ],
+                        "structural_ok": struct_report.structural_ok,
+                        "needs_full_load": struct_report.needs_full_load,
+                    },
+                    "compatibility": {
+                        "plugin_id": compat_report.plugin_id,
+                        "status": compat_report.status,
+                        "errors": [
+                            {"code": e.code, "message": e.message, "severity": e.severity}
+                            for e in compat_report.errors
+                        ],
+                        "warnings": [
+                            {"code": w.code, "message": w.message, "severity": w.severity}
+                            for w in compat_report.warnings
+                        ],
+                        "compatible": compat_report.compatible,
+                    },
+                }
+            else:
+                return {
+                    "structural": {
+                        "plugin_id": report.plugin_id,
+                        "status": report.status,
+                        "errors": [
+                            {"code": e.code, "message": e.message, "severity": e.severity, "location": e.location}
+                            for e in report.errors
+                        ],
+                        "warnings": [
+                            {"code": w.code, "message": w.message, "severity": w.severity, "location": w.location}
+                            for w in report.warnings
+                        ],
+                        "structural_ok": report.structural_ok,
+                        "needs_full_load": report.needs_full_load,
+                    },
+                    "compatibility": None,
+                }
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail="Internal error during validation") from exc
+
+    @api.post("/api/v1/plugins/validate")
+    def validate_all_plugins():
+        """Validate all discovered plugins and return a consolidated report."""
+        try:
+            pm: PluginManager = app_state.plugin_manager
+            if pm is None:
+                raise HTTPException(status_code=503, detail="Plugin Manager unavailable")
+            reports = pm.validate_all_plugins()
+            result = {}
+            for pid, (struct_report, compat_report) in reports.items():
+                struct_data = {
+                    "plugin_id": struct_report.plugin_id,
+                    "status": struct_report.status,
+                    "errors": [
+                        {"code": e.code, "message": e.message, "severity": e.severity, "location": e.location}
+                        for e in struct_report.errors
+                    ],
+                    "warnings": [
+                        {"code": w.code, "message": w.message, "severity": w.severity, "location": w.location}
+                        for w in struct_report.warnings
+                    ],
+                    "structural_ok": struct_report.structural_ok,
+                    "needs_full_load": struct_report.needs_full_load,
+                }
+                compat_data = None
+                if compat_report is not None:
+                    compat_data = {
+                        "plugin_id": compat_report.plugin_id,
+                        "status": compat_report.status,
+                        "errors": [
+                            {"code": e.code, "message": e.message, "severity": e.severity}
+                            for e in compat_report.errors
+                        ],
+                        "warnings": [
+                            {"code": w.code, "message": w.message, "severity": w.severity}
+                            for w in compat_report.warnings
+                        ],
+                        "compatible": compat_report.compatible,
+                    }
+                result[pid] = {"structural": struct_data, "compatibility": compat_data}
+            return result
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail="Internal error during batch validation") from exc
+
+    @api.post("/api/v1/plugins/{plugin_id}/activate")
+    def activate_plugin_endpoint(plugin_id: str):
+        """Activate a plugin using the operational PluginManager method."""
+        try:
+            pm: PluginManager = app_state.plugin_manager
+            if pm is None:
+                raise HTTPException(status_code=503, detail="Plugin Manager unavailable")
+            response: PluginActivationResponse = pm.activate_plugin(plugin_id)
+            return {
+                "plugin_id": response.plugin_id,
+                "success": response.success,
+                "message": response.message,
+                "previous_status": response.previous_status,
+                "new_status": response.new_status,
+            }
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail="Internal error during activation") from exc
+
+    @api.post("/api/v1/plugins/{plugin_id}/deactivate")
+    def deactivate_plugin_endpoint(plugin_id: str):
+        """Deactivate a plugin using the operational PluginManager method."""
+        try:
+            pm: PluginManager = app_state.plugin_manager
+            if pm is None:
+                raise HTTPException(status_code=503, detail="Plugin Manager unavailable")
+            response: PluginDeactivationResponse = pm.deactivate_plugin(plugin_id)
+            return {
+                "plugin_id": response.plugin_id,
+                "success": response.success,
+                "message": response.message,
+                "previous_status": response.previous_status,
+                "new_status": response.new_status,
+                "nodes_removed": list(response.nodes_removed) if response.nodes_removed else None,
+                "shutdown_error": response.shutdown_error,
+            }
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail="Internal error during deactivation") from exc
 
     # Worker lifecycle endpoint (Phase 1.7)
     @api.get("/api/v1/worker/status")

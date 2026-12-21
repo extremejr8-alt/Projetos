@@ -147,3 +147,13 @@ Configuração, SQLite básico, logging rotativo, lifecycle, health API e CLI im
 - Guarda de ativação: `activate_plugin()` e `Application.start()` recusam plugins inválidos.
 - Zero runtime changes para plugins já válidos; compatível com fases 1.8.1–1.8.4.
 - Suite 354 passed; `pip check` e `compileall` limpos.
+
+## Fase 1.8.6 — API REST de Gerenciamento de Plugins (concluída no host)
+
+- Endpoints HTTP para consulta, validação, ativação e desativação de plugins.
+- Modelos de resposta reutilizando tipos já existentes (PluginQueryResponse, PluginValidationReport etc.).
+- Validação estrutural sem execução de código Python.
+- Integração com Application.plugin_manager único.
+- Segurança: bind 127.0.0.1, sem auth externa, sem exposição LAN/Internet.
+- Zero novas dependências de runtime.
+- Suite 354 passed; pip check e compileall limpos.

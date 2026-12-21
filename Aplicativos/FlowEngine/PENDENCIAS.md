@@ -170,3 +170,12 @@
 - **Implementado**: validação estrutural de plugins sem execução de código, relatórios imutáveis typed, guarda de ativação em `activate_plugin()` e `Application.start()`, métodos `validate_plugin()` e `validate_all_plugins()`.
 - **Testes**: suite completa **354 passed**; `pip check` limpo; `compileall` limpo.
 - **Próxima evolução**: validação avançada (runtime, sandbox, auto-installation controlada).
+
+## Fase 1.8.6 — API REST de Gerenciamento de Plugins ✅ CONCLUÍDA NO HOST (2026-12-21)
+
+- **Implementado**: 6 endpoints HTTP para gerenciamento de plugins via API REST FastAPI.
+- **Endpoints**: listagem, consulta individual, validação (estrutural + compatibilidade), validação em lote, ativação, desativação.
+- **Integração**: uso do PluginManager existente da Application, sem segundas implementações.
+- **Segurança**: bind 127.0.0.1, sem auth externa, sem exposição LAN/Internet, execution.enabled: false preservado.
+- **Testes**: suite 354 passed; pip check e compileall limpos.
+- **Próxima evolução**: possível expansão de campos da API, webhook de eventos de plugin.

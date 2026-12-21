@@ -325,3 +325,20 @@ kill <worker_pid>
 - **Relatórios imutáveis**: todos os modelos usam `frozen=True`/`extra="forbid"`; não há mutação de estado durante a validação.
 - **Zero runtime changes** para plugins já válidos; compatível retroativamente com fases 1.8.1–1.8.4.
 - **Sem novas dependências**: todas as verificações usam stdlib (`os`, `pathlib`, `json`, `yaml`) + tipos existentes.
+
+## Fase 1.8.6 — API REST de Gerenciamento de Plugins (2026-12-21)
+
+- **Endpoints HTTP** (`flowengine/api/__init__.py`): 6 novos endpoints para gerenciamento de plugins:
+  - `GET /api/v1/plugins` — listar todos os plugins descobertos
+  - `GET /api/v1/plugins/{plugin_id}` — detalhes de um plugin específico
+  - `GET /api/v1/plugins/{plugin_id}/validation` — validação individual estrutural + compatibilidade
+  - `POST /api/v1/plugins/validate` — validação em lote de todos os plugins descobertos
+  - `POST /api/v1/plugins/{plugin_id}/activate` — ativação operacional do plugin
+  - `POST /api/v1/plugins/{plugin_id}/deactivate` — desativação operacional do plugin
+- **Modelos de resposta**: reutilizados `PluginQueryResponse`, `PluginValidationReport`, `PluginCompatibilityReport` e `PluginActivationResponse`/`PluginDeactivationResponse` já existentes, garantindo consistência.
+- **Segurança**: API vinculada a `127.0.0.1` (padrão FastAPI do projeto); nenhuma nova autenticação ou exposição LAN/Internet.
+- **Integração**: todos os endpoints usam o `PluginManager` da instância `Application.plugin_manager`, sem criar instâncias separadas.
+- **Zero runtime changes** para plugins já válidos; compatível retroativamente com fases 1.8.1–1.8.5.
+- **Validação sem execução de código**: endpoints de validação usam `_structural_validate_plugin()` que não importa Python code.
+- **Controle de concorrência**: todos os operations do PluginManager já utilizam `threading.RLock()`, herdado automaticamente pela API.
+- **Suite 354 passed**; `pip check` limpo; `compileall` limpo; `git diff --check` limpo.

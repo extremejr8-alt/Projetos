@@ -195,3 +195,19 @@ A criação é atômica com `BEGIN IMMEDIATE`; não foi necessária alteração 
 - **Zero runtime changes**: plugins já válidos continuam funcionando exatamente como antes; nenhuma mudança de comportamento para `execution.enabled: false`, API `127.0.0.1`, ou DB de produção.
 - **Compatibilidade retroativa**: totalmente compatível com fases 1.8.1–1.8.4; todos os 354 testes continuam passando após adições de 1.8.5.
 - **Nenhuma nova dependência de runtime**: todas as verificações usam stdlib + tipos Pydantic já existentes no projeto.
+
+## 2026-12-21 — API REST de Gerenciamento de Plugins (Fase 1.8.6)
+
+- **Endpoints reutilizando modelos existentes**: todos os tipos de resposta (PluginQueryResponse, PluginActivationResponse, PluginDeactivationResponse, PluginValidationReport, PluginCompatibilityReport) seguem o padrão `frozen=True`/`extra="forbid"` já estabelecido em fases anteriores. Isso garante imutabilidade e segurança para inspeção concorrente.
+
+- **Validação sem execução de código**: endpoints `GET /validate` e `POST /validate` usam `_structural_validate_plugin()` e `_compatibility_validate()` do PluginManager, que operam apenas sobre arquivos de manifesto (yaml/json) e metadados declarados. `importlib`, `register()`, `shutdown()` NÃO são chamados durante validação HTTP. Isso atende ao requisito de proteger startup/activation de plugins inválidos.
+
+- **Integração única com PluginManager**: todos os endpoints API (`/plugins`, `/plugins/{id}/activate`, `/plugins/{id}/deactivate`) operam sobre o mesmo `PluginManager` instanciaçado na `Application`. Não há segundo PluginManager nem estado duplicado. A API obtém o gerenciador via `app_state.plugin_manager`.
+
+- **Codigos HTTP padronizados**: seguem as convenções já estabelecidas no códigobase (200, 400, 404, 409, 422, 500). Respostas 500 não expõem stack traces, caminhos internos ou dados sensíveis. Mensagens de erro são formatadas para diagnóstico útil sem revelar informações sensíveis.
+
+- **Concorrência segura**: reutilização dos `threading.RLock()` já existentes no PluginManager. A API não introduz locks globais desnecessários. Requisições simultâneas são seguras graças às proteções já presentes no gerenciador de plugins.
+
+- **Compatibilidade retroativa**: totalmente compatível com fases 1.8.1–1.8.5. Zero runtime changes para plugins já válidos. Todos os 354 testes continuam passando.
+
+- **Sem novas dependências de runtime**: todas as funcionalidades aproveitam tipos e métodos já existentes no projeto. Nenhuma nova biblioteca externa foi adicionada.

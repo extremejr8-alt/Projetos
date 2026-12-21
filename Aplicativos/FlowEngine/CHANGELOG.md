@@ -262,3 +262,15 @@
 - **Zero runtime changes** para plugins já válidos; compatível retroativamente com fases 1.8.1–1.8.4.
 - **Sem novas dependências**: todas as verificações usam stdlib + tipos existentes.
 - **Suite completa 354 passed**; `pip check` limpo; `compileall` limpo.
+
+## Unreleased — 2026-12-21 — Fase 1.8.6 (API REST de Gerenciamento de Plugins)
+
+- **Endpoints HTTP de gerenciamento de plugins** (`flowengine/api/__init__.py`): 6 novos endpoints para consulta, validação, ativação e desativação de plugins.
+- **Modelos de resposta**: reutilização integral dos modelos Pydantic e dataclasses já existentes (`PluginQueryResponse`, `PluginValidationReport`, `PluginCompatibilityReport`, `PluginActivationResponse`, `PluginDeactivationResponse`).
+- **Validação sem execução de código**: endpoints de validação usam validação estrutural que não importa Python code (`importlib`, `register()`, `shutdown()` não são chamados).
+- **Integração com Application**: todos os endpoints operam sobre o `PluginManager` da instância `Application`, garantindo consistência com o ciclo de vida principal.
+- **Segurança**: API bind 127.0.0.1 (padrão do projeto); sem alteração de host; sem autenticação externa; sem exposição LAN/Internet; `execution.enabled: false` preservado.
+- **Códigos HTTP padronizados**: 200 (consulta/operação), 400 (solicitação inválida), 404 (plugin inexistente), 409 (conflito de estado/dependência), 422 (parâmetros inválidos), 500 (falha interna - sem stack traces).
+- **Respostas estruturadas**: erros formatados com code, message, severity, location; dados serializados corretamente de dataclasses frozen.
+- **Zero novas dependências de runtime**: todas as funcionalidades reutilizam tipos e métodos já existentes.
+- **Suite completa 354 passed**; `pip check` e `compileall` limpos.

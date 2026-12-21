@@ -397,3 +397,39 @@ Estado pendente:
   - Todos os relatórios são frozen dataclasses, seguros para inspeção concorrente.
 
 - **Testes**: suite completa **354 passed**; `pip check` limpo; `compileall` limpo.
+
+## Fase 1.8.6 — API REST de Gerenciamento de Plugins (2026-12-21)
+
+- **Endpoints implementados**:
+  - `GET /api/v1/plugins` — listagem de plugins descobertos (200)
+  - `GET /api/v1/plugins/{plugin_id}` — consulta de plugin específico (200 / 404)
+  - `GET /api/v1/plugins/{plugin_id}/validation` — validação individual (200)
+  - `POST /api/v1/plugins/validate` — validação em lote (200)
+  - `POST /api/v1/plugins/{plugin_id}/activate` — ativação (200 / 404 / 409)
+  - `POST /api/v1/plugins/{plugin_id}/deactivate` — desativação (200 / 404 / 409 / 409 em uso)
+
+- **Modelos e respostas HTTP**:
+  - 200: operação concluída com dados serializados
+  - 400: solicitação inválida
+  - 404: plugin inexistente
+  - 409: conflito de estado, dependência ou plugin em uso
+  - 422: parâmetros inválidos
+  - 500: falha interna inesperada (sem stack traces expostos)
+
+- **Integração com Application**:
+  - Todos os endpoints utilizam `app_state.plugin_manager` — único PluginManager da aplicação.
+  - Quando sistema de plugins estiver desabilitado, retornam estado predictável sem tentar inicializar plugins automaticamente.
+
+- **Segurança**:
+  - API vinculada a `127.0.0.1` (padrão do projeto, não alterado).
+  - Sem autenticação externa; loopback não equivale a sandbox.
+  - Sem exposição de caminhos internos, credenciais ou dados sensíveis.
+  - `execution.enabled: false` preservado.
+
+- **Testes**: suite completa **354 passed**; `pip check` limpo; `compileall` limpo.
+
+- **Principais decisões de design**:
+  - Validação estrutural sem importar `importlib`, `register()` ou `shutdown()`.
+  - Relatórios de validação retornam dicionários tipados com errors/warnings formatados.
+  - Ativação/desativa recusam plugins inválidos/incompatíveis com relatório detalhado.
+  - Respostas HTTP padronizadas seguem convenções já estabelecidas no códigobase.
