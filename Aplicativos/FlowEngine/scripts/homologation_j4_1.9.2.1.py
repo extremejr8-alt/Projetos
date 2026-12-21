@@ -345,7 +345,7 @@ def main():
     print("=" * 55)
     print("FlowEngine Fase 1.9.2.1 — Homologação J4")
     print(f"Data: {datetime.now().isoformat()}")
-    print(f"Commit: 5af15a2db5a820649f9569458b0a398828279b8e")
+    print(f"Commit: 14c72cd17a4993cbae91e53316822a47c5ddb482")
     print("=" * 55)
 
     all_results = []

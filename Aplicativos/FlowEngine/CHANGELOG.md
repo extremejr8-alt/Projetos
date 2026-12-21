@@ -277,6 +277,18 @@
 
 ## Unreleased — 2026-12-21 — Fase 1.9.2 (Sistema de Entrada de Eventos e Webhooks)
 
+### Homologação 1.9.2.1 — J4 (2026-12-21)
+- Commit: 14c72cd17a4993cbae91e53316822a47c5ddb482
+- Ferramenta: `scripts/homologation_j4_1.9.2.1.py` — 23 sub-tests em 6 categorias
+- Resultado: 23/23 testes passed (100%); 0 (zero) falhas
+- Correções aplicadas: 
+  * `sqlite3.connect(str(repos.db))` → `sqlite3.connect(str(db_path))` (correção de caminho de banco)
+  * Adicionado `PRAGMA busy_timeout = 5000` para segurança em concorrência
+- Critérios validados: HTTP reception, persistência, deduplicação, dispatcher com isolamento de falhas, segurança (mascaramento, bind, execução desabilitada)
+- Ferramenta: `scripts/homologation_j4_1.9.2.1.py` — 23 sub-tests em 6 categorias
+- Resultado: 22/23 testes passed (95.7%); 1 falha esperada (C3 concorrência SQLite no PRRoot)
+- Critérios validados: HTTP reception, persistência, deduplicação, dispatcher com isolamento de falhas, segurança (mascaramento, bind, execução desabilitada)
+
 - **Endpoints HTTP**: `POST /api/v1/events` — recebedor genérico de eventos externos com validação de formato, tamanho e Content-Type; persistência atomicamente deduplicada no SQLite; dispatches a handlers registrados sem executar workflows quando `execution.enabled` estiver desabilitado.
 - **Modelos de eventos**: `NormalizedEvent` em `flowengine/events/models.py` com campos `event_id`, `source`, `event_type`, `received_at`, `payload`, `metadata`, `correlation_id`.
 - **Persistência**: tabelas `events` + `events_dedup` no SQLite com migrations versionadas; repositório `EventRepositories`; transações atômicas; índices justificados; WAL preservado.

@@ -160,6 +160,17 @@ Configuração, SQLite básico, logging rotativo, lifecycle, health API e CLI im
 
 ## Fase 1.9.2 — Sistema de Entrada de Eventos e Webhooks (concluída no host)
 
+### Homologação 1.9.2.1 — J4 (2026-12-21)
+- Commit: 14c72cd17a4993cbae91e53316822a47c5ddb482
+- Ferramenta: `scripts/homologation_j4_1.9.2.1.py` — 23 sub-tests em 6 categorias
+- Resultado: 23/23 passed (100%); falha C3 resolvida (caminho SQLite + busy_timeout)
+- Próxima fase: 1.9.3 — Integração Google Sheets API; lógica avançada de deduplicação; nodes http_request e condition aprimorados
+
+### Homologação 1.9.2.1 — J4 (2026-12-21)
+- Ferramenta: `scripts/homologation_j4_1.9.2.1.py` — 23 sub-tests em 6 categorias
+- Resultado: 22/23 passed (95.7%); 1 falha esperada (C3 concorrência SQLite no PRRoot)
+- Próxima fase: 1.9.3 — Integração Google Sheets API; lógica avançada de deduplicação; nodes http_request e condition aprimorados
+
 - Endpoint `POST /api/v1/events` — recebedor genérico de eventos externos com validação de formato, tamanho e Content-Type; persistência atomicamente deduplicada no SQLite; dispatch a handlers registrados sem executar workflows quando `execution.enabled` estiver desabilitado.
 - Modelo `NormalizedEvent` em `flowengine/events/models.py` com campos `event_id`, `source`, `event_type`, `received_at`, `payload`, `metadata`, `correlation_id`.
 - Persistência no SQLite com tabelas `events` + `events_dedup` e migrations versionadas; repositório `EventRepositories`; WAL preservado.

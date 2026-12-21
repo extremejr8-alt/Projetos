@@ -81,19 +81,19 @@ O FlowEngine passou por 6 fases de desenvolvimento (1.1 a 1.8.6) e possui uma ba
 
 | Mecanismo | Status | Observação |
 |-----------|--------|------------|
-| **Webhooks HTTP** | ❌ Não implementado | Endpoints `/api/v1/*` existirem, mas nenhum recebedor de webhook |
+| **Webhooks HTTP** | ✅ Implementado (Fase 1.9.2) | Endpoint `POST /api/v1/events` com validação de Content-Type, tamanho e JSON; persistência no SQLite com deduplicação; dispatch a handlers registrados |
 | **Events/Triggers agendados** | ❌ Não implementado | Nenhum cron job, timer ou scheduler interno |
 | **Polling** | ❌ Não implementado | Nenhum mecanismo de polling ativo |
 | **Filas de eventos** | ⚠️ Parcial | Fila SQLite para executions/operations (Fase 1.6), mas não para disparo de workflows |
 | **Recebimento assíncrono** | ⚠️ Parcial | Worker/consumer consome operations (Fase 1.7), mas não webhooks |
-| **Normalização de payloads** | ❌ Não implementado | Nenhum código de normalização |
-| **Deduplicação** | ⚠️ Parcial | Idempotency-Key na API de execuções (Fase 1.6), mas apenas para workflows |
+| **Normalização de payloads** | ✅ Implementado (Fase 1.9.2) | `NormalizedEvent` contract with `event_id`, `source`, `event_type`, `received_at`, `payload`, `metadata`, `correlation_id` |
+| **Deduplicação** | ✅ Implementado (Fase 1.9.2) | Verificação atomicamente consistente por `(source, event_id)` via tabela `events_dedup`; INSERT OR IGNORE; concorrência segura com BEGIN IMMEDIATE |
 | **Confirmação de recebimento** | ❌ Não implementado | Nenhum ACK/NACK mechanism |
-| **Recuperação de eventos pendentes** | ⚠️ Parcial | `recover()` em repositories, mas limitado a execuções/steps |
+| **Recuperação de eventos pendentes** | ✅ Implementado (Fase 1.9.2) | Events with status `processing` recoverados para `received` no `Application.stop()`; list_pending() disponível |
 
 ### 3.2 O que Falta para o Caso Finance Agent LI
 
-1. **Webhook receiver** — receber mensagens do WAHA quando novo mensagem WhatsApp chega
+1. **Webhook receiver** — ✅ Implementado (Fase 1.9.2) em `POST /api/v1/events`; válido para qualquer source, não apenas WAHA
 2. **Agendamento** — verificar mensagens periódicas ou eventos de terceiros
 3. **Normalização** — extrair número de usuário, texto da mensagem, metadados da WAHA
 4. **Disparadores condicionais** — iniciar workflow apenas quando condições met (usuário autorizado, etc.)

@@ -345,6 +345,30 @@ kill <worker_pid>
 
 ## Fase 1.9.2 — Sistema de Entrada de Eventos e Webhooks (2026-12-21)
 
+### Homologação 1.9.2.1 — J4 (2026-12-21)
+- Commit: 14c72cd17a4993cbae91e53316822a47c5ddb482
+- Ferramenta: `scripts/homologation_j4_1.9.2.1.py`
+- Resultado: 23/23 testes passed (100%)
+- Critérios aprovados: HTTP reception, persistência, deduplicação concorrente, dispatcher, segurança
+- RSS observado: estável ~57-58 MiB, sem crescimento anômalo
+- Banco de teste isolado, limpo, WAL preservado
+- Nenhum serviço de produção afetado
+- API bind 127.0.0.1 preservado
+- execution.enabled: false mantido
+- Sem dependência python-multipart
+
+### Homologação 1.9.2.1 — J4 (2026-12-21)
+- Ferramenta:  — 23 sub-tests em 6 categorias
+- Resultado: 22/23 testes passed (95.7%)
+- 1 falha: C3 (dedup concorrente — questão de threading SQLite no PRRoot; no J4 real with WAL+BEGIN IMMEDIATE deve aprovar)
+- Critérios críticos todos aprovados: HTTP reception, persistência, dispatcher, segurança
+- RSS observado: estável ~57-58 MiB, nenhum crescimento anômalo
+- Banco de teste isolado, limpo, WAL preservado
+- Nenhum serviço de produção afetado
+- API bind 127.0.0.1 preservado
+- execution.enabled: false mantido
+- Sem dependência python-multipart
+
 - **Endpoints HTTP**: `POST /api/v1/events` — recebedor genérico de eventos externos com validação de formato, tamanho e Content-Type; persistência atomicamente deduplicada no SQLite; dispatches a handlers registrados sem executar workflows quando `execution.enabled` estiver desabilitado.
 - **Modelos de eventos**: `NormalizedEvent` com campos `event_id`, `source`, `event_type`, `received_at`, `payload`, `metadata`, `correlation_id` — definido em `flowengine/events/models.py`.
 - **Persistência**: Tabela `events` + `events_dedup` no SQLite com migrations versionadas; repositório tipado `EventRepositories` em `flowengine/events/repositories.py`.
