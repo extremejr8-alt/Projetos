@@ -433,3 +433,16 @@ Estado pendente:
   - Relatórios de validação retornam dicionários tipados com errors/warnings formatados.
   - Ativação/desativa recusam plugins inválidos/incompatíveis com relatório detalhado.
   - Respostas HTTP padronizadas seguem convenções já estabelecidas no códigobase.
+
+## Fase 1.9.2 — Sistema de Entrada de Eventos e Webhooks (2026-12-21)
+
+- **Endpoints HTTP**: `POST /api/v1/events` — recebedor genérico de eventos externos com validação de formato, tamanho e Content-Type; persistência atomicamente deduplicada no SQLite; dispatches a handlers registrados sem executar workflows quando `execution.enabled` estiver desabilitado.
+- **Modelos de eventos**: `NormalizedEvent` com campos `event_id`, `source`, `event_type`, `received_at`, `payload`, `metadata`, `correlation_id` — definido em `flowengine/events/models.py`.
+- **Persistência**: Tabela `events` + `events_dedup` no SQLite com migrations versionadas; repositório tipado `EventRepositories` em `flowengine/events/repositories.py`.
+- **Deduplicação**: Verificação atomicamente consistente via `events_dedup` table (chave composta `source + event_id`); inserções concorrentes seguras.
+- **Event Dispatcher**: Registro de handlers por tipo e/origem; isolamento de falhas (um handler falha não impede os outros); controle de concorrência dentro do dispatcher.
+- **Segurança**: Bind API preservado em `127.0.0.1`; validação de Content-Type; limite de payload 1 MiB; máscara de chaves sensíveis em logs (`[REDACTED]`); nenhum código executado recebido; dados sensíveis não registrados.
+- **Integração Application**: Inicialização ordenada no `Application.start()`; recuperação de eventos pendentes após restart; fechamento gracioso no `Application.stop()`.
+- **Zero runtime changes** para configuração existente; compatível retroativamente com fases 1.8.1–1.8.6.
+- **Novos arquivos**: `flowengine/events/models.py`, `flowengine/events/repositories.py`, `flowengine/events/dispatcher.py`, `flowengine/events/__init__.py`.
+- **Endpoints**: `POST /api/v1/events` (recebimento de eventos).

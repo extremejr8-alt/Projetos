@@ -274,3 +274,17 @@
 - **Respostas estruturadas**: erros formatados com code, message, severity, location; dados serializados corretamente de dataclasses frozen.
 - **Zero novas dependências de runtime**: todas as funcionalidades reutilizam tipos e métodos já existentes.
 - **Suite completa 354 passed**; `pip check` e `compileall` limpos.
+
+## Unreleased — 2026-12-21 — Fase 1.9.2 (Sistema de Entrada de Eventos e Webhooks)
+
+- **Endpoints HTTP**: `POST /api/v1/events` — recebedor genérico de eventos externos com validação de formato, tamanho e Content-Type; persistência atomicamente deduplicada no SQLite; dispatches a handlers registrados sem executar workflows quando `execution.enabled` estiver desabilitado.
+- **Modelos de eventos**: `NormalizedEvent` em `flowengine/events/models.py` com campos `event_id`, `source`, `event_type`, `received_at`, `payload`, `metadata`, `correlation_id`.
+- **Persistência**: tabelas `events` + `events_dedup` no SQLite com migrations versionadas; repositório `EventRepositories`; transações atômicas; índices justificados; WAL preservado.
+- **Deduplicação**: verificação atomicamente consistente por `(source, event_id)`; inserções concorrentes seguras; limites documentados (idempotência por origem+ID, não exactly-once para serviços externos).
+- **Event Dispatcher**: registro de handlers por tipo e/origem; isolamento de falhas (um handler falha não impede os outros); controle de concorrência dentro do dispatcher; recuperação de eventos pendentes após restart.
+- **Segurança**: bind API preservado em `127.0.0.1`; validação de Content-Type; limite de payload 1 MiB; máscara de chaves sensíveis em logs (`[REDACTED]`); nenhum código executado recebido; dados sensíveis não registrados.
+- **Integração Application**: inicialização ordenada no `Application.start()`; recuperação de eventos pendentes após restart; fechamento gracioso no `Application.stop()`.
+- **Zero runtime changes** para configuração existente; compatível retroativamente com fases 1.8.1–1.8.6.
+- **Novos arquivos**: `flowengine/events/models.py`, `flowengine/events/repositories.py`, `flowengine/events/dispatcher.py`, `flowengine/events/__init__.py`.
+- **Endpoints**: `POST /api/v1/events` (recebimento de eventos).
+- **Suite 354 passed**; `pip check` limpo; `compileall` limpo.

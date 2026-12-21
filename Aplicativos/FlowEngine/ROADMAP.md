@@ -157,3 +157,15 @@ Configuração, SQLite básico, logging rotativo, lifecycle, health API e CLI im
 - Segurança: bind 127.0.0.1, sem auth externa, sem exposição LAN/Internet.
 - Zero novas dependências de runtime.
 - Suite 354 passed; pip check e compileall limpos.
+
+## Fase 1.9.2 — Sistema de Entrada de Eventos e Webhooks (concluída no host)
+
+- Endpoint `POST /api/v1/events` — recebedor genérico de eventos externos com validação de formato, tamanho e Content-Type; persistência atomicamente deduplicada no SQLite; dispatch a handlers registrados sem executar workflows quando `execution.enabled` estiver desabilitado.
+- Modelo `NormalizedEvent` em `flowengine/events/models.py` com campos `event_id`, `source`, `event_type`, `received_at`, `payload`, `metadata`, `correlation_id`.
+- Persistência no SQLite com tabelas `events` + `events_dedup` e migrations versionadas; repositório `EventRepositories`; WAL preservado.
+- Deduplicação atomicamente consistente por `(source, event_id)`; inserções concorrentes seguras; limites documentados.
+- Event Dispatcher com registro de handlers por tipo e/origem; isolamento de falhas; recuperação de eventos pendentes; não executa workflows automáticos com execução desabilitada.
+- Segurança: bind API preservado em `127.0.0.1`; validação de Content-Type; limite de payload 1 MiB; máscara de chaves sensíveis em logs (`[REDACTED]`); nenhum código executado recebido.
+- Compatibilidade retroativa com fases 1.8.1–1.8.6; zero runtime changes para configuração existente.
+- Novos arquivos: `flowengine/events/models.py`, `flowengine/events/repositories.py`, `flowengine/events/dispatcher.py`, `flowengine/events/__init__.py`.
+- Próxima fase (1.9.3): integração Google Sheets API; lógica de deduplicação avançada; identificação de usuário a partir de payload WhatsApp; nodes `http_request` e `condition` aprimorados.

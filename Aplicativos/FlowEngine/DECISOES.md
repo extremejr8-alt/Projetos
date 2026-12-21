@@ -211,3 +211,16 @@ A criação é atômica com `BEGIN IMMEDIATE`; não foi necessária alteração 
 - **Compatibilidade retroativa**: totalmente compatível com fases 1.8.1–1.8.5. Zero runtime changes para plugins já válidos. Todos os 354 testes continuam passando.
 
 - **Sem novas dependências de runtime**: todas as funcionalidades aproveitam tipos e métodos já existentes no projeto. Nenhuma nova biblioteca externa foi adicionada.
+
+## 2026-12-21 — Sistema de Entrada de Eventos e Webhooks (Fase 1.9.2)
+
+- **Event contract (`NormalizedEvent`)**: campos `event_id`, `source`, `event_type`, `received_at`, `payload`, `metadata`, `correlation_id`; todos opcionais exceto `event_id`, `source`, `event_type`, `received_at`; validação de tipos sem impor estrutura rígida no payload; máscara de chaves sensíveis (`[REDACTED]`) antes de logar.
+- **Persistência no SQLite**: tabelas `events` + `events_dedup` com migrations versionadas; transações atômicas; índice composto em `(source, event_id)` para deduplicação; WAL preservado; repositório tipado `EventRepositories`.
+- **Deduplicação**: verificação atomicamente consistente via `events_dedup` table (chave composta `source + event_id`); inserções concorrentes seguras através de `BEGIN IMMEDIATE`; limites documentados: idempotência por `(source, event_id)`, não exactly-once para serviços externos.
+- **Event Dispatcher**: registro de handlers por `event_type` e/origem `source`; isolamento de falhas (um handler falha não impede os outros); controle de concorrência dentro do dispatcher; recuperação de eventos pendentes após restart; não executa workflows automáticos quando `execution.enabled` estiver desabilitado.
+- **Webhook receiver (`POST /api/v1/events`)**: validação de Content-Type (`application/json`); limite de payload 1 MiB; parsers JSON inválido retorna 400; tamanho de payload excessivo retorna 413; endpoint restrito a loopback (mesmo padrão da API); não executa código recebido; nenhum workflow é iniciado automaticamente.
+- **Integração Application**: inicialização ordenada no `Application.start()` — eventos persistidos ficam disponíveis via `repositories().list_pending()`; fechamento gracioso no `Application.stop()` — eventos com status `processing` são resetados a `received` para reprocessamento.
+- **Zero runtime changes** para plugins/válidos existentes; compatível retroativamente com fases 1.8.1–1.8.6.
+- **Novos arquivos**: `flowengine/events/models.py`, `flowengine/events/repositories.py`, `flowengine/events/dispatcher.py`, `flowengine/events/__init__.py`.
+- **Endpoints**: `POST /api/v1/events` (recebimento de eventos).
+- **Segurança**: bind API preservado em `127.0.0.1`; validação de Content-Type; limite de payload 1 MiB; máscara de chaves sensíveis em logs (`[REDACTED]`); nenhum código executado recebido; dados sensíveis não registrados.

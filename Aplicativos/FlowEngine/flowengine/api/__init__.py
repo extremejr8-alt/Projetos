@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 import yaml
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import FastAPI, Form, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from flowengine.core import Application
@@ -456,6 +456,99 @@ def create_app(application: Application | None = None) -> FastAPI:
 
     # Worker lifecycle endpoint (Phase 1.7)
     @api.get("/api/v1/worker/status")
+    # Event receiver / webhook (Phase 1.9.2)
+    @api.post("/api/v1/events", status_code=202)
+    def receive_event(
+        *,
+        source: str = Form(...),
+        event_type: str = Form(...),
+        content_type: str = Form(default="application/json"),
+        payload: str = Form(...),
+        correlation_id: str | None = Form(default=None),
+    ):
+        """Receive an external event from a webhook or external source.
+
+        - Validates Content-Type (application/json expected for payload).
+        - Normalizes the event and persists it to SQLite with deduplication.
+        - Dispatches to registered handlers without executing workflows
+          when execution is disabled.
+        - Returns 202 with event_id.
+        """
+        # Validate Content-Type
+        if not content_type.startswith("application/json"):
+            raise HTTPException(
+                status_code=415,
+                detail=f"Unsupported Content-Type: {content_type}. Expected application/json",
+            )
+
+        # Parse payload JSON
+        import json as _json
+
+        try:
+            raw_payload = _json.loads(payload)
+        except _json.JSONDecodeError as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid JSON payload: {exc}") from exc
+
+        # Validate payload size (conservative default: 1 MiB)
+        if len(payload) > 1048576:
+            raise HTTPException(
+                status_code=413,
+                detail="Payload exceeds maximum size of 1 MiB",
+            )
+
+        # Build normalized event
+        from uuid import uuid4
+        from datetime import datetime, timezone
+
+        event_id = str(uuid4())
+        received_at = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+        event = NormalizedEvent(
+            event_id=event_id,
+            source=source,
+            event_type=event_type,
+            received_at=received_at,
+            payload=raw_payload if isinstance(raw_payload, dict) else None,
+            metadata={"content_type": content_type} if content_type else None,
+            correlation_id=correlation_id,
+        )
+
+        # Persist with deduplication (atomic via EventRepositories)
+        # Obtain repositories from app state (same pattern as other endpoints)
+        if app_state.database is None or app_state.database.repositories is None:
+            raise HTTPException(status_code=503, detail="Persistence unavailable")
+
+        repos: EventRepositories = app_state.database.repositories
+        persisted_id = repos.persist(event, deduplicate=True)
+
+        # Mark as processing and dispatch to handlers
+        try:
+            if repos.mark_processing(persisted_id):
+                from flowengine.events.dispatcher import EventDispatcher
+
+                dispatcher = EventDispatcher()
+                result = dispatcher.dispatch(event)
+
+                # Mark as processed after successful dispatch
+                repos.mark_processed(persisted_id)
+
+                return {
+                    "event_id": persisted_id,
+                    "status": "accepted",
+                    "delivered": result.get("delivered", 0),
+                    "failed": result.get("failed", 0),
+                    "source": source,
+                    "event_type": event_type,
+                }
+        except Exception as exc:
+            logger.exception("Error during event dispatch for %s", persisted_id)
+            repos.mark_failed(persisted_id, str(exc))
+
+        return {
+            "event_id": persisted_id,
+            "status": "accepted",
+            "detail": "Event persisted; dispatch pending or failed",
+        }
     def worker_status():
         """Get worker status and metrics if worker is running."""
         if app_state.worker is None:

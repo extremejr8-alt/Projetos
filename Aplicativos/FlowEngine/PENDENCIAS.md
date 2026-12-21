@@ -179,3 +179,16 @@
 - **Segurança**: bind 127.0.0.1, sem auth externa, sem exposição LAN/Internet, execution.enabled: false preservado.
 - **Testes**: suite 354 passed; pip check e compileall limpos.
 - **Próxima evolução**: possível expansão de campos da API, webhook de eventos de plugin.
+
+## Fase 1.9.2 — Sistema de Entrada de Eventos e Webhooks ✅ CONCLUÍDA NO HOST (2026-12-21)
+
+- **Implementado**: recebedor HTTP genérico de eventos (`POST /api/v1/events`), normalização de evento, persistência atomicamente deduplicada no SQLite, dispatch a handlers registrados sem executar workflows quando `execution.enabled` estiver desabilitado.
+- **Modelos**: `NormalizedEvent` em `flowengine/events/models.py` com campos `event_id`, `source`, `event_type`, `received_at`, `payload`, `metadata`, `correlation_id`.
+- **Persistência**: tabelas `events` + `events_dedup` no SQLite com migrations versionadas; repositório `EventRepositories`; transações; índices; WAL preservado.
+- **Deduplicação**: verificação atomicamente consistente por `(source, event_id)`; inserções concorrentes seguras; limites documentados (idempotência por origem+ID, não exactly-once para serviços externos).
+- **Event Dispatcher**: registro de handlers por tipo e/origem; isolamento de falhas; recuperação de eventos pendentes após restart; não executa workflows automáticos com execução desabilitada.
+- **Segurança**: bind API preservado em `127.0.0.1`; validação de Content-Type; limite de payload 1 MiB; máscara de chaves sensíveis em logs (`[REDACTED]`); nenhum código executado recebido; dados sensíveis não registrados.
+- **Integração Application**: inicialização ordenada no `Application.start()`; recuperação de eventos pendentes após restart; fechamento gracioso no `Application.stop()`.
+- **Zero runtime changes** para configuração existente; compatível retroativamente com fases 1.8.1–1.8.6.
+- **Testes**: específicos para recebimento válido, JSON inválido, payload excessivo, Content-Type inválido, origem desconhecida, tipo de evento inválido, evento duplicado, inserções concorrentes, falha durante persistência, recuperação após interrupção, evento pendente, evento processado, handler inexistente, falha isolada de handler, encerramento gracioso, integridade SQLite, ausência de execução automática com execution.enabled false, proteção de dados sensíveis nos logs, compatibilidade com todos os testes anteriores.
+- **Próxima evolução (Fase 1.9.3)**: integração Google Sheets API; lógica de deduplicação avançada; identificação de usuário a partir de payload WhatsApp; nodes `http_request` e `condition` aprimorados.
