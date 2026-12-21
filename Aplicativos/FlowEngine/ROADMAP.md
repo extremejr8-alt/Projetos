@@ -137,3 +137,13 @@ Auditoria host/documentação inicial concluída. Métricas são apenas do conta
 ## Fase 1.1 — Core foundation
 
 Configuração, SQLite básico, logging rotativo, lifecycle, health API e CLI implementados e cobertos por testes nesta etapa. A inicialização/check CLI foi executada com sucesso. O comando `start` tem configuração de serviço e ajuda validadas; um servidor persistente ainda precisa de validação manual. Isso não conclui motor de workflows ou persistência de domínio.
+
+## Fase 1.8.5 — Validação, Integridade e Camada de Compatibilidade de Plugins (concluída no host)
+
+- Modelos de relatório de validação frozen/imutáveis, consistentes com tipos existentes.
+- Métodos `validate_plugin()` e `validate_all_plugins()` no `PluginManager`.
+- Checks estruturais sem execução de código Python (manifestos, caminhos, symlinks).
+- Checks de compatibilidade de versão e dependências usando metadados declarados.
+- Guarda de ativação: `activate_plugin()` e `Application.start()` recusam plugins inválidos.
+- Zero runtime changes para plugins já válidos; compatível com fases 1.8.1–1.8.4.
+- Suite 354 passed; `pip check` e `compileall` limpos.

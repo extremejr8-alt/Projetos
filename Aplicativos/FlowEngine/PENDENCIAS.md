@@ -164,3 +164,9 @@
 - Sem alterações de schema.
 - Pendente: commit/push e homologação final da branch.
 - Próxima evolução: avaliar cancelamento coordenado da operação enfileirada e execução, observabilidade de submissões e autenticação antes de qualquer exposição além de loopback.
+
+## Fase 1.8.5 — Validação, Integridade e Camada de Compatibilidade de Plugins ✅ CONCLUÍDA NO HOST (2026-12-21)
+
+- **Implementado**: validação estrutural de plugins sem execução de código, relatórios imutáveis typed, guarda de ativação em `activate_plugin()` e `Application.start()`, métodos `validate_plugin()` e `validate_all_plugins()`.
+- **Testes**: suite completa **354 passed**; `pip check` limpo; `compileall` limpo.
+- **Próxima evolução**: validação avançada (runtime, sandbox, auto-installation controlada).

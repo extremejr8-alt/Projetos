@@ -8,7 +8,7 @@ versioning, and lifecycle states.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -161,3 +161,61 @@ class PluginStatus:
     def is_terminal(cls, state: str) -> bool:
         """Check if a state is terminal (ACTIVE, DISABLED, FAILED)."""
         return state in {"ACTIVE", "DISABLED", "FAILED"}
+
+
+@dataclass(frozen=True)
+class PluginValidationErrorItem:
+    """Single validation error with identification, description and severity."""
+    code: str
+    message: str
+    severity: Literal["error", "warning", "info"] = "error"
+    location: str | None = None  # e.g. "manifest.id", "manifest.dependencies[0]"
+
+
+@dataclass(frozen=True)
+class PluginValidationReport:
+    """Immutable report from structural validation of a plugin directory.
+
+    Contains errors/warnings found without executing any Python code.
+    Safe for concurrent inspection; all fields are immutable (frozen dataclass).
+    """
+    plugin_id: str
+    status: str  # "valid", "invalid", "unverifiable"
+    errors: tuple[PluginValidationErrorItem, ...]
+    warnings: tuple[PluginValidationErrorItem, ...]
+    structural_ok: bool  # manifest found, path authorized, no path traversal
+    needs_full_load: bool  # may still need load_plugin() for full check
+
+
+@dataclass(frozen=True)
+class PluginCompatibilityErrorItem:
+    """Single compatibility error with identification and description."""
+    code: str
+    message: str
+    severity: Literal["error", "warning"] = "error"
+
+
+@dataclass(frozen=True)
+class PluginCompatibilityReport:
+    """Immutable compatibility report after metadata validation.
+
+    Contains compatibility checks between plugin metadata and current engine.
+    Safe for concurrent inspection; all fields are immutable (frozen dataclass).
+    """
+    plugin_id: str
+    status: str  # "compatible", "incompatible", "partial"
+    errors: tuple[PluginCompatibilityErrorItem, ...]
+    warnings: tuple[PluginCompatibilityErrorItem, ...]
+    compatible: bool  # True if no blocking errors
+
+
+# Re-export for convenience in __init__.py
+__all__: list[str] = [
+    "PluginDependency",
+    "PluginMetadata",
+    "PluginStatus",
+    "PluginValidationErrorItem",
+    "PluginValidationReport",
+    "PluginCompatibilityErrorItem",
+    "PluginCompatibilityReport",
+]

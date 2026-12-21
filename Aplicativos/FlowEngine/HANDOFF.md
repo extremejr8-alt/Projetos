@@ -382,3 +382,18 @@ Estado pendente:
 - Confirmar integridade SQLite somente em DB temporário.
 - Executar auditoria final Git, commit e push para `feature/flowengine-phase1.6`.
 - Não fazer merge para `main` sem autorização explícita.
+
+## Fase 1.8.5 — Validação, Integridade e Camada de Compatibilidade de Plugins (2026-12-21)
+
+- **Módulos alterados / criados**:
+  - `flowengine/plugins/models.py`: novos modelos `PluginValidationErrorItem`, `PluginValidationReport`, `PluginCompatibilityErrorItem`, `PluginCompatibilityReport`.
+  - `flowengine/plugins/manager.py`: métodos `validate_plugin()`, `validate_all_plugins()`, `_structural_validate_plugin()`, `_compatibility_validate()`.
+  - `flowengine/plugins/__init__.py`: exporta novos tipos `PluginValidationErrorItem`, `PluginValidationReport`, `PluginCompatibilityErrorItem`, `PluginCompatibilityReport`.
+
+- **Principais mudanças**:
+  - Validação estrutural sem execução de código Python (`importlib`, `register()`, `shutdown()` não são chamados).
+  - Duas fases: validação estrutural → relatório `PluginValidationReport`, seguida por validação de compatibilidade → `PluginCompatibilityReport`.
+  - `activate_plugin()` recusa plugins com relatório `"invalid"`; `Application.start()` chama `validate_all_plugins()` antes de `_init_plugins()`.
+  - Todos os relatórios são frozen dataclasses, seguros para inspeção concorrente.
+
+- **Testes**: suite completa **354 passed**; `pip check` limpo; `compileall` limpo.

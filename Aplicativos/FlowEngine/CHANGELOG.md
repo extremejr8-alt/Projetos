@@ -251,3 +251,14 @@
 - Testes de integração API→Worker e de configuração desabilitada.
 - J4 ARMv7: 262 testes passaram; `pip check`, compileall e diff check limpos.
 - Sem migration/schema; `execution.enabled: false` preservado.
+
+## Unreleased — 2026-12-21 — Fase 1.8.5 (Validação, Integridade e Camada de Compatibilidade de Plugins)
+
+- **Modelos de relatório de validação** (`flowengine/plugins/models.py`): `PluginValidationErrorItem`, `PluginValidationReport`, `PluginCompatibilityErrorItem`, `PluginCompatibilityReport` — dataclasses frozen/imutáveis, padrões consistentes com `PluginMetadata`/`PluginDependency`.
+- **Métodos de validação do `PluginManager`** (`flowengine/plugins/manager.py`): `validate_plugin()` — validação estrutural (sem import/execução Python) + compatibilidade opcional; `validate_all_plugins()` — validação em lote returning relatórios por plugin.
+- **Checks estruturais** (sem executar código Python): existência de diretório, caminho autorizado (sem symlink escape), presença e parseio de manifesto (plugin.yaml/plugin.yml/plugin.json), validação via `PluginMetadata`, detecção de caminho de traversal.
+- **Checks de compatibilidade** (metadados apenas): comparação `engine_version` vs `min_engine_version`, dependências declaradas com avisos de versão mínima, melhor-esforço de verificação de existência de dependências.
+- **Guarda de ativação**: `activate_plugin()` chama `validate_plugin()` primeiro; `Application.start()` chama `validate_all_plugins()` antes de `_init_plugins()`. Plugins `"invalid"` são bloqueados com relatório detalhado.
+- **Zero runtime changes** para plugins já válidos; compatível retroativamente com fases 1.8.1–1.8.4.
+- **Sem novas dependências**: todas as verificações usam stdlib + tipos existentes.
+- **Suite completa 354 passed**; `pip check` limpo; `compileall` limpo.

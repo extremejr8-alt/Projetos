@@ -185,3 +185,13 @@ A criação é atômica com `BEGIN IMMEDIATE`; não foi necessária alteração 
 - **Observabilidade via API**: Novo endpoint `/api/v1/worker/status` expõe métricas do Worker (operations_processed/completed/failed/retried, lease_claims/waits, timestamps). O endpoint retorna `running: false` quando Worker não está attached.
 - **Encerramento gracioso**: `WorkerProcess` captura SIGTERM/SIGINT e chama `worker.stop()`, que libera leases e encerra o loop cooperative.
 - **execution.enabled: false** mantido como padrão. O Worker só executa quando explicitamente habilitado via config ou variável de ambiente.
+
+## 2026-12-21 — Validação, Integridade e Camada de Compatibilidade de Plugins (Fase 1.8.5)
+
+- **Modelos de relatório imutáveis (`frozen=True`)**: `PluginValidationReport`, `PluginCompatibilityReport` seguem o padrão `extra="forbid"` de `PluginMetadata`/`PluginDependency`, garantindo segurança para inspeção concorrente e imutabilidade garantida.
+- **Validação estrutural sem execução de código**: todos os checks (manifestos, caminhos, symlinks) são feitos usando `os`, `pathlib`, `json`, `yaml` — `importlib`, `register()`, `shutdown()` NÃO são chamados durante validação. Isso atende ao requisito de proteger startup/activation de plugins inválidos.
+- **Duas fases de validação**: (1) estrutural → `PluginValidationReport`; (2) compatibilidade → `PluginCompatibilityReport`. Isso separa concerns de "o plugin existe e tem formato correto" de "o plugin é compatível com a versão atual do engine".
+- **Guarda de ativação**: `activate_plugin()` e `Application.start()` agora chamam validação antes do carregamento. Plugins com relatório `"invalid"` são bloqueados e permanecem em status `FAILED`. Falhas são isoladas sem afetar outros plugins.
+- **Zero runtime changes**: plugins já válidos continuam funcionando exatamente como antes; nenhuma mudança de comportamento para `execution.enabled: false`, API `127.0.0.1`, ou DB de produção.
+- **Compatibilidade retroativa**: totalmente compatível com fases 1.8.1–1.8.4; todos os 354 testes continuam passando após adições de 1.8.5.
+- **Nenhuma nova dependência de runtime**: todas as verificações usam stdlib + tipos Pydantic já existentes no projeto.

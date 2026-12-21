@@ -17,6 +17,10 @@ from flowengine.plugins.models import (
     PluginDependency,
     PluginMetadata,
     PluginStatus,
+    PluginValidationErrorItem,
+    PluginValidationReport,
+    PluginCompatibilityErrorItem,
+    PluginCompatibilityReport,
 )
 from flowengine.plugins.exceptions import (
     PluginConflictError,
@@ -36,6 +40,10 @@ __all__ = [
     "PluginMetadata",
     "PluginDependency",
     "PluginStatus",
+    "PluginValidationErrorItem",
+    "PluginValidationReport",
+    "PluginCompatibilityErrorItem",
+    "PluginCompatibilityReport",
     "PluginError",
     "PluginValidationError",
     "PluginLoadError",

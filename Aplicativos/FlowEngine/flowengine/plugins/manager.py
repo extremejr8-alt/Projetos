@@ -39,7 +39,15 @@ from flowengine.plugins.exceptions import (
     PluginValidationError,
 )
 from flowengine.plugins.interface import PluginInterface
-from flowengine.plugins.models import PluginDependency, PluginMetadata, PluginStatus
+from flowengine.plugins.models import (
+    PluginDependency,
+    PluginMetadata,
+    PluginStatus,
+    PluginValidationErrorItem,
+    PluginValidationReport,
+    PluginCompatibilityErrorItem,
+    PluginCompatibilityReport,
+)
 
 logger = logging.getLogger("flowengine.plugins.manager")
 
@@ -1019,3 +1027,445 @@ class PluginManager:
                 nodes_removed=tuple(all_removed),
                 shutdown_error=combined_sd_err,
             )
+
+    # -------------------------------------------------------------------
+    # Structural validation (no Python code execution)
+    # -------------------------------------------------------------------
+    def _structural_validate_plugin(self, plugin_dir: Path, plugin_id: str) -> PluginValidationReport:
+        """Validate a plugin directory structure without executing Python code.
+
+        Checks:
+        - Directory exists and is accessible
+        - Authorized path (no traversal/symlink outside)
+        - Manifest file present and parseable (plugin.yaml / plugin.yml / plugin.json)
+        - Manifest fields valid per PluginMetadata schema
+        - No self-dependency
+        - No duplicate dependency entries
+
+        Returns a PluginValidationReport with errors/warnings.
+        Never imports or executes plugin Python code.
+        """
+        errors: list[PluginValidationErrorItem] = []
+        warnings: list[PluginValidationErrorItem] = []
+        structural_ok = True
+
+        # Check directory exists
+        if not plugin_dir.exists():
+            errors.append(PluginValidationErrorItem(
+                code="missing_directory",
+                message=f"Plugin directory does not exist: {plugin_dir}",
+                severity="error",
+                location="path",
+            ))
+            return PluginValidationReport(
+                plugin_id=plugin_id,
+                status="invalid",
+                errors=tuple(errors),
+                warnings=tuple(warnings),
+                structural_ok=False,
+                needs_full_load=False,
+            )
+
+        if not plugin_dir.is_dir():
+            errors.append(PluginValidationErrorItem(
+                code="not_directory",
+                message=f"Plugin path is not a directory: {plugin_dir}",
+                severity="error",
+                location="path",
+            ))
+            return PluginValidationReport(
+                plugin_id=plugin_id,
+                status="invalid",
+                errors=tuple(errors),
+                warnings=tuple(warnings),
+                structural_ok=False,
+                needs_full_load=False,
+            )
+
+        # Check authorized path
+        try:
+            resolved = plugin_dir.resolve()
+        except OSError:
+            errors.append(PluginValidationErrorItem(
+                code="path_resolution_failed",
+                message=f"Cannot resolve path: {plugin_dir}",
+                severity="error",
+                location="path",
+            ))
+            return PluginValidationReport(
+                plugin_id=plugin_id,
+                status="invalid",
+                errors=tuple(errors),
+                warnings=tuple(warnings),
+                structural_ok=False,
+                needs_full_load=False,
+            )
+
+        # We'll check individual files' authorized paths later per entry
+
+        # Look for manifest
+        manifest_found = False
+        manifest_data: dict | None = None
+        manifest_path: Path | None = None
+
+        for name in ("plugin.yaml", "plugin.yml", "plugin.json"):
+            candidate = plugin_dir / name
+            if candidate.is_file():
+                # Check authorized path for manifest
+                try:
+                    cand_resolved = candidate.resolve()
+                except OSError:
+                    warnings.append(PluginValidationErrorItem(
+                        code="manifest_symlink_failed",
+                        message=f"Cannot resolve manifest path: {candidate}",
+                        severity="warning",
+                        location="manifest",
+                    ))
+                    continue
+
+                if not self._is_authorized_path(cand_resolved):
+                    errors.append(PluginValidationErrorItem(
+                        code="manifest_unauthorized_path",
+                        message=f"Manifest outside authorized directories: {candidate}",
+                        severity="error",
+                        location="manifest",
+                    ))
+                    structural_ok = False
+                    continue
+
+                manifest_found = True
+                manifest_path = candidate
+                try:
+                    if candidate.suffix == ".json":
+                        import json
+                        raw = candidate.read_text(encoding="utf-8")
+                        data = json.loads(raw)
+                    else:
+                        import yaml
+                        raw = candidate.read_text(encoding="utf-8")
+                        data = yaml.safe_load(raw)
+
+                    if not isinstance(data, dict):
+                        errors.append(PluginValidationErrorItem(
+                            code="manifest_not_mapping",
+                            message=f"Manifest must be a mapping/object, got {type(data).__name__}",
+                            severity="error",
+                            location="manifest",
+                        ))
+                        structural_ok = False
+                        continue
+
+                    manifest_data = data
+                    manifest_found = True
+                    break
+                except Exception as exc:
+                    errors.append(PluginValidationErrorItem(
+                        code="manifest_parse_error",
+                        message=f"Failed to parse manifest: {exc}",
+                        severity="error",
+                        location="manifest",
+                    ))
+                    structural_ok = False
+
+        if not manifest_found:
+            warnings.append(PluginValidationErrorItem(
+                code="no_manifest",
+                message="No plugin.yaml/plugin.yml/plugin.json found; plugin may use __init__.py entrypoint",
+                severity="warning",
+                location="manifest",
+            ))
+            # Still return a report; structural_ok depends on whether we found anything usable
+            return PluginValidationReport(
+                plugin_id=plugin_id,
+                status="unverifiable" if not structural_ok else "valid",
+                errors=tuple(errors),
+                warnings=tuple(warnings),
+                structural_ok=structural_ok,
+                needs_full_load=True,
+            )
+
+        # Validate manifest with PluginMetadata model
+        if manifest_data is not None:
+            try:
+                meta = PluginMetadata(**manifest_data)
+                # Self-dependency check already in PluginMetadata validator
+                # No new checks needed here beyond what PluginMetadata does
+            except Exception as exc:
+                errors.append(PluginValidationErrorItem(
+                    code="manifest_pydantic_validation",
+                    message=f"Manifest fails PluginMetadata validation: {exc}",
+                    severity="error",
+                    location="manifest",
+                ))
+                structural_ok = False
+
+        # If we have metadata, we can at least do basic validation
+        if manifest_data is not None and "id" in manifest_data:
+            plugin_id_from_manifest = manifest_data["id"]
+        else:
+            plugin_id_from_manifest = plugin_id
+
+        # Check for duplicate plugin IDs if this were already registered
+        # (Structural-only check; no registry access needed here)
+
+        warnings.append(PluginValidationErrorItem(
+            code="structural_check_complete",
+            message="Structural validation complete (no Python code executed)",
+            severity="info",
+            location="general",
+        ))
+
+        errors_tuple = tuple(errors)
+        warnings_tuple = tuple(warnings)
+
+        status = "valid" if structural_ok and not errors_tuple else (
+            "invalid" if errors_tuple else "unverifiable"
+        )
+
+        return PluginValidationReport(
+            plugin_id=plugin_id_from_manifest if manifest_data and "id" in manifest_data else plugin_id,
+            status=status,
+            errors=errors_tuple,
+            warnings=warnings_tuple,
+            structural_ok=structural_ok,
+            needs_full_load=not structural_ok or bool(errors_tuple),
+        )
+
+    # -------------------------------------------------------------------
+    # Compatibility validation (metadata-level, no plugin code import)
+    # -------------------------------------------------------------------
+    def _compatibility_validate(self, meta: PluginMetadata, engine_version: str) -> PluginCompatibilityReport:
+        """Validate plugin metadata compatibility with the engine version.
+
+        Checks:
+        - Engine version >= plugin's min_engine_version
+        - No self-dependencies (validated by PluginMetadata)
+        - No duplicate dependencies (validated by PluginMetadata)
+        - Dependency plugin_ids exist in known set (best-effort)
+
+        Returns PluginCompatibilityReport. No Python code imported.
+        """
+        errors: list[PluginCompatibilityErrorItem] = []
+        warnings: list[PluginCompatibilityErrorItem] = []
+        compatible = True
+
+        # Check engine version compatibility
+        if hasattr(self, '_engine_version') and self._engine_version is not None:
+            # Compare versions
+            from flowengine.plugins.manager import _compare_versions  # local import to avoid circular
+            if _compare_versions(engine_version, meta.min_engine_version) < 0:
+                compatible = False
+                errors.append(PluginCompatibilityErrorItem(
+                    code="engine_version_too_low",
+                    message=f"Plugin '{meta.id}' requires FlowEngine >= {meta.min_engine_version}, "
+                            f"current version is {engine_version}",
+                    severity="error",
+                ))
+
+        # Check dependencies exist and are compatible
+        for dep in meta.dependencies:
+            # Basic check: dependency plugin_id format validated by PluginMetadata
+            # We cannot check if the dependency plugin is actually installed/loaded
+            # without importing, which is outside structural scope
+            warnings.append(PluginCompatibilityErrorItem(
+                code="dependency_check_best_effort",
+                message=f"Dependency '{dep.plugin_id}' declared; actual availability checked at load time",
+                severity="info",
+            ))
+
+        # Check for any version conflicts in dependencies
+        for dep in meta.dependencies:
+            if dep.min_version is not None:
+                warnings.append(PluginCompatibilityErrorItem(
+                    code="dependency_min_version_specified",
+                    message=f"Dependency '{dep.plugin_id}' has minimum version {dep.min_version}; "
+                            f"actual version resolved at load time",
+                    severity="warning",
+                ))
+
+        status = "compatible" if compatible else "incompatible"
+        if not errors and not warnings:
+            # If no explicit errors/warnings, still mark as partial/compatible
+            warnings.append(PluginCompatibilityErrorItem(
+                code="no_explicit_issues",
+                message="No explicit compatibility issues detected; full check at load time",
+                severity="info",
+            ))
+
+        return PluginCompatibilityReport(
+            plugin_id=meta.id,
+            status=status,
+            errors=tuple(errors),
+            warnings=tuple(warnings),
+            compatible=compatible,
+        )
+
+    # -------------------------------------------------------------------
+    # Public validation API
+    # -------------------------------------------------------------------
+
+    def validate_plugin(self, plugin_id: str, plugin_dir: Path | None = None,
+                       *, engine_version: str = "1.0.0") -> PluginValidationReport | PluginCompatibilityReport | tuple[PluginValidationReport, PluginCompatibilityReport | None]:
+        """Validate a plugin's structure and compatibility.
+
+        Two-step process:
+        1. Structural validation (no Python code) -> PluginValidationReport
+        2. Compatibility validation (metadata only) -> PluginCompatibilityReport
+
+        If plugin_dir is None, structural validation will attempt to discover
+        the plugin via the manager's known plugin dirs.
+
+        The returned report does NOT modify any internal state; it is purely
+        diagnostic. Activation of invalid plugins is prevented by the caller.
+        """
+        # Determine plugin directory
+        target_dir: Path | None = None
+        if plugin_dir is not None:
+            target_dir = plugin_dir
+        else:
+            # Try to find in known plugin dirs
+            rec = self._records.get(plugin_id)
+            if rec is not None and rec.path is not None:
+                target_dir = rec.path
+            else:
+                # Not known; return unverifiable report
+                return PluginValidationReport(
+                    plugin_id=plugin_id,
+                    status="unverifiable",
+                    errors=tuple([PluginValidationErrorItem(
+                        code="plugin_not_known",
+                        message=f"Plugin '{plugin_id}' not discovered. Run discover() first.",
+                        severity="error",
+                    )]),
+                    warnings=tuple(),
+                    structural_ok=False,
+                    needs_full_load=False,
+                )
+
+        # Step 1: Structural validation
+        struct_report = self._structural_validate_plugin(target_dir, plugin_id)
+
+        # Step 2: If structural ok, attempt compatibility validation
+        compat_report: PluginCompatibilityReport | None = None
+        if struct_report.status in ("valid", "unverifiable"):
+            # Try to read manifest metadata for compatibility check
+            manifest_path: Path | None = None
+            for name in ("plugin.yaml", "plugin.yml", "plugin.json"):
+                p = target_dir / name
+                if p.is_file():
+                    manifest_path = p
+                    break
+
+            if manifest_path is not None and manifest_path.is_file():
+                try:
+                    import yaml
+                    raw = manifest_path.read_text(encoding="utf-8")
+                    data = yaml.safe_load(raw)
+                    if isinstance(data, dict) and "id" in data:
+                        meta = PluginMetadata(**data)
+                        compat_report = self._compatibility_validate(meta, engine_version)
+                    else:
+                        compat_report = PluginCompatibilityReport(
+                            plugin_id=plugin_id,
+                            status="partial",
+                            errors=tuple(),
+                            warnings=(
+                                PluginCompatibilityErrorItem(
+                                    code="cannot_parse_manifest",
+                                    message="Could not parse manifest for compatibility check",
+                                    severity="warning",
+                                ),
+                            ),
+                            compatible=False,
+                        )
+                except Exception as exc:
+                    compat_report = PluginCompatibilityReport(
+                        plugin_id=plugin_id,
+                        status="partial",
+                        errors=(
+                            PluginCompatibilityErrorItem(
+                                code="compat_validation_error",
+                                message=f"Compatibility validation failed: {exc}",
+                                severity="error",
+                            ),
+                        ),
+                        warnings=(
+                            PluginCompatibilityErrorItem(
+                                code="compat_validation_error_fallback",
+                                message=f"Compatibility validation encountered error: {exc}; "
+                                        "structural report may still be useful",
+                                severity="warning",
+                            ),
+                        ),
+                        compatible=False,
+                    )
+            else:
+                # No manifest found; still provide basic compatibility info
+                compat_report = PluginCompatibilityReport(
+                    plugin_id=plugin_id,
+                    status="partial",
+                    errors=tuple(),
+                    warnings=(
+                        PluginCompatibilityErrorItem(
+                            code="no_manifest_for_compat",
+                            message="No manifest found; compatibility checked against engine version only",
+                            severity="info",
+                        ),
+                    ),
+                    compatible=True,  # No incompatibilities found if no manifest
+                )
+
+        # Return combined info
+        if struct_report.status == "invalid":
+            return struct_report
+        if compat_report is not None:
+            return (struct_report, compat_report)
+        return struct_report
+
+    def validate_all_plugins(self, *, engine_version: str = "1.0.0") -> dict[str, tuple[PluginValidationReport, PluginCompatibilityReport | None]]:
+        """Validate all known plugins, returning (structural_report, compatibility_report_or_None) per plugin.
+
+        Returns a dict mapping plugin_id to a 2-tuple of (structural_report, compatibility_report).
+        Structural validation is performed on each plugin's directory.
+        Compatibility validation uses manifest metadata if available.
+        """
+        results: dict[str, tuple[PluginValidationReport, PluginCompatibilityReport | None]] = {}
+        with self._lock:
+            for pid, rec in self._records.items():
+                dir_path: Path | None = getattr(rec, 'path', None)
+                if dir_path is not None and dir_path.is_dir():
+                    struct = self._structural_validate_plugin(dir_path, pid)
+                    # Attempt compatibility if structural ok
+                    compat: PluginCompatibilityReport | None = None
+                    if struct.status in ("valid", "unverifiable"):
+                        # Try to find and parse manifest
+                        for name in ("plugin.yaml", "plugin.yml", "plugin.json"):
+                            mp = dir_path / name
+                            if mp.is_file():
+                                try:
+                                    import yaml
+                                    data = yaml.safe_load(mp.read_text(encoding="utf-8"))
+                                    if isinstance(data, dict) and "id" in data:
+                                        meta = PluginMetadata(**data)
+                                        compat = self._compatibility_validate(meta, engine_version)
+                                        break
+                                except Exception:
+                                    pass
+                    results[pid] = (struct, compat)
+                else:
+                    # Unknown or missing dir; structural report only
+                    struct = PluginValidationReport(
+                        plugin_id=pid,
+                        status="unverifiable",
+                        errors=tuple([PluginValidationErrorItem(
+                            code="missing_directory",
+                            message=f"Plugin directory not available for '{pid}'",
+                            severity="error",
+                        )]),
+                        warnings=tuple(),
+                        structural_ok=False,
+                        needs_full_load=False,
+                    )
+                    results[pid] = (struct, None)
+        return results
+

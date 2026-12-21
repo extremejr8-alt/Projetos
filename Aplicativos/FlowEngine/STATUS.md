@@ -314,3 +314,14 @@ kill <worker_pid>
 - `execution.enabled: false` preservado. Nenhuma migration/schema adicionada. Banco de produção não acessado.
 - Avisos existentes: campo Pydantic `schema` e depreciação Starlette TestClient/HTTPX.
 - Commit e push da Fase 1.6 ainda pendentes.
+
+## Fase 1.8.5 — Validação, Integridade e Camada de Compatibilidade de Plugins (2026-12-21)
+
+- **Modelos de relatório de validação**: `PluginValidationReport`, `PluginCompatibilityReport`, `PluginValidationErrorItem`, `PluginCompatibilityErrorItem` — dataclasses frozen/imutáveis, consistentes com `PluginMetadata`/`PluginDependency` já existentes.
+- **Métodos de validação do `PluginManager`**: `validate_plugin()` (validação estrutural + compatibilidade) e `validate_all_plugins()` (validação em lote).
+- **Checks estruturais** (sem executar código Python): existência de diretório, caminho autorizado, presença e parseio de manifesto (yaml/json), validação `PluginMetadata`, detecção de ID não autorizado, caminhos fora do bloco.
+- **Checks de compatibilidade** (metadados apenas): comparação de versão do engine vs `min_engine_version`, dependências declaradas, avisos de versão mínima.
+- **Guarda de ativação**: `activate_plugin()` e `Application.start()` agora chamam `validate_plugin()`/`validate_all_plugins()` antes do carregamento; plugins com status `"invalid"` são bloqueados.
+- **Relatórios imutáveis**: todos os modelos usam `frozen=True`/`extra="forbid"`; não há mutação de estado durante a validação.
+- **Zero runtime changes** para plugins já válidos; compatível retroativamente com fases 1.8.1–1.8.4.
+- **Sem novas dependências**: todas as verificações usam stdlib (`os`, `pathlib`, `json`, `yaml`) + tipos existentes.
