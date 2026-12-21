@@ -1,5 +1,11 @@
 # Decisões
 
+## 2026-12-21 — Integração do Plugin Manager com Application (Fase 1.8.3)
+
+- **Plugins habilitados após `register_core_nodes()`**: `Application.start()` inicializa banco e registra nodes core antes de descobrir/carregar plugins, garantindo que plugins não sobrescrevam nodes core e que falhas isoladas de plugins não impeçam o startup do FlowEngine.
+- **`plugins.enabled` independente de `execution.enabled`**: `plugins.enabled` (default `true`) controla apenas a descoberta/registro de plugins no `NodeRegistry`, enquanto `execution.enabled` (default `false`) continua bloqueando execução automática de workflows.
+- **Versão padrão do `PluginManager` na `Application`**: mantido `engine_version="1.0.0"` como referência de contrato de plugins na `Application` enquanto `project.version` permanece `"0.1.0"`, evitando rejeitar plugins cujo `min_engine_version` padrão é `"1.0.0"`.
+
 ## 2026-12-20 — Plugin Manager, Descoberta Segura e Rastreamento no NodeRegistry (Fase 1.8.2)
 
 - **Descoberta sem execução de código**: `PluginManager.discover()` lê apenas manifestos `plugin.yaml`/`plugin.json` ou identifica entrypoints (`plugin.py`, `__init__.py`, `.py`) sem chamar `importlib` durante a descoberta. Código Python só é importado em `load_plugin()`/`load_all()`.

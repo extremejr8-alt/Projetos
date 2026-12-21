@@ -7,6 +7,8 @@ from pathlib import Path
 from flowengine.config import Settings
 from flowengine.monitoring import configure_logging
 from flowengine.nodes import register_core_nodes
+from flowengine.nodes.registry import get_node_registry
+from flowengine.plugins import PluginManager, PluginStatus
 from flowengine.storage import DatabaseManager
 
 
@@ -28,6 +30,12 @@ class Application:
         self.logger = logging.getLogger("flowengine")
         self._stopped = False
         self.worker: "WorkflowWorker | None" = None  # Phase 1.7: worker instance for API integration
+        self.plugin_manager: PluginManager | None = None
+
+    @property
+    def plugins(self) -> PluginManager | None:
+        """Alias for plugin_manager."""
+        return self.plugin_manager
 
     def start(self) -> None:
         if self.state is LifecycleState.RUNNING:
@@ -43,31 +51,79 @@ class Application:
             )
             self.logger = logging.getLogger("flowengine")
             self.logger.info("Inicializando FlowEngine")
-            # Register core node implementations
-            register_core_nodes()
-            self.database = DatabaseManager(self.settings.database_path, self.settings.storage.timeout_seconds, wal_enabled=self.settings.storage.wal_enabled)
+            self.database = DatabaseManager(
+                self.settings.database_path,
+                self.settings.storage.timeout_seconds,
+                wal_enabled=self.settings.storage.wal_enabled,
+            )
             self.database.initialize()
             if self.settings.execution.recovery_enabled and self.database.repositories is not None:
                 recovery = self.database.repositories.recover()
                 if any(recovery.values()):
                     self.logger.warning("Recovery applied: %s", recovery)
+
+            # Register core node implementations before plugins
+            registry = register_core_nodes(get_node_registry())
+
+            # Phase 1.8.3: Plugin Manager integration
+            self._init_plugins(registry)
+
             self.state = LifecycleState.RUNNING
             self.logger.info("FlowEngine iniciado")
         except Exception:
             self.state = LifecycleState.ERROR
+            if self.plugin_manager is not None:
+                try:
+                    self.plugin_manager.shutdown_all()
+                except Exception:
+                    self.logger.exception("Erro ao encerrar plugins após falha no startup")
+                self.plugin_manager = None
             if self.database is not None:
                 self.database.close()
                 self.database = None
             logging.getLogger("flowengine.startup").exception("Falha ao inicializar FlowEngine")
             raise
 
+    def _init_plugins(self, registry: Any) -> None:
+        """Initialize PluginManager, discover plugins, apply config, and load enabled ones."""
+        assert self.settings is not None
+        plugin_cfg = self.settings.plugins
+        self.plugin_manager = PluginManager(
+            plugin_dirs=self.settings.resolve_plugin_directories(),
+            registry=registry,
+        )
+        if not plugin_cfg.enabled:
+            self.logger.info("Sistema de plugins globalmente desabilitado (plugins.enabled=false)")
+            return
+
+        self.plugin_manager.discover()
+        known = self.plugin_manager.list_plugins()
+
+        for pid, item_cfg in plugin_cfg.items.items():
+            if pid not in known:
+                self.logger.warning("Plugin configurado em plugins.items não encontrado: %s", pid)
+                continue
+            if not item_cfg.enabled:
+                known[pid].status = PluginStatus.DISABLED
+                self.logger.info("Plugin desabilitado pela configuração: %s", pid)
+
+        if plugin_cfg.auto_load:
+            self.plugin_manager.load_all()
+
     def stop(self) -> None:
         if self._stopped:
             return
         self.state = LifecycleState.STOPPING
         database = self.database
+        plugin_manager = self.plugin_manager
         self.database = None
+        self.plugin_manager = None
         try:
+            if plugin_manager is not None:
+                try:
+                    plugin_manager.shutdown_all()
+                except Exception:
+                    self.logger.exception("Erro durante shutdown de plugins")
             if database is not None:
                 database.close()
             self.state = LifecycleState.STOPPED

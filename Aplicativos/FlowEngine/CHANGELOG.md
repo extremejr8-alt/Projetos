@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — 2026-12-21 — Fase 1.8.3 (Integração do Plugin Manager com Application)
+
+- **Configuração de plugins** (`flowengine/config/__init__.py`): `PluginSettings` e `PluginItemSettings` com `enabled`, `directories`, `auto_load`, `items` e `Settings.resolve_plugin_directories()`, mantendo compatibilidade com YAMLs antigos.
+- **Ciclo de vida na Application** (`flowengine/core/__init__.py`): `Application.start()` inicializa `PluginManager` após banco e `register_core_nodes()`, respeita `plugins.enabled`, `auto_load` e `items`, isola falhas individuais; `Application.stop()` executa `shutdown_all()` em ordem reversa de forma idempotente antes de fechar o banco.
+- **Testes**: 9 novos testes em `tests/test_plugins_application.py`; suite completa **344 passed** no host aarch64 (Python 3.14.11), `pip check` e `compileall` limpos, `execution.enabled: false` mantido.
+
 ## Unreleased — 2026-12-20 — Fase 1.8.2 (Plugin Manager e Descoberta)
 
 - **PluginManager** (`flowengine/plugins/manager.py`):

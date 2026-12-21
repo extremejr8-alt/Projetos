@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 
 class ProjectSettings(BaseModel):
@@ -55,6 +55,37 @@ class ExecutionSettings(BaseModel):
     retry: RetrySettings = Field(default_factory=RetrySettings)
 
 
+class PluginItemSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+
+
+class PluginSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+    directories: list[Path] = Field(default_factory=lambda: [Path("plugins")])
+    auto_load: bool = True
+    items: dict[str, PluginItemSettings] = Field(default_factory=dict)
+
+    @field_validator("directories")
+    @classmethod
+    def _validate_directories(cls, dirs: list[Path]) -> list[Path]:
+        for d in dirs:
+            if not str(d).strip():
+                raise ValueError("Plugin directory path cannot be empty")
+        return dirs
+
+    @field_validator("items")
+    @classmethod
+    def _validate_items(cls, items: dict[str, PluginItemSettings]) -> dict[str, PluginItemSettings]:
+        for key in items:
+            if not key.strip() or "/" not in key:
+                raise ValueError(f"Invalid plugin item key '{key}': expected 'namespace/name'")
+        return items
+
+
 class MonitoringSettings(BaseModel):
     enabled: bool = False
     health_check_interval_seconds: int = Field(default=30, ge=1)
@@ -69,6 +100,7 @@ class Settings(BaseModel):
     logging: LoggingSettings = Field(default_factory=LoggingSettings)
     execution: ExecutionSettings = Field(default_factory=ExecutionSettings)
     monitoring: MonitoringSettings = Field(default_factory=MonitoringSettings)
+    plugins: PluginSettings = Field(default_factory=PluginSettings)
     base_dir: Path = Field(default_factory=Path.cwd, exclude=True)
 
     def resolve_path(self, value: Path) -> Path:
@@ -81,6 +113,9 @@ class Settings(BaseModel):
     @property
     def log_path(self) -> Path:
         return self.resolve_path(self.logging.file_path)
+
+    def resolve_plugin_directories(self) -> list[Path]:
+        return [self.resolve_path(directory) for directory in self.plugins.directories]
 
     @classmethod
     def load(cls, config_path: str | Path | None = None, *, base_dir: str | Path | None = None) -> "Settings":
@@ -110,6 +145,8 @@ class Settings(BaseModel):
             "FLOWENGINE_LOGGING_FILE_PATH": ("logging", "file_path"),
             "FLOWENGINE_LOGGING_LEVEL": ("logging", "level"),
             "FLOWENGINE_EXECUTION_ENABLED": ("execution", "enabled"),
+            "FLOWENGINE_PLUGINS_ENABLED": ("plugins", "enabled"),
+            "FLOWENGINE_PLUGINS_AUTO_LOAD": ("plugins", "auto_load"),
         }
         for variable, (section, field) in env_fields.items():
             if variable in os.environ:

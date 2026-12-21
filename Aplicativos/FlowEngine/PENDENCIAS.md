@@ -1,5 +1,12 @@
 # Pendências
 
+## Fase 1.8.3 — Integração do Plugin Manager com Application ✅ CONCLUÍDA NO HOST (2026-12-21)
+
+- **Implementado**: `PluginSettings` em `config`, `Application.plugin_manager` integrado em `start()` e `stop()` com isolamento de falhas e ordem reversa de shutdown.
+- **Testes**: 9 testes em `tests/test_plugins_application.py`; suite total **344 passed** no host.
+- **Validação J4 ARMv7**: pendente (requer execução no dispositivo real).
+- **Próxima evolução**: endpoints HTTP de gerenciamento/consulta de plugins (sem expor além de `127.0.0.1` e com autenticação planejada).
+
 ## Fase 1.8.2 — Plugin Manager e Descoberta ✅ CONCLUÍDA NO HOST (2026-12-20)
 
 - **Implementado**: `PluginManager` (`discover`, `load_plugin`, `load_all`, `resolve_load_order`, `disable_plugin`, `unload_plugin`, `shutdown_all`), proteção anti-traversal, rollback parcial de registro no `NodeRegistry` e isolamento de falhas.

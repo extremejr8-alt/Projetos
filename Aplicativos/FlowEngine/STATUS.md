@@ -1,5 +1,13 @@
 # Status
 
+## Fase 1.8.3 — Integração do Plugin Manager com Application ✅ CONCLUÍDA NO HOST (2026-12-21)
+
+- **Configuração tipada** (`flowengine/config/__init__.py`): `PluginSettings` (`enabled`, `directories`, `auto_load`, `items`) e `PluginItemSettings` (`enabled`) com `extra="forbid"`, validação de chaves `namespace/name` e diretórios não vazios, mantendo compatibilidade quando ausente. Suporte a `FLOWENGINE_PLUGINS_ENABLED` e `FLOWENGINE_PLUGINS_AUTO_LOAD`.
+- **Integração no startup** (`flowengine/core/__init__.py`): `Application.start()` inicializa settings, logging, banco/recovery, registra nodes core (`register_core_nodes`) e chama `_init_plugins(registry)` criando `Application.plugin_manager`. Se `plugins.enabled=false`, nenhum plugin é descoberto ou importado. Caso contrário, descobre plugins, aplica `items.<id>.enabled=false` antes do carregamento (sem importar código de desabilitados) e carrega os habilitados se `auto_load=true`, isolando falhas por plugin.
+- **Encerramento idempotente**: `Application.stop()` executa `plugin_manager.shutdown_all()` em ordem reversa antes de fechar o banco, isolando falhas individuais de `shutdown()`. Compatível com `SIGTERM`/`SIGINT`.
+- **Testes**: 9 novos testes em `tests/test_plugins_application.py`; suite completa **344 passed** no host aarch64 (Python 3.14.11), `pip check` e `compileall` limpos, RSS `38396 KB` (~37.5 MiB), `execution.enabled: false` mantido.
+- **Validação J4 ARMv7**: pendente execução no dispositivo real.
+
 ## Fase 1.8.2 — Plugin Manager e Descoberta ✅ CONCLUÍDA NO HOST (2026-12-20)
 
 - **Plugin Manager** (`flowengine/plugins/manager.py`): descoberta, validação, resolução topológica de dependências, carregamento explícito, registro seletivo no `NodeRegistry` via `_ScopedNodeRegistry` (com rollback de registros parciais), desativação e descarregamento controlado.

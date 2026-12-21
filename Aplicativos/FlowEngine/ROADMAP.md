@@ -12,6 +12,12 @@ Etapas planejadas; nenhuma funcionalidade posterior à estrutura inicial é cons
 
 Critérios, escopo e ordem poderão ser ajustados com evidências e decisões futuras.
 
+## Fase 1.8.3 — Integração do Plugin Manager com Application (concluída no host)
+
+- `PluginSettings` em `flowengine/config/__init__.py` e integração de `Application.plugin_manager` em `start()` / `stop()`.
+- 9 novos testes em `tests/test_plugins_application.py`; suite total **344 passed** no host.
+- Pendente: validação real no J4 ARMv7.
+
 ## Fase 1.8.2 — Plugin Manager e Descoberta (concluída no host)
 
 - `flowengine/plugins/manager.py`: `PluginManager`, `PluginRecord`, `_ScopedNodeRegistry`.
