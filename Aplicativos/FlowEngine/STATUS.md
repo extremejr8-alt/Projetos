@@ -346,7 +346,7 @@ kill <worker_pid>
 ## Fase 1.9.2 — Sistema de Entrada de Eventos e Webhooks (2026-12-21)
 
 ### Homologação 1.9.2.1 — J4 (2026-12-21)
-- Commit: 14c72cd17a4993cbae91e53316822a47c5ddb482
+- Commit: a56323d5b359b53a13a53d995eaf9460c10e3c9c
 - Ferramenta: `scripts/homologation_j4_1.9.2.1.py`
 - Resultado: 23/23 testes passed (100%)
 - Critérios aprovados: HTTP reception, persistência, deduplicação concorrente, dispatcher, segurança
