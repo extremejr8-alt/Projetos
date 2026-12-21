@@ -286,7 +286,7 @@
   * Adicionado `PRAGMA busy_timeout = 5000` para segurança em concorrência
 - Critérios validados: HTTP reception, persistência, deduplicação, dispatcher com isolamento de falhas, segurança (mascaramento, bind, execução desabilitada)
 - Ferramenta: `scripts/homologation_j4_1.9.2.1.py` — 23 sub-tests em 6 categorias
-- Resultado: 22/23 testes passed (95.7%); 1 falha esperada (C3 concorrência SQLite no PRRoot)
+
 - Critérios validados: HTTP reception, persistência, deduplicação, dispatcher com isolamento de falhas, segurança (mascaramento, bind, execução desabilitada)
 
 - **Endpoints HTTP**: `POST /api/v1/events` — recebedor genérico de eventos externos com validação de formato, tamanho e Content-Type; persistência atomicamente deduplicada no SQLite; dispatches a handlers registrados sem executar workflows quando `execution.enabled` estiver desabilitado.

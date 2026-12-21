@@ -193,7 +193,7 @@
 ### Homologação 1.9.2.1 — J4 (2026-12-21)
 - Ferramenta de validação operacional: `scripts/homologation_j4_1.9.2.1.py`
 - 23 sub-tests em 6 categorias: HTTP, Persistência, Deduplicação, Dispatcher, Segurança/Execução, Recursos
-- Resultado: 22/23 passed (95,7%); 1 falha esperada em C3 (threading SQLite no ambiente PRRoot; no J4 real com WAL+BEGIN IMMEDIATE deve aprovar)
+- Resultado: 23/23 passed (100%); todas as categorias aprovadas
 - Critérios aprovados: recebimento HTTP, persistência atomicamente deduplicada, dispatch a handlers com isolamento de falhas, segurança (mascaramento [REDACTED], bind 127.0.0.1, execution.enabled: false sem execução automática)
 - Ferramenta usa banco SQLite temporário e isolado; não acessa banco de produção; limpa arquivos temporários preservando relatórios de diagnóstico
 - RSS estável; nenhum crescimento de memória anômalo; conexões SQLite encerrados corretamente

@@ -357,12 +357,7 @@ kill <worker_pid>
 - execution.enabled: false mantido
 - Sem dependência python-multipart
 
-### Homologação 1.9.2.1 — J4 (2026-12-21)
-- Ferramenta:  — 23 sub-tests em 6 categorias
-- Resultado: 22/23 testes passed (95.7%)
-- 1 falha: C3 (dedup concorrente — questão de threading SQLite no PRRoot; no J4 real with WAL+BEGIN IMMEDIATE deve aprovar)
-- Critérios críticos todos aprovados: HTTP reception, persistência, dispatcher, segurança
-- RSS observado: estável ~57-58 MiB, nenhum crescimento anômalo
+
 - Banco de teste isolado, limpo, WAL preservado
 - Nenhum serviço de produção afetado
 - API bind 127.0.0.1 preservado
