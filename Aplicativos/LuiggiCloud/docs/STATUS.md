@@ -1,28 +1,26 @@
 # Status v1.2
 
-## Implementado nesta rodada
+## Implementado
 
-- Agente Termux em Python sem root, API GET `/api/v1/health`, `/metrics`, `/services` e `/system`.
-- Identificador persistente do host, valores não acessíveis como `null`, verificações HTTP/TCP de serviços.
-- Assinatura HMAC-SHA256 com janela temporal, nonce anti-replay e integridade HMAC da resposta.
-- Cliente Android permite configurar host/porta/chave, armazena chave cifrada com Android Keystore e fixa a identidade no primeiro pareamento.
-- Dashboard usa dados obtidos do host e apresenta o estado de conexão; host ausente não preenche valores com leituras locais.
-- 25 SVGs do pacote foram convertidos em vetores XML.
-- App versionCode 3/versionName 1.2.0, pacote e ABIs mantidos.
+- Agente Termux Python, sem root, com GET autenticados para health, métricas, serviços e sistema.
+- HMAC-SHA256 em solicitações/respostas, anti-replay, identidade persistente e API sem rotas de controle.
+- POCO permite configurar IP/porta/chave do J4; chave cifrada via Android Keystore e ID de host fixado após pareamento.
+- Dashboard mostra somente dados autenticados do host; sem conexão não usa métricas locais.
+- Room v2 migra sem apagar dados v1 e distingue snapshots e verificações por `sourceDeviceId`. Histórico de 24 h usa o host vinculado.
+- Personalização salva visibilidade e ordem de cartões/seções, atualiza na hora e permite restaurar padrão. O indicador de conexão permanece fixo.
+- 25 SVG convertidos em vetores; navegação e cartões de métricas usam os ícones fornecidos.
+- Package `com.luiggi.cloud`, minSdk 28, ABIs ARMv7/ARM64/x86_64, versionCode 3/versionName 1.2.0.
 
 ## Validação
 
 - JDK 17: `gradlew.bat testDebugUnitTest assembleDebug assembleDebugAndroidTest` — BUILD SUCCESSFUL.
-- Testes Kotlin unitários passaram; AndroidTest compilou, não executado por falta de dispositivo/AVD online.
-- Agente: `python -m unittest -v` — 6 testes passaram, cobrindo autenticação/replay, chave, resposta assinada, identidade, API somente leitura e dados indisponíveis.
-- Testes locais do computador não validam o funcionamento real no Galaxy J4 Plus nem no POCO M5s.
+- Testes Kotlin unitários passaram e AndroidTest compilou; instrumentados não foram executados porque ADB não tem dispositivo online.
+- Agente: `python -m unittest -v` — 6 testes passaram (HMAC, anti-replay, API, identidade, chave privada e dados indisponíveis).
+- Não foi alegado teste físico no Galaxy J4 Plus ou POCO M5s.
 
-## Pendências que impedem declarar todos os critérios v1.2 concluídos
+## Limitações restantes
 
-- Preferências da tela inicial (visibilidade, reordenação, seções, aplicação imediata e restauração).
-- Persistência em Room e gráfico histórico específicos do dispositivo host; nesta implementação o retorno remoto permanece em memória durante a sessão.
-- Polling remoto contínuo em segundo plano, com atualização WorkManager/serviço e alertas baseados no J4.
-- Aplicação dos vetores convertidos em todas as telas (a interface ainda contém ícones Material existentes).
-- Execução Android instrumentada e comunicação física J4 ↔ POCO.
-
-A build APK foi gerada localmente; a distribuição final aguarda decisão sobre as pendências listadas se o critério integral for exigido.
+- O serviço em primeiro plano consulta o host na cadência escolhida e WorkManager é recuperação periódica; alertas do J4 ainda não são avaliados.
+- Telas secundárias ainda usam alguns Material Icons.
+- HMAC protege autenticidade e integridade, não cifra HTTP; restringir a LAN confiável ou túnel cifrado privado.
+- Teste físico e validação de sensores/Termux:API continuam necessários.

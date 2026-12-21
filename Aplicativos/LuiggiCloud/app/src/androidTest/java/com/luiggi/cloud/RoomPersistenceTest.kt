@@ -12,6 +12,20 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class RoomPersistenceTest {
+    @Test fun querySeparatesClientHistoryFromMonitoredHost() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            val dao = database.monitoringDao()
+            kotlinx.coroutines.runBlocking {
+                dao.insertSnapshot(MetricSnapshotEntity(capturedAt=10, uptimeSeconds=1, memoryTotalBytes=10, memoryAvailableBytes=5, swapTotalBytes=null, swapFreeBytes=null, storageTotalBytes=null, storageAvailableBytes=null, cpuUsagePercent=null, cpuFrequencyKhz=null, systemLoad1m=null, cpuTemperatureC=null, batteryPercent=null, batteryTemperatureC=null, batteryVoltageMv=null, batteryHealth=null, isCharging=null, networkType=null, localIpAddress=null, internetValidated=null, wifiSignalDbm=null, networkRxBytesSinceBoot=null, networkTxBytesSinceBoot=null))
+                dao.insertSnapshot(MetricSnapshotEntity(sourceDeviceId="j4-test", deviceName="Galaxy J4", capturedAt=20, uptimeSeconds=2, memoryTotalBytes=20, memoryAvailableBytes=5, swapTotalBytes=null, swapFreeBytes=null, storageTotalBytes=null, storageAvailableBytes=null, cpuUsagePercent=null, cpuFrequencyKhz=null, systemLoad1m=null, cpuTemperatureC=null, batteryPercent=null, batteryTemperatureC=null, batteryVoltageMv=null, batteryHealth=null, isCharging=null, networkType=null, localIpAddress=null, internetValidated=null, wifiSignalDbm=null, networkRxBytesSinceBoot=null, networkTxBytesSinceBoot=null))
+                assertEquals("client", dao.snapshotsSince(0, 10).single().sourceDeviceId)
+                assertEquals("j4-test", dao.snapshotsSince(0, 10, "j4-test").single().sourceDeviceId)
+            }
+        } finally { database.close() }
+    }
+
     @Test fun storedHistorySurvivesClosingAndReopeningDatabase() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "luiggi_cloud_persistence_test.db"

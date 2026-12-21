@@ -57,6 +57,7 @@ class MonitoringService : Service() {
                 while (isActive) {
                     try {
                         repository.sampleAndStore()
+                        repository.pollRemoteAndStore()
                     } catch (error: CancellationException) {
                         throw error
                     } catch (_: Exception) {

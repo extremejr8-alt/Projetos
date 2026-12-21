@@ -21,7 +21,7 @@ O agente expõe somente GET e não requer root, Tailscale ou serviços externos.
 - `ui`: dashboard e telas existentes.
 - `docs`: protocolo, limitações, decisões e status de validação.
 
-Os 25 SVG fornecidos foram convertidos em VectorDrawable em `app/src/main/res/drawable/*_icon.xml`. A substituição global dos ícones na interface ainda está pendente.
+Os 25 SVG fornecidos foram convertidos em VectorDrawable em `app/src/main/res/drawable/*_icon.xml`; navegação e cartões principais já usam os vetores.
 
 ## Desenvolvimento e validação
 
@@ -36,4 +36,4 @@ O APK de debug fica em `app/build/outputs/apk/debug/LuiggiCloud-v1.2-debug.apk`.
 
 ## Pendências da versão
 
-A personalização com ocultar/reordenar e persistência, o histórico Room separado por host remoto, o polling em segundo plano direcionado ao J4 e a integração visual completa do pacote de ícones seguem pendentes. Comunicação física com J4/POCO e testes Android instrumentados precisam de dispositivos conectados; não são alegados como realizados.
+Alertas baseados em métricas remotas e uso dos ícones em componentes secundários seguem pendentes. Comunicação física com J4/POCO e testes Android instrumentados exigem dispositivos conectados; não são alegados como realizados.

@@ -37,6 +37,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.core.content.ContextCompat
 import com.luiggi.cloud.data.AlertThresholds
 import com.luiggi.cloud.data.CloudPreferences
+import com.luiggi.cloud.data.DashboardLayout
 import com.luiggi.cloud.data.MonitoringRepository
 import com.luiggi.cloud.data.ServiceConfiguration
 import com.luiggi.cloud.data.database.AlertEventEntity
@@ -44,8 +45,10 @@ import com.luiggi.cloud.data.database.MetricSnapshotEntity
 import com.luiggi.cloud.data.database.ServiceCheckEntity
 import com.luiggi.cloud.services.MonitoringService
 import com.luiggi.cloud.services.J4AgentClient
+import com.luiggi.cloud.services.toSnapshotEntity
 import com.luiggi.cloud.ui.theme.LuiggiCloudTheme
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -79,6 +82,8 @@ private fun LuiggiCloudApp() {
     var recentAlerts by remember { mutableStateOf<List<AlertEventEntity>>(emptyList()) }
     var checks by remember { mutableStateOf<Map<String, ServiceCheckEntity>>(emptyMap()) }
     var monitoring by remember { mutableStateOf(preferences.monitoringEnabled) }
+    var dashboardLayout by remember { mutableStateOf(preferences.dashboardLayout()) }
+    var trustedIdState by remember { mutableStateOf(preferences.trustedDeviceId) }
     var loading by remember { mutableStateOf(true) }
     var message by remember { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
@@ -118,22 +123,41 @@ private fun LuiggiCloudApp() {
                             snapshot = null; samples = emptyList(); checks = emptyMap(); j4Status = "IDENTITY_MISMATCH"
                         } else {
                             preferences.trustedDeviceId = response.deviceId
+                            trustedIdState = response.deviceId
                             j4DeviceName = response.deviceName
-                            val m = response.values
-                            val remote = MetricSnapshotEntity(capturedAt=response.collectedAt, uptimeSeconds=m.optLong("uptimeSeconds", 0), memoryTotalBytes=m.optNullableLong("memoryTotalBytes"), memoryAvailableBytes=m.optNullableLong("memoryAvailableBytes"), swapTotalBytes=m.optNullableLong("swapTotalBytes"), swapFreeBytes=m.optNullableLong("swapFreeBytes"), storageTotalBytes=m.optNullableLong("storageTotalBytes"), storageAvailableBytes=m.optNullableLong("storageAvailableBytes"), cpuUsagePercent=m.optNullableDouble("cpuUsagePercent")?.toFloat(), cpuFrequencyKhz=null, systemLoad1m=m.optNullableDouble("systemLoad1m")?.toFloat(), cpuTemperatureC=m.optNullableDouble("cpuTemperatureC")?.toFloat(), batteryPercent=m.optNullableLong("batteryPercent")?.toInt(), batteryTemperatureC=m.optNullableDouble("batteryTemperatureC")?.toFloat(), batteryVoltageMv=m.optNullableLong("batteryVoltageMv")?.toInt(), batteryHealth=m.optString("batteryHealth").takeIf { it.isNotBlank() }, isCharging=m.optNullableBoolean("isCharging"), networkType=m.optString("networkType").takeIf { it.isNotBlank() }, localIpAddress=m.optString("localIpAddress").takeIf { it.isNotBlank() }, internetValidated=m.optNullableBoolean("internetValidated"), wifiSignalDbm=m.optNullableLong("wifiSignalDbm")?.toInt(), networkRxBytesSinceBoot=null, networkTxBytesSinceBoot=null)
-                            snapshot = remote; samples = listOf(remote)
-                            checks = response.services.associate { item -> val key=item.optString("key"); key to ServiceCheckEntity(serviceKey=key,displayName=item.optString("name",key),address=item.optString("address"),status=item.optString("status","UNKNOWN"),responseMillis=item.optNullableLong("responseMillis"),checkedAt=item.optLong("checkedAt",response.collectedAt),detail=item.optString("detail").takeIf { it.isNotBlank() }) }
+                            val remote = response.toSnapshotEntity()
+                            repository.saveRemoteSnapshot(remote)
+                            samples = repository.historyForDevice(response.deviceId, System.currentTimeMillis() - DAY_MS).first()
+                            snapshot = samples.lastOrNull() ?: remote
+                            checks = response.services.associate { item -> val key=item.optString("key"); val check=ServiceCheckEntity(serviceKey=key,displayName=item.optString("name",key),address=item.optString("address"),status=item.optString("status","UNKNOWN"),responseMillis=item.optNullableLong("responseMillis"),checkedAt=item.optLong("checkedAt",response.collectedAt),detail=item.optString("detail").takeIf { it.isNotBlank() },sourceDeviceId=response.deviceId); repository.saveRemoteServiceCheck(check); key to check }
                             j4Status = if (System.currentTimeMillis() - response.collectedAt > preferences.sampleIntervalSeconds * 2000L) "STALE" else "CONNECTED"
                         }
                     }
-                    .onFailure { error -> snapshot = null; j4Status = when(error.message) { "AUTH_ERROR" -> "AUTH_ERROR"; "IDENTITY_MISMATCH" -> "IDENTITY_MISMATCH"; else -> if (error is java.net.SocketTimeoutException) "TIMEOUT" else "DISCONNECTED" } }
+                    .onFailure { error -> snapshot = null; j4Status = when(error.message) { "AUTH_ERROR", "BAD_SIGNATURE" -> "AUTH_ERROR"; "IDENTITY_MISMATCH" -> "IDENTITY_MISMATCH"; else -> if (error is java.net.SocketTimeoutException) "TIMEOUT" else "DISCONNECTED" } }
             }
             loading = false
         }
     }
 
+    LaunchedEffect(trustedIdState) {
+        val savedHostId = trustedIdState
+        if (savedHostId.isNotBlank()) {
+            launch { repository.historyForDevice(savedHostId, System.currentTimeMillis() - DAY_MS).collect { history -> samples = history; snapshot = history.lastOrNull() } }
+            listOf("n8n", "ssh", "termux-agent").forEach { key -> launch {
+                repository.latestServiceCheck(key, savedHostId).collect { item -> checks = if (item == null) checks - key else checks + (key to item) }
+            } }
+        }
+    }
     LaunchedEffect(Unit) {
         refreshAll()
+    }
+    LaunchedEffect(monitoring, trustedIdState) {
+        if (monitoring && trustedIdState.isNotBlank()) {
+            while (true) {
+                kotlinx.coroutines.delay(preferences.sampleIntervalSeconds * 1_000L)
+                refreshAll()
+            }
+        }
     }
 
     Scaffold(
@@ -162,7 +186,7 @@ private fun LuiggiCloudApp() {
         Column(Modifier.fillMaxSize().padding(insets)) {
             AppHeader(page, activeAlerts.size, onAlerts = { page = CloudPage.ALERTS }, onSettings = { page = CloudPage.SETTINGS })
             when (page) {
-                CloudPage.HOME -> HomeScreen(snapshot, samples, checks, monitoring, loading, j4Status, j4DeviceName, onMonitoring = ::setMonitoring, onHistory = { page = CloudPage.HISTORY }, onServices = { page = CloudPage.SERVICES })
+                CloudPage.HOME -> HomeScreen(snapshot, samples, checks, monitoring, loading, j4Status, j4DeviceName, dashboardLayout, onMonitoring = ::setMonitoring, onHistory = { page = CloudPage.HISTORY }, onServices = { page = CloudPage.SERVICES })
                 CloudPage.SERVICES -> ServicesScreen(checks, preferences.serviceConfiguration(), onSave = { config ->
                     preferences.saveServiceConfiguration(config); message = "Configurações dos serviços salvas"; refreshAll()
                 }, onCheck = ::refreshAll)
@@ -170,7 +194,7 @@ private fun LuiggiCloudApp() {
                 CloudPage.ALERTS -> AlertsScreen(activeAlerts, recentAlerts, preferences, onSave = { message = "Limites de alerta salvos" }, onRequestNotifications = {
                     if (Build.VERSION.SDK_INT >= 33) permissionRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
                 })
-                CloudPage.SETTINGS -> SettingsScreen(preferences, monitoring, onMonitoring = ::setMonitoring, onNavigate = { page = it }, onSave = { message = "Ajustes salvos"; refreshAll() }, onConnect = ::refreshAll, connectionStatus = j4Status, deviceName = j4DeviceName)
+                CloudPage.SETTINGS -> SettingsScreen(preferences, monitoring, dashboardLayout, onLayoutChange = { preferences.saveDashboardLayout(it); dashboardLayout = it }, onMonitoring = ::setMonitoring, onNavigate = { page = it }, onSave = { message = "Ajustes salvos"; refreshAll() }, onConnect = ::refreshAll, connectionStatus = j4Status, deviceName = j4DeviceName)
             }
         }
         message?.let { text -> LaunchedEffect(text) { snackbar.showSnackbar(text); message = null } }
@@ -200,51 +224,52 @@ private fun AppHeader(page: CloudPage, alertCount: Int, onAlerts: () -> Unit, on
 
 @Composable
 private fun HomeScreen(
-    snapshot: MetricSnapshotEntity?, history: List<MetricSnapshotEntity>, checks: Map<String, ServiceCheckEntity>, monitoring: Boolean, loading: Boolean, j4Status: String, j4DeviceName: String?,
+    snapshot: MetricSnapshotEntity?, history: List<MetricSnapshotEntity>, checks: Map<String, ServiceCheckEntity>, monitoring: Boolean, loading: Boolean, j4Status: String, j4DeviceName: String?, layout: DashboardLayout,
     onMonitoring: (Boolean) -> Unit, onHistory: () -> Unit, onServices: () -> Unit,
 ) {
     LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { ServerStatusCard(snapshot, checks, monitoring, loading, j4Status, j4DeviceName) }
-        item {
-            SectionHeading("J4 monitorado", "Leituras do host", Icons.Default.Build)
-            Spacer(Modifier.height(8.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MetricCard("RAM", snapshot?.let { pct(it.memoryTotalBytes?.minus(it.memoryAvailableBytes ?: 0), it.memoryTotalBytes) }, snapshot?.let { "${bytes(it.memoryTotalBytes?.minus(it.memoryAvailableBytes ?: 0))} / ${bytes(it.memoryTotalBytes)}" }, Icons.Default.Build, Modifier.weight(1f))
-                    MetricCard("Armazenamento", snapshot?.let { pct(it.storageTotalBytes?.minus(it.storageAvailableBytes ?: 0), it.storageTotalBytes) }, snapshot?.let { "${bytes(it.storageTotalBytes?.minus(it.storageAvailableBytes ?: 0))} / ${bytes(it.storageTotalBytes)}" }, Icons.AutoMirrored.Filled.List, Modifier.weight(1f))
+        layout.sectionOrder.filter { it in layout.visibleSections }.forEach { section ->
+            when (section) {
+                "general" -> item { SectionHeading("Estado geral do J4", j4DeviceName ?: connectionStatusLabel(j4Status), Icons.Default.CheckCircle); Text("Origem: agente autenticado do host", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                "metrics" -> item {
+                    SectionHeading("Métricas do J4", "${layout.metricOrder.count { it in layout.visibleMetrics }} visíveis", Icons.Default.Build)
+                    val ids = layout.metricOrder.filter { it in layout.visibleMetrics }
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ids.chunked(2).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                row.forEach { id ->
+                                    val (title, value, detail, icon) = metricPresentation(id, snapshot)
+                                    MetricCard(title, value, detail, icon, Modifier.weight(1f))
+                                }
+                                if (row.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MetricCard("CPU", snapshot?.cpuUsagePercent?.let { "${it.toInt()}%" }, snapshot?.cpuUsagePercent?.let { "Uso total" } ?: "Não exposto pelo sistema", Icons.Default.Phone, Modifier.weight(1f))
-                    MetricCard("Temperatura", snapshot?.batteryTemperatureC?.let { "${oneDecimal(it)} °C" }, "Bateria", Icons.Default.Place, Modifier.weight(1f))
+                "services" -> item {
+                    SectionHeading("Serviços", serviceSummary(checks), Icons.AutoMirrored.Filled.List, onClick = onServices)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { listOf("n8n", "ssh", "termux-agent").forEach { key -> ServiceCompactRow(key, checks[key]) } }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MetricCard("Bateria", snapshot?.batteryPercent?.let { "$it%" }, snapshot?.isCharging?.let { if (it) "Carregando" else "Descarregando" }, Icons.Default.Phone, Modifier.weight(1f))
-                    MetricCard(
-                        if (snapshot?.networkType == "Wi-Fi") "Wi-Fi" else "Rede",
-                        if (snapshot?.networkType == "Wi-Fi") snapshot?.wifiSignalDbm?.let { "$it dBm" } ?: "Indisponível" else snapshot?.networkType,
-                        snapshot?.localIpAddress ?: "Endereço indisponível",
-                        Icons.Default.Place,
-                        Modifier.weight(1f),
-                    )
-                }
+                "history" -> item { SectionHeading("Últimas 24 horas", "Ver histórico", Icons.Default.DateRange, onClick = onHistory); CompactHistoryCard(history) }
+                "connectivity" -> item { InfoCard(Icons.Default.Place, "Conectividade", "${snapshot?.networkType ?: "Rede indisponível"} · ${snapshot?.localIpAddress ?: "IP indisponível"} · ${snapshot?.wifiSignalDbm?.let { "$it dBm" } ?: "Sinal indisponível"}") }
+                "device" -> item { InfoCard(Icons.Default.Info, "Informações do dispositivo", "${j4DeviceName ?: "Host não identificado"} · ${snapshot?.agentVersion?.let { "Agente $it" } ?: "Versão indisponível"} · ${snapshot?.let { dateTime(it.capturedAt) } ?: "Sem coleta"}") }
             }
-        }
-        item {
-            SectionHeading("Serviços", serviceSummary(checks), Icons.AutoMirrored.Filled.List, onClick = onServices)
-            Spacer(Modifier.height(8.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("n8n", "ssh", "termux").forEach { key -> ServiceCompactRow(key, checks[key]) }
-            }
-        }
-        item {
-            SectionHeading("Últimas 24 horas", "Ver histórico", Icons.Default.DateRange, onClick = onHistory)
-            Spacer(Modifier.height(8.dp))
-            CompactHistoryCard(history)
-        }
-        item {
-            snapshot?.let { Text("Atualizado ${dateTime(it.capturedAt)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
+}
+
+private data class MetricPresentation(val title: String, val value: String?, val detail: String?, val icon: Int)
+
+private fun metricPresentation(id: String, s: MetricSnapshotEntity?): MetricPresentation = when (id) {
+    "ram" -> MetricPresentation("RAM", s?.memoryPercent()?.let { "${it.toInt()}%" }, s?.let { "${bytes(it.memoryUsedBytesOrNull())} / ${bytes(it.memoryTotalBytes)}" }, R.drawable.memory_icon)
+    "storage" -> MetricPresentation("Armazenamento", s?.storagePercent()?.let { "${it.toInt()}%" }, s?.let { "${bytes(it.storageUsedBytesOrNull())} / ${bytes(it.storageTotalBytes)}" }, R.drawable.storage_icon)
+    "cpu" -> MetricPresentation("CPU", s?.cpuUsagePercent?.let { "${it.toInt()}%" }, if (s?.cpuUsagePercent == null) "Indisponível no host" else "Uso total", R.drawable.cpu_icon)
+    "temperature" -> MetricPresentation("Temperatura", s?.batteryTemperatureC?.let { "${oneDecimal(it)} °C" }, "Bateria", R.drawable.temperature_icon)
+    "battery" -> MetricPresentation("Bateria", s?.batteryPercent?.let { "$it%" }, s?.isCharging?.let { if (it) "Carregando" else "Descarregando" }, R.drawable.battery_icon)
+    "wifi" -> MetricPresentation("Wi-Fi", s?.wifiSignalDbm?.let { "$it dBm" }, s?.networkType ?: "Indisponível", R.drawable.wifi_icon)
+    "ip" -> MetricPresentation("Endereço IP", s?.localIpAddress, s?.networkType ?: "Indisponível", R.drawable.cloud_icon)
+    else -> MetricPresentation("Tempo ligado", s?.takeIf { it.uptimeAvailable }?.let { duration(it.uptimeSeconds) }, s?.let { dateTime(it.capturedAt) } ?: "Indisponível", R.drawable.clock_icon)
 }
 
 @Composable
@@ -270,18 +295,18 @@ private fun ServerStatusCard(snapshot: MetricSnapshotEntity?, checks: Map<String
             }
             Column(horizontalAlignment = Alignment.End) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.DateRange, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant); Text("  Uptime", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                Text(snapshot?.let { duration(it.uptimeSeconds) } ?: "Indisponível", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(snapshot?.takeIf { it.uptimeAvailable }?.let { duration(it.uptimeSeconds) } ?: "Indisponível", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             }
         }
     }
 }
 
 @Composable
-private fun MetricCard(title: String, value: String?, detail: String?, icon: ImageVector, modifier: Modifier = Modifier) {
+private fun MetricCard(title: String, value: String?, detail: String?, icon: Int, modifier: Modifier = Modifier) {
     Card(modifier = modifier, shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
+                Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
                 Text(title, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
             Text(value ?: "Indisponível", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1)
@@ -544,28 +569,31 @@ private fun AlertCard(alert: AlertEventEntity, active: Boolean) {
 }
 
 @Composable
-private fun SettingsScreen(preferences: CloudPreferences, monitoring: Boolean, onMonitoring: (Boolean) -> Unit, onNavigate: (CloudPage) -> Unit, onSave: () -> Unit, onConnect: () -> Unit, connectionStatus: String, deviceName: String?) {
+private fun SettingsScreen(preferences: CloudPreferences, monitoring: Boolean, dashboardLayout: DashboardLayout, onLayoutChange: (DashboardLayout) -> Unit, onMonitoring: (Boolean) -> Unit, onNavigate: (CloudPage) -> Unit, onSave: () -> Unit, onConnect: () -> Unit, connectionStatus: String, deviceName: String?) {
     var interval by remember { mutableIntStateOf(preferences.sampleIntervalSeconds) }
     var retention by remember { mutableIntStateOf(preferences.historyRetentionDays) }
     var showAbout by remember { mutableStateOf(false) }
     var host by remember { mutableStateOf(preferences.j4Host) }
     var port by remember { mutableStateOf(preferences.j4Port.toString()) }
+    var timeout by remember { mutableStateOf(preferences.j4TimeoutMillis.toString()) }
     var apiKey by remember { mutableStateOf(preferences.j4Key) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Dispositivo monitorado · J4", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text("Estado: ${connectionStatusLabel(connectionStatus)}${deviceName?.let { " · $it" } ?: ""}", color = if (connectionStatus == "CONNECTED") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(host, { host = it.take(253) }, label = { Text("IP ou nome do J4") }, placeholder = { Text("192.168.1.20") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(port, { port = it.filter(Char::isDigit).take(5) }, label = { Text("Porta da API") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(timeout, { timeout = it.filter(Char::isDigit).take(5) }, label = { Text("Timeout · milissegundos") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(apiKey, { apiKey = it.filter { c -> c.isDigit() || c.lowercaseChar() in 'a'..'f' }.take(64) }, label = { Text("Chave de pareamento (64 hex)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { preferences.j4Host = host; preferences.j4Port = port.toIntOrNull() ?: 8787; preferences.j4Key = apiKey; onConnect() }, modifier = Modifier.weight(1f)) { Text("Salvar e testar") }
+            Button(onClick = { preferences.j4Host = host; preferences.j4Port = port.toIntOrNull() ?: 8787; preferences.j4TimeoutMillis = timeout.toIntOrNull() ?: 5000; preferences.j4Key = apiKey; onConnect() }, modifier = Modifier.weight(1f)) { Text("Salvar e testar") }
             OutlinedButton(onClick = { preferences.trustedDeviceId = ""; preferences.j4Key = ""; apiKey = ""; onConnect() }) { Text("Desvincular") }
         }
         Text("A chave fica cifrada no Android Keystore. Os dados do POCO não preenchem o dashboard do J4.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        DashboardLayoutEditor(dashboardLayout, onLayoutChange)
         Card(shape = RoundedCornerShape(19.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.FavoriteBorder, null, tint = MaterialTheme.colorScheme.primary)
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text("Coletor local legado", fontWeight = FontWeight.SemiBold); Text(if (monitoring) "Ativo · não representa o J4 remoto" else "Pausado · J4 é atualizado ao consultar", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text("Monitoramento contínuo", fontWeight = FontWeight.SemiBold); Text(if (monitoring) "Ativo · consulta J4 e registra diagnóstico local" else "Pausado · J4 atualiza ao consultar", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Switch(monitoring, onMonitoring)
             }
         }
@@ -575,7 +603,7 @@ private fun SettingsScreen(preferences: CloudPreferences, monitoring: Boolean, o
         SettingsLink(Icons.AutoMirrored.Filled.List, "Serviços", "Endereços, portas e verificações", { onNavigate(CloudPage.SERVICES) })
         SettingsLink(Icons.Default.Notifications, "Alertas", "Limites e permissões de notificação", { onNavigate(CloudPage.ALERTS) })
         SettingsLink(Icons.Default.Info, "Sobre", "Luiggi Cloud · versão 1.2 · Android 9+ · ARMv7/ARM64", { showAbout = true })
-        InfoCard(Icons.Default.Phone, "Coleta local legada", "O agendamento existente coleta o dispositivo cliente e não alimenta o dashboard do J4. A consulta remota v1.2 ocorre ao abrir ou testar a conexão; polling remoto em segundo plano ainda está pendente.")
+        InfoCard(Icons.Default.Phone, "Execução em segundo plano", "Com monitoramento contínuo ativo, o serviço consulta o J4 na cadência escolhida. WorkManager faz recuperação periódica (mínimo de 15 min); Android e otimizações de bateria podem atrasar ou interromper as consultas.")
         InfoCard(Icons.Default.Lock, "Privacidade e rede", "Métricas e histórico ficam no dispositivo. HTTP é permitido para os hosts configurados; prefira HTTPS fora da rede local. O verificador não oferece configuração de credenciais.")
     }
     if (showAbout) AlertDialog(
@@ -585,6 +613,43 @@ private fun SettingsScreen(preferences: CloudPreferences, monitoring: Boolean, o
         text = { Text("Monitoramento local com dados fornecidos pelo Android. Package com.luiggi.cloud · API mínima 28 · ARMv7 e ARM64.") },
         confirmButton = { TextButton(onClick = { showAbout = false }) { Text("Fechar") } },
     )
+}
+
+@Composable
+private fun DashboardLayoutEditor(layout: DashboardLayout, onChange: (DashboardLayout) -> Unit) {
+    val metricLabels = mapOf("ram" to "RAM", "storage" to "Armazenamento", "cpu" to "CPU", "temperature" to "Temperatura", "battery" to "Bateria", "wifi" to "Wi-Fi", "ip" to "Endereço IP", "uptime" to "Tempo ligado")
+    val sectionLabels = mapOf("general" to "Estado geral", "metrics" to "Cartões de métricas", "services" to "Serviços", "history" to "Gráfico · últimas 24 h", "connectivity" to "Resumo de conectividade", "device" to "Informações do dispositivo")
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Personalizar tela inicial", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("A ordem e visibilidade são salvas neste aparelho. O estado de conexão permanece sempre visível.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Métricas", style = MaterialTheme.typography.titleMedium)
+        layout.metricOrder.forEachIndexed { index, id ->
+            LayoutOptionRow(metricLabels[id] ?: id, "Cartão ${index + 1}", id in layout.visibleMetrics,
+                moveUp = { if (index > 0) onChange(layout.copy(metricOrder = layout.metricOrder.toMutableList().apply { add(index - 1, removeAt(index)) })) },
+                moveDown = { if (index < layout.metricOrder.lastIndex) onChange(layout.copy(metricOrder = layout.metricOrder.toMutableList().apply { add(index + 1, removeAt(index)) })) },
+                onVisible = { visible -> onChange(layout.copy(visibleMetrics = if (visible) layout.visibleMetrics + id else layout.visibleMetrics - id)) })
+        }
+        Text("Seções", style = MaterialTheme.typography.titleMedium)
+        layout.sectionOrder.forEachIndexed { index, id ->
+            LayoutOptionRow(sectionLabels[id] ?: id, "Seção ${index + 1}", id in layout.visibleSections,
+                moveUp = { if (index > 0) onChange(layout.copy(sectionOrder = layout.sectionOrder.toMutableList().apply { add(index - 1, removeAt(index)) })) },
+                moveDown = { if (index < layout.sectionOrder.lastIndex) onChange(layout.copy(sectionOrder = layout.sectionOrder.toMutableList().apply { add(index + 1, removeAt(index)) })) },
+                onVisible = { visible -> onChange(layout.copy(visibleSections = if (visible) layout.visibleSections + id else layout.visibleSections - id)) })
+        }
+        OutlinedButton(onClick = { onChange(DashboardLayout()) }, modifier = Modifier.fillMaxWidth()) { Text("Restaurar configuração padrão") }
+    }
+}
+
+@Composable
+private fun LayoutOptionRow(title: String, position: String, visible: Boolean, moveUp: () -> Unit, moveDown: () -> Unit, onVisible: (Boolean) -> Unit) {
+    Card(shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium); Text(position, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            IconButton(onClick = moveUp) { Icon(Icons.Default.KeyboardArrowUp, "Mover para cima") }
+            IconButton(onClick = moveDown) { Icon(Icons.Default.KeyboardArrowDown, "Mover para baixo") }
+            Switch(checked = visible, onCheckedChange = onVisible)
+        }
+    }
 }
 
 private fun connectionStatusLabel(status: String) = when(status) { "CONNECTED" -> "J4 conectado"; "CONNECTING" -> "Conectando"; "AUTH_ERROR" -> "Falha de autenticação"; "TIMEOUT" -> "Tempo esgotado"; "STALE" -> "Dados desatualizados"; "IDENTITY_MISMATCH" -> "Host diferente do vinculado"; "NOT_CONFIGURED" -> "J4 não configurado"; else -> "Desconectado" }
@@ -649,8 +714,10 @@ private fun statusLabel(status: String): String = when (status) {
     else -> status
 }
 
-private fun MetricSnapshotEntity.memoryPercent() = percent(memoryTotalBytes?.minus(memoryAvailableBytes ?: 0), memoryTotalBytes)
-private fun MetricSnapshotEntity.storagePercent() = percent(storageTotalBytes?.minus(storageAvailableBytes ?: 0), storageTotalBytes)
+private fun MetricSnapshotEntity.memoryUsedBytesOrNull() = if (memoryTotalBytes != null && memoryAvailableBytes != null) (memoryTotalBytes - memoryAvailableBytes).coerceAtLeast(0) else null
+private fun MetricSnapshotEntity.storageUsedBytesOrNull() = if (storageTotalBytes != null && storageAvailableBytes != null) (storageTotalBytes - storageAvailableBytes).coerceAtLeast(0) else null
+private fun MetricSnapshotEntity.memoryPercent() = percent(memoryUsedBytesOrNull(), memoryTotalBytes)
+private fun MetricSnapshotEntity.storagePercent() = percent(storageUsedBytesOrNull(), storageTotalBytes)
 private fun HistoryMetric.format(value: Float) = if (this == HistoryMetric.TEMPERATURE) "${oneDecimal(value)} °C" else "${value.toInt()}%"
 private fun dateTime(time: Long) = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(time))
 private fun duration(seconds: Long): String = "${seconds / 3600} h ${(seconds % 3600) / 60} min"

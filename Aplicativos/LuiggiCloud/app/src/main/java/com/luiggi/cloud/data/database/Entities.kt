@@ -1,13 +1,18 @@
 package com.luiggi.cloud.data.database
 
 import androidx.room.Entity
+import androidx.room.ColumnInfo
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.luiggi.cloud.monitoring.MetricSnapshot
 
-@Entity(tableName = "metric_snapshots")
+@Entity(tableName = "metric_snapshots", indices = [Index("sourceDeviceId", "capturedAt")])
 data class MetricSnapshotEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(defaultValue = "'client'") val sourceDeviceId: String = "client",
+    val deviceName: String? = null,
+    val agentVersion: String? = null,
+    @ColumnInfo(defaultValue = "1") val uptimeAvailable: Boolean = true,
     val capturedAt: Long,
     val uptimeSeconds: Long,
     val memoryTotalBytes: Long?,
@@ -87,7 +92,7 @@ data class MetricSnapshotEntity(
     }
 }
 
-@Entity(tableName = "service_checks", indices = [Index("serviceKey", "checkedAt")])
+@Entity(tableName = "service_checks", indices = [Index("serviceKey", "checkedAt"), Index("sourceDeviceId", "serviceKey", "checkedAt")])
 data class ServiceCheckEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val serviceKey: String,
@@ -97,6 +102,7 @@ data class ServiceCheckEntity(
     val responseMillis: Long?,
     val checkedAt: Long,
     val detail: String?,
+    @ColumnInfo(defaultValue = "'client'") val sourceDeviceId: String = "client",
 )
 
 @Entity(tableName = "alert_events", indices = [Index("code", "isActive")])

@@ -28,6 +28,18 @@ data class ServiceConfiguration(
     val sshPort: Int = 8022,
 )
 
+data class DashboardLayout(
+    val metricOrder: List<String> = METRICS,
+    val visibleMetrics: Set<String> = METRICS.toSet(),
+    val sectionOrder: List<String> = SECTIONS,
+    val visibleSections: Set<String> = SECTIONS.toSet(),
+) {
+    companion object {
+        val METRICS = listOf("ram", "storage", "cpu", "temperature", "battery", "wifi", "ip", "uptime")
+        val SECTIONS = listOf("general", "metrics", "services", "history", "connectivity", "device")
+    }
+}
+
 class CloudPreferences(context: Context) {
     private val values = context.applicationContext.getSharedPreferences("cloud_preferences", Context.MODE_PRIVATE)
 
@@ -46,6 +58,26 @@ class CloudPreferences(context: Context) {
     var trustedDeviceId: String
         get() = values.getString("j4_device_id", "") ?: ""
         set(value) { values.edit().putString("j4_device_id", value.take(80)).apply() }
+
+    fun dashboardLayout(): DashboardLayout {
+        fun order(key: String, defaults: List<String>): List<String> {
+            val saved = values.getString(key, null)?.split(',')?.filter { it in defaults }.orEmpty()
+            return (saved + defaults).distinct()
+        }
+        fun visible(key: String, defaults: List<String>): Set<String> = values.getString(key, null)?.split(',')?.filter { it in defaults }?.toSet() ?: defaults.toSet()
+        return DashboardLayout(order("dashboard_metric_order", DashboardLayout.METRICS), visible("dashboard_metric_visible", DashboardLayout.METRICS), order("dashboard_section_order", DashboardLayout.SECTIONS), visible("dashboard_section_visible", DashboardLayout.SECTIONS))
+    }
+
+    fun saveDashboardLayout(layout: DashboardLayout) {
+        val metrics = layout.metricOrder.filter { it in DashboardLayout.METRICS }.distinct() + DashboardLayout.METRICS.filterNot { it in layout.metricOrder }
+        val sections = layout.sectionOrder.filter { it in DashboardLayout.SECTIONS }.distinct() + DashboardLayout.SECTIONS.filterNot { it in layout.sectionOrder }
+        values.edit()
+            .putString("dashboard_metric_order", metrics.joinToString(","))
+            .putString("dashboard_metric_visible", layout.visibleMetrics.intersect(DashboardLayout.METRICS.toSet()).joinToString(","))
+            .putString("dashboard_section_order", sections.joinToString(","))
+            .putString("dashboard_section_visible", layout.visibleSections.intersect(DashboardLayout.SECTIONS.toSet()).joinToString(","))
+            .apply()
+    }
 
     private fun secretKey(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

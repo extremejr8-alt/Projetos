@@ -8,7 +8,10 @@ import com.luiggi.cloud.data.MonitoringRepository
 
 class MonitoringWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result = try {
-        MonitoringRepository(applicationContext).sampleAndStore()
+        MonitoringRepository(applicationContext).also { repository ->
+            repository.sampleAndStore()
+            repository.pollRemoteAndStore()
+        }
         Result.success()
     } catch (_: Exception) {
         Result.retry()

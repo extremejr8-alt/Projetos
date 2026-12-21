@@ -6,6 +6,8 @@ import com.luiggi.cloud.data.database.MetricSnapshotEntity
 import com.luiggi.cloud.monitoring.AndroidMetricsCollector
 import com.luiggi.cloud.services.AlertProcessor
 import com.luiggi.cloud.services.ServiceProbe
+import com.luiggi.cloud.services.J4AgentClient
+import com.luiggi.cloud.services.toSnapshotEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -23,7 +25,40 @@ class MonitoringRepository(context: Context) {
 
     fun historySince(since: Long) = dao.observeSnapshotsSince(since)
 
-    fun latestServiceCheck(key: String) = dao.observeLatestServiceCheck(key)
+    fun latestForDevice(deviceId: String) = dao.observeLatestSnapshot(deviceId)
+
+    fun historyForDevice(deviceId: String, since: Long) = dao.observeSnapshotsSince(since, deviceId)
+
+    suspend fun saveRemoteSnapshot(snapshot: MetricSnapshotEntity) = withContext(Dispatchers.IO) {
+        dao.insertSnapshot(snapshot)
+    }
+
+    fun latestServiceCheck(key: String, sourceDeviceId: String = "client") = dao.observeLatestServiceCheck(key, sourceDeviceId)
+
+    suspend fun saveRemoteServiceCheck(check: com.luiggi.cloud.data.database.ServiceCheckEntity) = withContext(Dispatchers.IO) {
+        dao.insertServiceCheck(check)
+    }
+
+    suspend fun pollRemoteAndStore() = withContext(Dispatchers.IO) {
+        val host = preferences.j4Host
+        val key = preferences.j4Key
+        if (host.isBlank() || key.isBlank()) return@withContext false
+        val response = J4AgentClient.fetch(host, preferences.j4Port, key, preferences.j4TimeoutMillis)
+        val trustedId = preferences.trustedDeviceId
+        check(trustedId.isBlank() || trustedId == response.deviceId) { "IDENTITY_MISMATCH" }
+        if (trustedId.isBlank()) preferences.trustedDeviceId = response.deviceId
+        dao.insertSnapshot(response.toSnapshotEntity())
+        response.services.forEach { item ->
+            val serviceKey = item.optString("key")
+            dao.insertServiceCheck(com.luiggi.cloud.data.database.ServiceCheckEntity(
+                serviceKey=serviceKey, displayName=item.optString("name", serviceKey), address=item.optString("address"),
+                status=item.optString("status", "UNKNOWN"), responseMillis=if (item.has("responseMillis") && !item.isNull("responseMillis")) item.optLong("responseMillis") else null,
+                checkedAt=item.optLong("checkedAt", response.collectedAt), detail=item.optString("detail").takeIf { it.isNotBlank() }, sourceDeviceId=response.deviceId,
+            ))
+        }
+        pruneOldData()
+        true
+    }
 
     suspend fun sampleAndStore() = withContext(Dispatchers.IO) {
         val snapshot = collector.collect()

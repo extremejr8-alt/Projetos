@@ -11,26 +11,26 @@ interface MonitoringDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSnapshot(snapshot: MetricSnapshotEntity): Long
 
-    @Query("SELECT * FROM metric_snapshots ORDER BY capturedAt DESC LIMIT 1")
-    fun observeLatestSnapshot(): Flow<MetricSnapshotEntity?>
+    @Query("SELECT * FROM metric_snapshots WHERE sourceDeviceId = :sourceDeviceId ORDER BY capturedAt DESC LIMIT 1")
+    fun observeLatestSnapshot(sourceDeviceId: String = "client"): Flow<MetricSnapshotEntity?>
 
-    @Query("SELECT * FROM metric_snapshots WHERE capturedAt >= :since ORDER BY capturedAt ASC")
-    fun observeSnapshotsSince(since: Long): Flow<List<MetricSnapshotEntity>>
+    @Query("SELECT * FROM metric_snapshots WHERE sourceDeviceId = :sourceDeviceId AND capturedAt >= :since ORDER BY capturedAt ASC")
+    fun observeSnapshotsSince(since: Long, sourceDeviceId: String = "client"): Flow<List<MetricSnapshotEntity>>
 
-    @Query("SELECT * FROM metric_snapshots WHERE capturedAt >= :since ORDER BY capturedAt DESC LIMIT :limit")
-    suspend fun snapshotsSince(since: Long, limit: Int): List<MetricSnapshotEntity>
+    @Query("SELECT * FROM metric_snapshots WHERE sourceDeviceId = :sourceDeviceId AND capturedAt >= :since ORDER BY capturedAt DESC LIMIT :limit")
+    suspend fun snapshotsSince(since: Long, limit: Int, sourceDeviceId: String = "client"): List<MetricSnapshotEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertServiceCheck(check: ServiceCheckEntity): Long
 
-    @Query("SELECT * FROM service_checks WHERE serviceKey = :key ORDER BY checkedAt DESC LIMIT 1")
-    fun observeLatestServiceCheck(key: String): Flow<ServiceCheckEntity?>
+    @Query("SELECT * FROM service_checks WHERE serviceKey = :key AND sourceDeviceId = :sourceDeviceId ORDER BY checkedAt DESC LIMIT 1")
+    fun observeLatestServiceCheck(key: String, sourceDeviceId: String = "client"): Flow<ServiceCheckEntity?>
 
-    @Query("SELECT * FROM service_checks WHERE serviceKey = :key ORDER BY checkedAt DESC LIMIT 1")
-    suspend fun latestServiceCheck(key: String): ServiceCheckEntity?
+    @Query("SELECT * FROM service_checks WHERE serviceKey = :key AND sourceDeviceId = :sourceDeviceId ORDER BY checkedAt DESC LIMIT 1")
+    suspend fun latestServiceCheck(key: String, sourceDeviceId: String = "client"): ServiceCheckEntity?
 
-    @Query("SELECT COUNT(*) FROM service_checks WHERE serviceKey = :key AND status IN ('OFFLINE', 'DEGRADED') AND checkedAt >= :since")
-    suspend fun countRecentOfflineChecks(key: String, since: Long): Int
+    @Query("SELECT COUNT(*) FROM service_checks WHERE serviceKey = :key AND sourceDeviceId = :sourceDeviceId AND status IN ('OFFLINE', 'DEGRADED') AND checkedAt >= :since")
+    suspend fun countRecentOfflineChecks(key: String, since: Long, sourceDeviceId: String = "client"): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAlert(alert: AlertEventEntity): Long

@@ -1,10 +1,10 @@
-# Arquitetura atual v1.2
+# Arquitetura v1.2
 
-- `agent-j4/luiggi_cloud_agent.py`: API Python stdlib para Termux, identificação persistente, coleta best-effort e GET autenticados.
-- `services/J4AgentClient`: HTTP client Kotlin; assina chamada e valida HMAC da resposta antes de parsear JSON.
-- `data/CloudPreferences`: host/porta, identidade fixada e chave cifrada com Android Keystore.
-- `data/database`: banco Room e histórico preexistente da v1.1, ainda sem isolamento/persistência do J4.
-- `monitoring/AndroidMetricsCollector`: coleta local disponível para diagnóstico legado; nunca usada como fallback do dashboard do host.
-- `ui`: destinos existentes; apresentação visual ainda precisa usar estado de conexão em todos os estados e não inclui ainda o editor de layout personalizado.
+- `agent-j4/luiggi_cloud_agent.py`: API Python stdlib para Termux; identidade persistente, coleta best-effort e GET autenticados.
+- `services/J4AgentClient`: cliente HTTP Kotlin; assina chamadas e valida HMAC da resposta.
+- `data/CloudPreferences`: host/porta/identidade, chave cifrada pelo Android Keystore e layout personalizável.
+- `data/database`: Room v2, migração 1→2 sem apagar dados, snapshots e verificações filtrados por `sourceDeviceId`; host remoto fica separado do legado `client`.
+- `MonitoringService` consulta o J4 na cadência selecionada; WorkManager consulta como recuperação periódica. O coletor local legado continua separado.
+- `ui`: dashboard com estado remoto fixo, cartões/seções configuráveis e histórico do host vinculado.
 
-API HTTP não cifra o conteúdo. HMAC fornece autenticidade e integridade, mas não confidencialidade. Restrinja a LAN ou use camada de transporte cifrada particular. O agente não requer root, Tailscale ou privilégios de controle.
+Alertas baseados nos dados do J4 ainda não são avaliados. HTTP não cifra o conteúdo: restrinja a LAN confiável ou túnel cifrado privado.
