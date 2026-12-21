@@ -353,7 +353,7 @@ private fun ServicesScreen(checks: Map<String, ServiceCheckEntity>, initial: Ser
                 IconButton(onClick = onCheck) { Icon(Icons.Default.Refresh, "Verificar agora", tint = MaterialTheme.colorScheme.primary) }
             }
         }
-        items(listOf("n8n", "ssh", "termux")) { key -> ServiceDetailCard(key, checks[key]) }
+        items(listOf("n8n", "ssh", "termux-agent")) { key -> ServiceDetailCard(key, checks[key]) }
         item {
             Button(onClick = { configuring = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
                 Icon(Icons.Default.Settings, null); Text("  Configurar serviços")
@@ -700,7 +700,7 @@ private fun InfoCard(icon: ImageVector, title: String, text: String) {
 }
 
 private fun serviceSummary(checks: Map<String, ServiceCheckEntity>): String {
-    val configured = checks.values.filter { it.serviceKey != "termux" && it.status != "NOT_CONFIGURED" }
+    val configured = checks.values.filter { it.serviceKey != "termux-agent" && it.status != "NOT_CONFIGURED" }
     return if (configured.isEmpty()) "Nenhum verificado" else "${configured.count { it.status == "ONLINE" }}/${configured.size} online"
 }
 
