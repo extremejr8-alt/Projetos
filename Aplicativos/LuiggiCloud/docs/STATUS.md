@@ -2,6 +2,7 @@
 
 ## Alterações desta rodada
 
+- Guia do Termux agora tem comando de download verificável para colocar o agente em `~/luiggi_cloud_agent.py`, corrigindo a causa do erro de arquivo ausente.
 - Busca manual/foreground agora chama repositório suspenso em `Dispatchers.IO`; uma `Mutex` compartilhada evita consultas simultâneas entre Activity, foreground service e WorkManager.
 - NSD no app descobre agentes DNS-SD `_luiggi-cloud._tcp` por janela curta e preenche IP/porta; a chave HMAC continua necessária e não é anunciada.
 - Agente usa porta efêmera quando `--port` não é informado e anuncia ID/nome/versão/porta via zeroconf/mDNS. Instalar `agent-j4/requirements.txt` habilita descoberta; sem a biblioteca, a API segue disponível para configuração manual.

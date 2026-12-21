@@ -6,17 +6,22 @@ No Galaxy J4 Plus, instale Termux de uma fonte confiável e execute:
 
 ```sh
 pkg update
-pkg install python
+pkg install python curl
 # Opcional: instale também Termux:API (app Android) e o pacote abaixo
 pkg install termux-api
 ```
 
-Copie `agent-j4/luiggi_cloud_agent.py` para `~/luiggi_cloud_agent.py` no J4 e instale a biblioteca mDNS diretamente (não é necessário copiar `requirements.txt`):
+Baixe o script diretamente para a pasta inicial do Termux. Assim, o caminho usado ao iniciar o agente já existe:
 
 ```sh
+cd ~
+curl -fL 'https://raw.githubusercontent.com/extremejr8-alt/Projetos/feature/luiggi-cloud-initial/Aplicativos/LuiggiCloud/agent-j4/luiggi_cloud_agent.py' -o ~/luiggi_cloud_agent.py
+ls -l ~/luiggi_cloud_agent.py
 python -m pip install zeroconf
 python ~/luiggi_cloud_agent.py --bind 0.0.0.0
 ```
+
+Se preferir transferir o arquivo manualmente, salve-o exatamente como `luiggi_cloud_agent.py` dentro de `$HOME` no Termux. O erro `can't open file .../home/luiggi_cloud_agent.py` significa que esse arquivo ainda não está nesse caminho.
 
 Sem `--port`, o agente pede ao sistema uma porta efêmera livre e anuncia a porta vinculada por mDNS. Se mDNS/zeroconf não iniciar, use host/porta manual; uma porta explícita ocupada gera erro de bind. Na primeira execução o agente grava uma chave aleatória em `~/.config/luiggi-cloud/agent.key` com permissão privada. Em uma segunda sessão local do Termux, leia a chave com `cat ~/.config/luiggi-cloud/agent.key` e digite-a em Ajustes no POCO; não cole a chave em conversas nem a compartilhe. O app a mantém cifrada no Android Keystore.
 
