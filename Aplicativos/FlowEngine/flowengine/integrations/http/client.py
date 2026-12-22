@@ -497,20 +497,46 @@ class StreamingBody:
         if self._closed:
             raise StopAsyncIteration
 
-        # Check total timeout before each read
-        self._check_total_timeout()
-
         # Create iterator lazily if not already created (for mock tests)
         if not hasattr(self, '_aiter') or self._aiter is None:
             self._aiter = self._response.aiter_stream()
 
-        # Use the stored async iterator
-        try:
-            chunk = await self._aiter.__anext__()
-        except StopAsyncIteration:
-            self._closed = True
-            await self._response.aclose()
-            raise
+        # Apply remaining total timeout to the read operation itself
+        if self._total_timeout is not None:
+            elapsed = time.monotonic() - self._start_time
+            remaining = self._total_timeout - elapsed
+            if remaining <= 0:
+                self._closed = True
+                await self._response.aclose()
+                from flowengine.integrations.http.exceptions import TotalTimeoutError
+                raise TotalTimeoutError(
+                    f"Total request timeout exceeded ({self._total_timeout}s)",
+                    timeout=self._total_timeout,
+                )
+
+            try:
+                with anyio.move_on_after(remaining) as cancel_scope:
+                    chunk = await self._aiter.__anext__()
+                if cancel_scope.cancelled_caught:
+                    self._closed = True
+                    await self._response.aclose()
+                    from flowengine.integrations.http.exceptions import TotalTimeoutError
+                    raise TotalTimeoutError(
+                        f"Total request timeout exceeded ({self._total_timeout}s)",
+                        timeout=self._total_timeout,
+                    )
+            except StopAsyncIteration:
+                self._closed = True
+                await self._response.aclose()
+                raise
+        else:
+            # No total timeout, read normally
+            try:
+                chunk = await self._aiter.__anext__()
+            except StopAsyncIteration:
+                self._closed = True
+                await self._response.aclose()
+                raise
 
         if not chunk:
             self._closed = True
@@ -530,17 +556,11 @@ class StreamingBody:
         return chunk
 
     def _check_total_timeout(self) -> None:
-        """Check if total timeout has been exceeded."""
+        """Check if total timeout has been exceeded (for non-streaming paths)."""
         if self._total_timeout is not None:
             elapsed = time.monotonic() - self._start_time
             if elapsed >= self._total_timeout:
                 self._closed = True
-                # Schedule response close (best effort, non-blocking)
-                try:
-                    import asyncio
-                    asyncio.create_task(self._response.aclose())
-                except Exception:
-                    pass
                 from flowengine.integrations.http.exceptions import TotalTimeoutError
                 raise TotalTimeoutError(
                     f"Total request timeout exceeded ({self._total_timeout}s)",
