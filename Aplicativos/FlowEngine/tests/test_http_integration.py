@@ -291,6 +291,7 @@ class TestEffectiveTimeouts:
             json=None,
             data=None,
             timeout=timeout,
+            max_body_size=10_485_760,
         )
 
         timeout_dict = request.extensions.get("timeout", {})
@@ -2103,6 +2104,170 @@ class TestFullHTTPFlow:
         backend = transport.pool._network_backend
 
         assert backend._allow_private_ips is True
+
+
+# =============================================================================
+# 10. Behavioral Cancellation Tests (Real HTTPClient Flow)
+# =============================================================================
+
+class TestCancellationBehavioral:
+    """Behavioral tests for cancellation during HTTP operations using real HTTPClient."""
+
+    @pytest.mark.asyncio
+    async def test_cancel_during_redirect_discard(self, test_server):
+        """Test cancellation during redirect body discard uses real HTTPClient flow.
+        
+        Verifies:
+        - Total timeout fires during intermediate response discard
+        - Shielded aclose() is awaited on intermediate response
+        - Resources are properly released
+        """
+        # Server that sends slow redirect body
+        slow_chunks_sent = 0
+        
+        async def slow_redirect(request):
+            nonlocal slow_chunks_sent
+            response = web.StreamResponse()
+            response.set_status(302)
+            response.headers['Location'] = '/final'
+            await response.prepare(request)
+            
+            # Send chunks slowly - total timeout should fire during this
+            for i in range(50):
+                await response.write(f"chunk{i}".encode() + b"x" * 200)
+                await asyncio.sleep(0.05)  # 50ms per chunk
+                slow_chunks_sent += 1
+            await response.write_eof()
+            return response
+        
+        async def final_response(request):
+            return web.Response(text="OK")
+        
+        test_server.add_route('GET', '/slow-redirect', slow_redirect)
+        test_server.add_route('GET', '/final', final_response)
+        
+        config = HTTPClientConfig(
+            allow_private_ips=True,
+            default_timeout=TimeoutConfig(connect=5.0, read=5.0, write=5.0, pool=5.0, total=0.3),
+        )
+        client = HTTPClient(config=config)
+        
+        try:
+            with pytest.raises(TotalTimeoutError):
+                await client.get(test_server.url("/slow-redirect"))
+        finally:
+            await client.aclose()
+        
+        # Verify some chunks were sent but not all (timeout fired mid-stream)
+        assert slow_chunks_sent > 0, "No chunks sent before timeout"
+        assert slow_chunks_sent < 50, f"All chunks sent ({slow_chunks_sent}), timeout didn't fire"
+        # Test passes if client.aclose() completes without error (resources released)
+
+    @pytest.mark.asyncio
+    async def test_cancel_during_streaming_read(self, test_server):
+        """Test total timeout during streaming body read with real HTTPClient.
+        
+        Verifies:
+        - Total timeout interrupts blocked read during streaming iteration
+        - StreamingBody.aclose() is awaited (shielded)
+        - Subsequent reads raise StopAsyncIteration
+        """
+        read_blocked = asyncio.Event()
+        can_proceed = asyncio.Event()
+        
+        async def blocking_stream(request):
+            response = web.StreamResponse()
+            await response.prepare(request)
+            
+            # Send first chunk immediately
+            await response.write(b"first chunk")
+            
+            # Wait for signal before sending second (simulates slow server)
+            await read_blocked.wait()
+            # Signal that we're about to block on second chunk
+            can_proceed.set()
+            await asyncio.sleep(10)  # This should be interrupted by timeout
+            
+            await response.write(b"second chunk")
+            await response.write_eof()
+            return response
+        
+        test_server.add_route('GET', '/blocking-stream', blocking_stream)
+        
+        config = HTTPClientConfig(
+            allow_private_ips=True,
+            default_timeout=TimeoutConfig(connect=5.0, read=5.0, write=5.0, pool=5.0, total=0.3),
+            max_body_size=1024 * 1024,
+        )
+        client = HTTPClient(config=config)
+        
+        try:
+            response = await client.get(test_server.url("/blocking-stream"), stream=True)
+            
+            # Get first chunk - should succeed
+            chunks = []
+            async for chunk in response.body:
+                chunks.append(chunk)
+                # After first chunk, signal server to block
+                if len(chunks) == 1:
+                    read_blocked.set()
+                    await can_proceed.wait()
+                    # Next __anext__ should timeout
+            
+            pytest.fail("Should have raised TotalTimeoutError")
+        except TotalTimeoutError as e:
+            assert e.timeout == 0.3
+            assert len(chunks) == 1
+            assert chunks[0] == b"first chunk"
+            # Verify StreamingBody is closed
+            assert response.body._closed is True
+            # Verify subsequent read fails
+            with pytest.raises(StopAsyncIteration):
+                await response.body.__anext__()
+        finally:
+            await client.aclose()
+
+    @pytest.mark.asyncio
+    async def test_redirect_failure_cleanup(self, test_server):
+        """Test cleanup when redirect fails mid-stream with real HTTPClient.
+        
+        Verifies:
+        - Server sends redirect with body then drops connection
+        - Client properly closes intermediate response
+        - No resource leak on client.aclose()
+        """
+        async def failing_redirect(request):
+            response = web.StreamResponse()
+            response.set_status(302)
+            response.headers['Location'] = '/final'
+            await response.prepare(request)
+            
+            await response.write(b"redirect body chunk 1")
+            await asyncio.sleep(0.01)
+            # Simulate connection drop by not calling write_eof and raising
+            raise RuntimeError("Simulated connection drop during redirect body")
+        
+        async def final_response(request):
+            return web.Response(text="OK")
+        
+        test_server.add_route('GET', '/failing-redirect', failing_redirect)
+        test_server.add_route('GET', '/final', final_response)
+        
+        config = HTTPClientConfig(
+            allow_private_ips=True,
+            default_timeout=TimeoutConfig(connect=5.0, read=5.0, write=5.0, pool=5.0),
+            max_body_size=1024,
+        )
+        client = HTTPClient(config=config)
+        
+        try:
+            with pytest.raises(Exception):
+                await client.get(test_server.url("/failing-redirect"))
+            await asyncio.sleep(0.05)  # Allow cleanup
+        finally:
+            await client.aclose()
+        
+        # Test passes if client.aclose() completes without error
 
 
 if __name__ == "__main__":

@@ -8,35 +8,53 @@ from flowengine.integrations.http.exceptions import SSRFBlockedError
 
 
 # CIDR ranges considered private/internal and blocked by default
-PRIVATE_IPV4_RANGES = [
-    ipaddress.IPv4Network("10.0.0.0/8"),
-    ipaddress.IPv4Network("172.16.0.0/12"),
-    ipaddress.IPv4Network("192.168.0.0/16"),
-    ipaddress.IPv4Network("127.0.0.0/8"),
-    ipaddress.IPv4Network("169.254.0.0/16"),
-    ipaddress.IPv4Network("0.0.0.0/8"),
-    ipaddress.IPv4Network("224.0.0.0/4"),
-    ipaddress.IPv4Network("240.0.0.0/4"),
+# Policy: Block all non-globally-routable addresses by default.
+# "allow_private=True" only permits administrative private ranges (RFC 1918, RFC 4193, loopback),
+# NEVER invalid, multicast, unspecified, reserved, benchmark, CGNAT, link-local, or documentation addresses.
+
+# Administrative private ranges - allowed when allow_private=True
+ADMIN_PRIVATE_IPV4_RANGES = [
+    ipaddress.IPv4Network("10.0.0.0/8"),           # RFC 1918 - Private
+    ipaddress.IPv4Network("172.16.0.0/12"),        # RFC 1918 - Private
+    ipaddress.IPv4Network("192.168.0.0/16"),       # RFC 1918 - Private
+    ipaddress.IPv4Network("127.0.0.0/8"),          # Loopback
 ]
 
-PRIVATE_IPV6_RANGES = [
-    ipaddress.IPv6Network("::1/128"),
-    ipaddress.IPv6Network("fe80::/10"),
-    ipaddress.IPv6Network("fc00::/7"),
-    ipaddress.IPv6Network("ff00::/8"),
-    ipaddress.IPv6Network("::/128"),
-    ipaddress.IPv6Network("::ffff:0:0/96"),  # IPv4-mapped IPv6
-    ipaddress.IPv6Network("2001:db8::/32"),  # Documentation
-    ipaddress.IPv6Network("2001:10::/28"),  # ORCHID
-    ipaddress.IPv6Network("2001:20::/28"),  # ORCHIDv2
-    ipaddress.IPv6Network("64:ff9b::/96"),  # IPv4/IPv6 translation (RFC 6052)
-    ipaddress.IPv6Network("100::/64"),       # Discard prefix (RFC 6666)
-    ipaddress.IPv6Network("2002::/16"),      # 6to4 (RFC 3056)
+ADMIN_PRIVATE_IPV6_RANGES = [
+    ipaddress.IPv6Network("::1/128"),              # Loopback
+    ipaddress.IPv6Network("fc00::/7"),             # Unique Local (ULA) - RFC 4193
 ]
+
+# Special/reserved ranges - NEVER allowed, even with allow_private=True
+SPECIAL_IPV4_RANGES = [
+    ipaddress.IPv4Network("169.254.0.0/16"),       # Link-local (RFC 3927)
+    ipaddress.IPv4Network("100.64.0.0/10"),        # CGNAT (RFC 6598)
+    ipaddress.IPv4Network("198.18.0.0/15"),        # Benchmark (RFC 2544)
+    ipaddress.IPv4Network("0.0.0.0/8"),            # "This network" (RFC 1122)
+    ipaddress.IPv4Network("224.0.0.0/4"),          # Multicast
+    ipaddress.IPv4Network("240.0.0.0/4"),          # Reserved / Future use
+]
+
+SPECIAL_IPV6_RANGES = [
+    ipaddress.IPv6Network("fe80::/10"),            # Link-local
+    ipaddress.IPv6Network("ff00::/8"),             # Multicast
+    ipaddress.IPv6Network("::/128"),               # Unspecified
+    ipaddress.IPv6Network("::ffff:0:0/96"),        # IPv4-mapped IPv6
+    ipaddress.IPv6Network("2001:db8::/32"),        # Documentation (RFC 3849)
+    ipaddress.IPv6Network("2001:10::/28"),         # ORCHID (RFC 4843)
+    ipaddress.IPv6Network("2001:20::/28"),         # ORCHIDv2 (RFC 7343)
+    ipaddress.IPv6Network("64:ff9b::/96"),         # IPv4/IPv6 translation (RFC 6052)
+    ipaddress.IPv6Network("100::/64"),             # Discard prefix (RFC 6666)
+    ipaddress.IPv6Network("2002::/16"),            # 6to4 (RFC 3056, deprecated)
+]
+
+# Combined for backward compatibility with is_private_ip (blocks all by default)
+PRIVATE_IPV4_RANGES = ADMIN_PRIVATE_IPV4_RANGES + SPECIAL_IPV4_RANGES
+PRIVATE_IPV6_RANGES = ADMIN_PRIVATE_IPV6_RANGES + SPECIAL_IPV6_RANGES
 
 
 def is_private_ipv4(ip: str) -> bool:
-    """Check if an IPv4 address is private/internal."""
+    """Check if an IPv4 address is private/internal (blocks all non-global by default)."""
     try:
         ip_obj = ipaddress.IPv4Address(ip)
     except ValueError:
@@ -46,7 +64,7 @@ def is_private_ipv4(ip: str) -> bool:
 
 
 def is_private_ipv6(ip: str) -> bool:
-    """Check if an IPv6 address is private/internal."""
+    """Check if an IPv6 address is private/internal (blocks all non-global by default)."""
     try:
         ip_obj = ipaddress.IPv6Address(ip)
     except ValueError:
@@ -61,6 +79,48 @@ def is_private_ipv6(ip: str) -> bool:
         return is_private_ipv4(str(ip_obj.ipv4_mapped))
 
     return any(ip_obj in network for network in PRIVATE_IPV6_RANGES)
+
+
+def is_admin_private_ipv4(ip: str) -> bool:
+    """Check if an IPv4 address is in administrative private ranges (RFC 1918, loopback)."""
+    try:
+        ip_obj = ipaddress.IPv4Address(ip)
+    except ValueError:
+        return False
+
+    return any(ip_obj in network for network in ADMIN_PRIVATE_IPV4_RANGES)
+
+
+def is_admin_private_ipv6(ip: str) -> bool:
+    """Check if an IPv6 address is in administrative private ranges (RFC 4193, loopback)."""
+    try:
+        ip_obj = ipaddress.IPv6Address(ip)
+    except ValueError:
+        return False
+
+    if "%" in ip:
+        return False
+
+    # IPv4-mapped IPv6 addresses are NEVER administrative private
+    if ip_obj.ipv4_mapped:
+        return False
+
+    return any(ip_obj in network for network in ADMIN_PRIVATE_IPV6_RANGES)
+
+
+def is_admin_private_ip(ip: str) -> bool:
+    """Check if an IP is in administrative private ranges (allowed with allow_private=True)."""
+    try:
+        ipaddress.IPv4Address(ip)
+        return is_admin_private_ipv4(ip)
+    except ValueError:
+        pass
+    try:
+        ipaddress.IPv6Address(ip)
+        return is_admin_private_ipv6(ip)
+    except ValueError:
+        pass
+    return False
 
 
 def is_private_ip(ip: str) -> bool:
@@ -88,10 +148,13 @@ def validate_ips(ips: Iterable[str], allow_private: bool = False) -> list[str]:
     Validate all IPs in a resolved set.
 
     Rejects the entire set if ANY IP is private/internal (conservative policy).
+    When allow_private=True, only administrative private ranges (RFC 1918, RFC 4193, loopback)
+    are permitted. Special/reserved ranges (multicast, unspecified, link-local, CGNAT, etc.)
+    are NEVER allowed.
 
     Args:
         ips: Iterable of IP addresses as strings
-        allow_private: If True, allow private IPs (admin override only)
+        allow_private: If True, allow administrative private IPs only
 
     Returns:
         List of validated IP addresses
@@ -108,10 +171,18 @@ def validate_ips(ips: Iterable[str], allow_private: bool = False) -> list[str]:
     validated = []
 
     for ip in ip_list:
-        if not allow_private and is_private_ip(ip):
-            blocked.append(ip)
+        if allow_private:
+            # Only allow administrative private ranges
+            if is_admin_private_ip(ip):
+                validated.append(ip)
+            else:
+                blocked.append(ip)
         else:
-            validated.append(ip)
+            # Block all private/internal/special ranges
+            if is_private_ip(ip):
+                blocked.append(ip)
+            else:
+                validated.append(ip)
 
     if blocked:
         raise SSRFBlockedError(

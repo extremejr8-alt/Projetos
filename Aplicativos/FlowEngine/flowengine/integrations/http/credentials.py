@@ -127,6 +127,14 @@ def resolve_credential_auth(
         )
 
 
+def _remove_protected_headers(headers: dict[str, str], protected: tuple[str, ...]) -> None:
+    """Remove all case variants of protected headers from the dict in-place."""
+    protected_lower = {h.lower() for h in protected}
+    to_remove = [k for k in headers if k.lower() in protected_lower]
+    for k in to_remove:
+        del headers[k]
+
+
 def apply_auth_to_headers(
     headers: dict[str, str],
     auth: AuthConfig,
@@ -135,6 +143,7 @@ def apply_auth_to_headers(
     Apply authentication to headers with protected header precedence.
 
     Protected headers from credentials CANNOT be overridden by workflow headers.
+    All case variants of protected headers are removed before applying credentials.
 
     Args:
         headers: Headers from workflow/config
@@ -144,6 +153,10 @@ def apply_auth_to_headers(
         Updated headers dict with auth applied
     """
     result = dict(headers)
+
+    # First, remove all case variants of protected headers to prevent
+    # case-insensitive duplicates (e.g., "Authorization" and "authorization")
+    _remove_protected_headers(result, auth.protected_headers)
 
     if auth.type == "bearer":
         # Bearer token always sets Authorization (protected)

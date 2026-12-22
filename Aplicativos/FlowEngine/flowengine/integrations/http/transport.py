@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import anyio
 import ssl
 import typing
 from typing import Any, Iterable
@@ -16,9 +17,11 @@ from flowengine.integrations.http.backend import ValidatedBackend
 from flowengine.integrations.http.credentials import filter_headers_for_redirect, is_same_origin, is_scheme_downgrade
 from flowengine.integrations.http.exceptions import (
     ConnectionError,
+    ConnectionTimeoutError,
     HTTPClientClosedError,
     InvalidHTTPResponseError,
     ReadTimeoutError,
+    RequestBodyLimitExceededError,
     TotalTimeoutError,
     WriteTimeoutError,
 )
@@ -78,8 +81,9 @@ class HTTPTransport:
         json: Any,
         data: Any,
         timeout: TimeoutConfig,
+        max_body_size: int,
     ) -> Request:
-        """Build an httpcore Request."""
+        """Build an httpcore Request with request body size enforcement."""
         # Merge params into URL
         if params:
             from httpcore import URL
@@ -96,11 +100,16 @@ class HTTPTransport:
                 target = base_url.target.decode() + "?" + "&".join(query_parts)
                 url = str(base_url.copy_with(target=target.encode()))
 
-        # Prepare content
+        # Prepare content and enforce request body limit
         content: bytes | Iterable[bytes] | None = None
         if json is not None:
             import json as json_module
             content = json_module.dumps(json, separators=(",", ":"), ensure_ascii=False).encode()
+            if len(content) > max_body_size:
+                raise RequestBodyLimitExceededError(
+                    f"Request body exceeds limit of {max_body_size} bytes",
+                    limit=max_body_size,
+                )
             if "content-type" not in {k.lower() for k in headers}:
                 headers["Content-Type"] = "application/json"
         elif data is not None:
@@ -119,6 +128,11 @@ class HTTPTransport:
                     f"Unsupported request body type: {type(data).__name__}. "
                     f"Supported types: bytes, str, dict (form data). "
                     f"Use json parameter for JSON payloads."
+                )
+            if len(content) > max_body_size:
+                raise RequestBodyLimitExceededError(
+                    f"Request body exceeds limit of {max_body_size} bytes",
+                    limit=max_body_size,
                 )
 
         # Build timeout dict
@@ -204,10 +218,25 @@ class HTTPTransport:
                 json=current_json,
                 data=current_data,
                 timeout=timeout,
+                max_body_size=max_body_size,
             )
 
+            # Apply total timeout if configured (enforces security policy at transport level)
+            total_timeout = timeout.total if hasattr(timeout, 'total') else None
+            if total_timeout is None and isinstance(timeout, dict):
+                total_timeout = timeout.get("total")
+
             try:
-                response = await self.pool.handle_async_request(request)
+                if total_timeout is not None:
+                    with anyio.move_on_after(total_timeout) as cancel_scope:
+                        response = await self.pool.handle_async_request(request)
+                    if cancel_scope.cancelled_caught:
+                        raise TotalTimeoutError(
+                            f"Total request timeout exceeded ({total_timeout}s)",
+                            timeout=total_timeout,
+                        )
+                else:
+                    response = await self.pool.handle_async_request(request)
             except Exception as e:
                 # Convert httpcore exceptions to our exceptions
                 from httpcore._exceptions import (
@@ -255,22 +284,9 @@ class HTTPTransport:
                 same_origin = is_same_origin(current_url, next_url_str)
                 scheme_downgrade = is_scheme_downgrade(current_url, next_url_str)
 
-                # Block cross-origin redirects that would leak credentials
-                if not same_origin:
-                    from flowengine.integrations.http.exceptions import CrossOriginRedirectError
-                    try:
-                        await self._read_response_limited(response, max_body_size)
-                    finally:
-                        with anyio.CancelScope(shield=True):
-                            await response.aclose()
-                    raise CrossOriginRedirectError(
-                        f"Cross-origin redirect blocked: {current_url} -> {next_url_str}",
-                        from_url=current_url,
-                        to_url=next_url_str,
-                    )
-
-                # Block HTTPS -> HTTP downgrade
-                if scheme_downgrade:
+                # Block HTTPS -> HTTP downgrade if there are protected headers to leak
+                # (scheme downgrade always leaks credentials if they exist)
+                if scheme_downgrade and protected_headers:
                     from flowengine.integrations.http.exceptions import HTTPSToHTTPDowngradeError
                     try:
                         await self._read_response_limited(response, max_body_size)
@@ -279,8 +295,21 @@ class HTTPTransport:
                             await response.aclose()
                     raise HTTPSToHTTPDowngradeError(
                         f"HTTPS to HTTP downgrade blocked: {current_url} -> {next_url_str}",
-                        from_url=current_url,
-                        to_url=next_url_str,
+                        location=next_url_str,
+                    )
+
+                # Block cross-origin redirects that would leak credentials
+                # Only block if there are protected headers that could be leaked
+                if not same_origin and protected_headers:
+                    from flowengine.integrations.http.exceptions import CrossOriginRedirectError
+                    try:
+                        await self._read_response_limited(response, max_body_size)
+                    finally:
+                        with anyio.CancelScope(shield=True):
+                            await response.aclose()
+                    raise CrossOriginRedirectError(
+                        f"Cross-origin redirect blocked: {current_url} -> {next_url_str}",
+                        location=next_url_str,
                     )
 
                 # Filter headers for redirect (strip auth headers on cross-origin or scheme downgrade)
