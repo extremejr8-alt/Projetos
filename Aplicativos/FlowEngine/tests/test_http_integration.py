@@ -338,6 +338,19 @@ class TestSSRFAndDNSPinning:
         assert is_private_ip("240.0.0.1") is True
         assert is_private_ip("0.0.0.1") is True
 
+    def test_is_private_ip_ipv4_documentation_ranges(self):
+        """Test IPv4 documentation/TEST-NET ranges are detected."""
+        assert is_private_ip("192.0.2.1") is True       # TEST-NET-1
+        assert is_private_ip("198.51.100.1") is True    # TEST-NET-2
+        assert is_private_ip("203.0.113.1") is True     # TEST-NET-3
+        assert is_private_ip("192.88.99.1") is True     # 6to4 relay anycast
+        assert is_private_ip("192.0.0.1") is True       # IANA special purpose
+
+    def test_is_private_ip_ipv6_deprecated_ranges(self):
+        """Test IPv6 deprecated ranges are detected."""
+        assert is_private_ip("fec0::1") is True         # Site-local (deprecated)
+        assert is_private_ip("3ffe::1") is True         # 6bone (deprecated)
+
     def test_is_private_ip_ipv6_loopback(self):
         """Test IPv6 loopback is detected."""
         assert is_private_ip("::1") is True

@@ -14,12 +14,10 @@ from httpcore import (
 from httpcore._backends.base import SOCKET_OPTION
 
 from flowengine.integrations.http.backend import ValidatedBackend
-from flowengine.integrations.http.credentials import filter_headers_for_redirect, is_same_origin, is_scheme_downgrade
 from flowengine.integrations.http.exceptions import (
     ConnectionError,
     ConnectionTimeoutError,
     HTTPClientClosedError,
-    InvalidHTTPResponseError,
     ReadTimeoutError,
     RequestBodyLimitExceededError,
     TotalTimeoutError,
@@ -169,14 +167,18 @@ class HTTPTransport:
         json: Any = None,
         data: Any = None,
         timeout: TimeoutConfig | None = None,
-        follow_redirects: bool = True,
-        max_redirects: int = 10,
+        follow_redirects: bool = False,  # Disabled: redirect handling is done at client level
+        max_redirects: int = 10,        # Ignored: redirect handling is done at client level
         max_body_size: int = 10_485_760,
         stream: bool = False,
-        protected_headers: set[str] | None = None,
+        protected_headers: set[str] | None = None,  # Ignored: redirect handling is done at client level
     ) -> Response:
         """
-        Execute an HTTP request with optional redirect handling.
+        Execute an HTTP request.
+
+        Redirect handling is performed at the HTTPClient level, not here.
+        The follow_redirects, max_redirects, and protected_headers parameters
+        are accepted for compatibility but ignored.
 
         Args:
             method: HTTP method
@@ -186,8 +188,8 @@ class HTTPTransport:
             json: JSON body
             data: Form/data body
             timeout: Timeout configuration
-            follow_redirects: Whether to follow redirects
-            max_redirects: Maximum redirect count
+            follow_redirects: Ignored (kept for compatibility)
+            max_redirects: Ignored (kept for compatibility)
             max_body_size: Maximum response body size
             stream: Whether to stream the response
 
@@ -201,161 +203,58 @@ class HTTPTransport:
         headers = headers or {}
         params = params or {}
 
-        redirect_count = 0
-        current_url = url
-        current_method = method
-        current_headers = dict(headers)
-        current_json = json
-        current_data = data
+        # Build and send request
+        request = self._build_request(
+            method=method,
+            url=url,
+            headers=headers,
+            params=params,
+            json=json,
+            data=data,
+            timeout=timeout,
+            max_body_size=max_body_size,
+        )
 
-        while True:
-            # Build and send request
-            request = self._build_request(
-                method=current_method,
-                url=current_url,
-                headers=current_headers,
-                params={},  # Already merged into URL
-                json=current_json,
-                data=current_data,
-                timeout=timeout,
-                max_body_size=max_body_size,
-            )
+        # Apply total timeout if configured (enforces security policy at transport level)
+        total_timeout = timeout.total if hasattr(timeout, 'total') else None
+        if total_timeout is None and isinstance(timeout, dict):
+            total_timeout = timeout.get("total")
 
-            # Apply total timeout if configured (enforces security policy at transport level)
-            total_timeout = timeout.total if hasattr(timeout, 'total') else None
-            if total_timeout is None and isinstance(timeout, dict):
-                total_timeout = timeout.get("total")
-
-            try:
-                if total_timeout is not None:
-                    with anyio.move_on_after(total_timeout) as cancel_scope:
-                        response = await self.pool.handle_async_request(request)
-                    if cancel_scope.cancelled_caught:
-                        raise TotalTimeoutError(
-                            f"Total request timeout exceeded ({total_timeout}s)",
-                            timeout=total_timeout,
-                        )
-                else:
+        try:
+            if total_timeout is not None:
+                with anyio.move_on_after(total_timeout) as cancel_scope:
                     response = await self.pool.handle_async_request(request)
-            except Exception as e:
-                # Convert httpcore exceptions to our exceptions
-                from httpcore._exceptions import (
-                    ConnectError,
-                    ConnectTimeout,
-                    ReadTimeout,
-                    WriteTimeout,
-                    PoolTimeout,
-                )
-                if isinstance(e, ConnectTimeout):
-                    raise ConnectionTimeoutError(
-                        f"Connection timed out: {e}",
-                    ) from e
-                elif isinstance(e, ConnectError):
-                    raise ConnectionError(f"Connection failed: {e}") from e
-                elif isinstance(e, ReadTimeout):
-                    raise ReadTimeoutError(f"Read timed out: {e}") from e
-                elif isinstance(e, WriteTimeout):
-                    raise WriteTimeoutError(f"Write timed out: {e}") from e
-                elif isinstance(e, PoolTimeout):
-                    raise ConnectionTimeoutError(f"Pool timeout: {e}") from e
-                raise
-
-            # Check for redirect
-            if (
-                follow_redirects
-                and response.status in (301, 302, 303, 307, 308)
-                and redirect_count < max_redirects
-            ):
-                location = None
-                for k, v in response.headers:
-                    if k.lower() == b"location":
-                        location = v.decode()
-                        break
-
-                if not location:
-                    # No location header, return response as-is
-                    return response
-
-                # Resolve redirect URL
-                import urllib.parse
-                next_url_str = urllib.parse.urljoin(current_url, location)
-
-                # Check cross-origin and scheme downgrade
-                same_origin = is_same_origin(current_url, next_url_str)
-                scheme_downgrade = is_scheme_downgrade(current_url, next_url_str)
-
-                # Block HTTPS -> HTTP downgrade if there are protected headers to leak
-                # (scheme downgrade always leaks credentials if they exist)
-                if scheme_downgrade and protected_headers:
-                    from flowengine.integrations.http.exceptions import HTTPSToHTTPDowngradeError
-                    try:
-                        await self._read_response_limited(response, max_body_size)
-                    finally:
-                        with anyio.CancelScope(shield=True):
-                            await response.aclose()
-                    raise HTTPSToHTTPDowngradeError(
-                        f"HTTPS to HTTP downgrade blocked: {current_url} -> {next_url_str}",
-                        location=next_url_str,
+                if cancel_scope.cancelled_caught:
+                    raise TotalTimeoutError(
+                        f"Total request timeout exceeded ({total_timeout}s)",
+                        timeout=total_timeout,
                     )
+            else:
+                response = await self.pool.handle_async_request(request)
+        except Exception as e:
+            # Convert httpcore exceptions to our exceptions
+            from httpcore._exceptions import (
+                ConnectError,
+                ConnectTimeout,
+                ReadTimeout,
+                WriteTimeout,
+                PoolTimeout,
+            )
+            if isinstance(e, ConnectTimeout):
+                raise ConnectionTimeoutError(
+                    f"Connection timed out: {e}",
+                ) from e
+            elif isinstance(e, ConnectError):
+                raise ConnectionError(f"Connection failed: {e}") from e
+            elif isinstance(e, ReadTimeout):
+                raise ReadTimeoutError(f"Read timed out: {e}") from e
+            elif isinstance(e, WriteTimeout):
+                raise WriteTimeoutError(f"Write timed out: {e}") from e
+            elif isinstance(e, PoolTimeout):
+                raise ConnectionTimeoutError(f"Pool timeout: {e}") from e
+            raise
 
-                # Block cross-origin redirects that would leak credentials
-                # Only block if there are protected headers that could be leaked
-                if not same_origin and protected_headers:
-                    from flowengine.integrations.http.exceptions import CrossOriginRedirectError
-                    try:
-                        await self._read_response_limited(response, max_body_size)
-                    finally:
-                        with anyio.CancelScope(shield=True):
-                            await response.aclose()
-                    raise CrossOriginRedirectError(
-                        f"Cross-origin redirect blocked: {current_url} -> {next_url_str}",
-                        location=next_url_str,
-                    )
-
-                # Filter headers for redirect (strip auth headers on cross-origin or scheme downgrade)
-                current_headers = filter_headers_for_redirect(
-                    headers=current_headers,
-                    auth=None,  # Auth handled at client level
-                    same_origin=same_origin,
-                    scheme_downgrade=scheme_downgrade,
-                    protected_headers=protected_headers,
-                )
-
-                # Prepare for next hop
-                redirect_count += 1
-
-                # 301, 302, 303 -> convert to GET
-                if response.status in (301, 302, 303):
-                    current_method = "GET"
-                    current_json = None
-                    current_data = None
-
-                # Read and close current response to release connection
-                # Use limited read to avoid unbounded memory consumption
-                try:
-                    await self._read_response_limited(response, max_body_size)
-                finally:
-                    with anyio.CancelScope(shield=True):
-                        await response.aclose()
-
-                current_url = next_url_str
-                continue
-
-            # Not a redirect or max redirects reached
-            if follow_redirects and redirect_count >= max_redirects and response.status in (301, 302, 303, 307, 308):
-                from flowengine.integrations.http.exceptions import MaxRedirectsExceededError
-                try:
-                    await self._read_response_limited(response, max_body_size)
-                finally:
-                    with anyio.CancelScope(shield=True):
-                        await response.aclose()
-                raise MaxRedirectsExceededError(
-                    f"Maximum redirects ({max_redirects}) exceeded",
-                    redirect_count=redirect_count,
-                    max_redirects=max_redirects,
-                )
-
-            return response
+        return response
 
     async def _read_response_limited(self, response: Response, max_body_size: int) -> None:
         """Read response body with size limit to avoid unbounded memory consumption."""

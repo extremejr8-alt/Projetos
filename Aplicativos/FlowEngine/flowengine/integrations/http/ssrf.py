@@ -31,6 +31,11 @@ SPECIAL_IPV4_RANGES = [
     ipaddress.IPv4Network("100.64.0.0/10"),        # CGNAT (RFC 6598)
     ipaddress.IPv4Network("198.18.0.0/15"),        # Benchmark (RFC 2544)
     ipaddress.IPv4Network("0.0.0.0/8"),            # "This network" (RFC 1122)
+    ipaddress.IPv4Network("192.0.0.0/24"),         # IANA IPv4 Special Purpose Registry (RFC 6890)
+    ipaddress.IPv4Network("192.0.2.0/24"),         # TEST-NET-1, Documentation (RFC 5737)
+    ipaddress.IPv4Network("192.88.99.0/24"),       # 6to4 Relay Anycast (RFC 3068, deprecated)
+    ipaddress.IPv4Network("198.51.100.0/24"),      # TEST-NET-2, Documentation (RFC 5737)
+    ipaddress.IPv4Network("203.0.113.0/24"),       # TEST-NET-3, Documentation (RFC 5737)
     ipaddress.IPv4Network("224.0.0.0/4"),          # Multicast
     ipaddress.IPv4Network("240.0.0.0/4"),          # Reserved / Future use
 ]
@@ -46,6 +51,8 @@ SPECIAL_IPV6_RANGES = [
     ipaddress.IPv6Network("64:ff9b::/96"),         # IPv4/IPv6 translation (RFC 6052)
     ipaddress.IPv6Network("100::/64"),             # Discard prefix (RFC 6666)
     ipaddress.IPv6Network("2002::/16"),            # 6to4 (RFC 3056, deprecated)
+    ipaddress.IPv6Network("fec0::/10"),            # Site-local (RFC 3879, deprecated)
+    ipaddress.IPv6Network("3ffe::/16"),            # 6bone (deprecated)
 ]
 
 # Combined for backward compatibility with is_private_ip (blocks all by default)
