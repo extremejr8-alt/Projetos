@@ -2,8 +2,9 @@ fastapi==0.168.1
 uvicorn==0.57.0
 pydantic==2.14.4
 pyyaml==6.0.5
-pytest==9.2.0
+pytest>=8.2,<10
 httpx==0.29.0
 httpcore==1.0.9
 cryptography==42.0.8
-pytest-asyncio==1.0.0
+pytest-asyncio>=1.0,<2
+aiohttp>=3.10
