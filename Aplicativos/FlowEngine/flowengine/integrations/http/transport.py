@@ -13,6 +13,7 @@ from httpcore import (
 from httpcore._backends.base import SOCKET_OPTION
 
 from flowengine.integrations.http.backend import ValidatedBackend
+from flowengine.integrations.http.credentials import filter_headers_for_redirect, is_same_origin, is_scheme_downgrade
 from flowengine.integrations.http.exceptions import (
     ConnectionError,
     HTTPClientClosedError,
@@ -158,6 +159,7 @@ class HTTPTransport:
         max_redirects: int = 10,
         max_body_size: int = 10_485_760,
         stream: bool = False,
+        protected_headers: set[str] | None = None,
     ) -> Response:
         """
         Execute an HTTP request with optional redirect handling.
@@ -248,6 +250,47 @@ class HTTPTransport:
                 # Resolve redirect URL
                 import urllib.parse
                 next_url_str = urllib.parse.urljoin(current_url, location)
+
+                # Check cross-origin and scheme downgrade
+                same_origin = is_same_origin(current_url, next_url_str)
+                scheme_downgrade = is_scheme_downgrade(current_url, next_url_str)
+
+                # Block cross-origin redirects that would leak credentials
+                if not same_origin:
+                    from flowengine.integrations.http.exceptions import CrossOriginRedirectError
+                    try:
+                        await self._read_response_limited(response, max_body_size)
+                    finally:
+                        with anyio.CancelScope(shield=True):
+                            await response.aclose()
+                    raise CrossOriginRedirectError(
+                        f"Cross-origin redirect blocked: {current_url} -> {next_url_str}",
+                        from_url=current_url,
+                        to_url=next_url_str,
+                    )
+
+                # Block HTTPS -> HTTP downgrade
+                if scheme_downgrade:
+                    from flowengine.integrations.http.exceptions import HTTPSToHTTPDowngradeError
+                    try:
+                        await self._read_response_limited(response, max_body_size)
+                    finally:
+                        with anyio.CancelScope(shield=True):
+                            await response.aclose()
+                    raise HTTPSToHTTPDowngradeError(
+                        f"HTTPS to HTTP downgrade blocked: {current_url} -> {next_url_str}",
+                        from_url=current_url,
+                        to_url=next_url_str,
+                    )
+
+                # Filter headers for redirect (strip auth headers on cross-origin or scheme downgrade)
+                current_headers = filter_headers_for_redirect(
+                    headers=current_headers,
+                    auth=None,  # Auth handled at client level
+                    same_origin=same_origin,
+                    scheme_downgrade=scheme_downgrade,
+                    protected_headers=protected_headers,
+                )
 
                 # Prepare for next hop
                 redirect_count += 1

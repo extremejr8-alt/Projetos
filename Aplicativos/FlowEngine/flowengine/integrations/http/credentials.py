@@ -170,15 +170,17 @@ def filter_headers_for_redirect(
     auth: AuthConfig | None,
     same_origin: bool,
     scheme_downgrade: bool,
+    protected_headers: set[str] | None = None,
 ) -> dict[str, str]:
     """
     Filter headers for redirect based on security policy.
 
     Args:
         headers: Current request headers
-        auth: AuthConfig if authentication was used
+        auth: AuthConfig if authentication was used via credential_ref
         same_origin: Whether redirect is same-origin (scheme+host+port)
         scheme_downgrade: Whether redirect is HTTPS -> HTTP
+        protected_headers: Additional protected headers (e.g., from workflow headers)
 
     Returns:
         Filtered headers for next redirect hop
@@ -187,12 +189,18 @@ def filter_headers_for_redirect(
 
     # If cross-origin or scheme downgrade, strip protected auth headers
     if not same_origin or scheme_downgrade:
+        # Collect all protected headers from both auth and explicit set
+        all_protected = set()
         if auth:
-            for protected in auth.protected_headers:
-                # Case-insensitive removal
-                to_remove = [k for k in result if k.lower() == protected]
-                for k in to_remove:
-                    del result[k]
+            all_protected.update(auth.protected_headers)
+        if protected_headers:
+            all_protected.update(protected_headers)
+
+        # Case-insensitive removal
+        for protected in all_protected:
+            to_remove = [k for k in result if k.lower() == protected.lower()]
+            for k in to_remove:
+                del result[k]
 
     return result
 

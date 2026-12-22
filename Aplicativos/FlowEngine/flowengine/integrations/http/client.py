@@ -121,6 +121,7 @@ class HTTPClient:
 
         # Resolve authentication if credential_ref provided
         auth: AuthConfig | None = None
+        protected_headers_from_cred: set[str] = set()
         if credential_ref:
             if not self._credential_provider:
                 raise HTTPClientError(
@@ -131,6 +132,17 @@ class HTTPClient:
 
             # Apply auth to headers (credential headers are protected)
             headers = apply_auth_to_headers(headers, auth)
+            protected_headers_from_cred.update(auth.protected_headers)
+
+        # Also protect common auth headers if they were provided directly in workflow headers
+        # This prevents them from being leaked on cross-origin redirects
+        COMMON_AUTH_HEADERS = {
+            "authorization", "x-api-key", "proxy-authorization",
+            "cookie", "set-cookie", "x-csrf-token", "x-xsrf-token"
+        }
+        for h in headers:
+            if h.lower() in COMMON_AUTH_HEADERS:
+                protected_headers_from_cred.add(h.lower())
 
         request_id = f"req_{int(time.time() * 1000)}_{id(self)}"
         start_time = time.monotonic()
@@ -245,6 +257,7 @@ class HTTPClient:
                         auth=auth,
                         same_origin=same_origin,
                         scheme_downgrade=scheme_downgrade,
+                        protected_headers=protected_headers_from_cred,
                     )
 
                     # Read and close current response to release connection (with limit)

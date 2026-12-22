@@ -89,13 +89,29 @@ class ValidatedStream(AsyncNetworkStream):
         sni_hostname = server_hostname or self._original_host
 
         try:
-            tls_stream = await anyio.streams.tls.TLSStream.wrap(
-                self._stream,
-                ssl_context=ssl_context,
-                hostname=sni_hostname,
-                standard_compatible=False,
-                server_side=False,
-            )
+            # Apply TLS handshake timeout using anyio's timeout mechanism
+            if timeout is not None:
+                with anyio.move_on_after(timeout) as cancel_scope:
+                    tls_stream = await anyio.streams.tls.TLSStream.wrap(
+                        self._stream,
+                        ssl_context=ssl_context,
+                        hostname=sni_hostname,
+                        standard_compatible=False,
+                        server_side=False,
+                    )
+                if cancel_scope.cancelled_caught:
+                    raise TLSError(
+                        f"TLS handshake timed out after {timeout}s for {sni_hostname}",
+                        hostname=sni_hostname,
+                    )
+            else:
+                tls_stream = await anyio.streams.tls.TLSStream.wrap(
+                    self._stream,
+                    ssl_context=ssl_context,
+                    hostname=sni_hostname,
+                    standard_compatible=False,
+                    server_side=False,
+                )
         except ssl.SSLError as e:
             raise TLSError(
                 f"TLS handshake failed for {sni_hostname}: {e}",

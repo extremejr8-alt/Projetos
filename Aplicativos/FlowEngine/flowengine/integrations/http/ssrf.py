@@ -29,6 +29,9 @@ PRIVATE_IPV6_RANGES = [
     ipaddress.IPv6Network("2001:db8::/32"),  # Documentation
     ipaddress.IPv6Network("2001:10::/28"),  # ORCHID
     ipaddress.IPv6Network("2001:20::/28"),  # ORCHIDv2
+    ipaddress.IPv6Network("64:ff9b::/96"),  # IPv4/IPv6 translation (RFC 6052)
+    ipaddress.IPv6Network("100::/64"),       # Discard prefix (RFC 6666)
+    ipaddress.IPv6Network("2002::/16"),      # 6to4 (RFC 3056)
 ]
 
 
