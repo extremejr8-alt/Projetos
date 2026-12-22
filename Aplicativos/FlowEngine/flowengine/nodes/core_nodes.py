@@ -831,9 +831,8 @@ class HTTPNode(NodeInterface):
         return validated
 
     def _get_http_client(self, context: ExecutionContext) -> HTTPClient | None:
-        """Get HTTP client from context metadata (injected by runtime)."""
-        # The HTTP client is injected into context metadata by the runtime
-        return context.get_metadata("_http_client")
+        """Get HTTP client from context typed field (injected by runtime)."""
+        return context.get_http_client()
 
     def _build_timeout_config(self, timeout_dict: dict[str, float]) -> TimeoutConfig:
         """Build TimeoutConfig from dictionary."""

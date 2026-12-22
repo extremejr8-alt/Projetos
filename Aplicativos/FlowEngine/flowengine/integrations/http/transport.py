@@ -43,7 +43,6 @@ class HTTPTransport:
         backend = ValidatedBackend(
             allow_private_ips=self._config.allow_private_ips,
             dns_timeout=self._config.default_timeout.connect,
-            socket_options=self._config.default_timeout.connect,  # Not used directly
         )
         
         # Create SSL context with full verification
@@ -251,8 +250,9 @@ class HTTPTransport:
                     current_data = None
                 
                 # Read and close current response to release connection
+                # Use limited read to avoid unbounded memory consumption
                 try:
-                    await response.aread()
+                    await self._read_response_limited(response, max_body_size)
                 except Exception:
                     pass
                 await response.aclose()
@@ -263,6 +263,11 @@ class HTTPTransport:
             # Not a redirect or max redirects reached
             if redirect_count >= max_redirects and response.status in (301, 302, 303, 307, 308):
                 from flowengine.integrations.http.exceptions import MaxRedirectsExceededError
+                try:
+                    await self._read_response_limited(response, max_body_size)
+                except Exception:
+                    pass
+                await response.aclose()
                 raise MaxRedirectsExceededError(
                     f"Maximum redirects ({max_redirects}) exceeded",
                     redirect_count=redirect_count,
@@ -271,6 +276,15 @@ class HTTPTransport:
             
             return response
     
+    async def _read_response_limited(self, response: Response, max_body_size: int) -> None:
+        """Read response body with size limit to avoid unbounded memory consumption."""
+        bytes_read = 0
+        async for chunk in response.aiter_bytes():
+            bytes_read += len(chunk)
+            if bytes_read > max_body_size:
+                break
+        # Response will be closed by caller
+
     async def aclose(self) -> None:
         """Close the transport and release all connections."""
         if self._pool is not None:

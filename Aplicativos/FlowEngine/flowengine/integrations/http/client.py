@@ -218,9 +218,9 @@ class HTTPClient:
                 
                 # Cross-origin or scheme downgrade with credentials is not allowed
                 if auth and (not same_origin or scheme_downgrade):
-                    # Read and close response
+                    # Read and close response with limit
                     try:
-                        await response.aread()
+                        await self._read_response_limited(response, max_body_size)
                     except Exception:
                         pass
                     await response.aclose()
@@ -259,9 +259,9 @@ class HTTPClient:
                     scheme_downgrade=scheme_downgrade,
                 )
                 
-                # Read and close current response to release connection
+                # Read and close current response to release connection (with limit)
                 try:
-                    await response.aread()
+                    await self._read_response_limited(response, max_body_size)
                 except Exception:
                     pass
                 await response.aclose()
@@ -273,7 +273,7 @@ class HTTPClient:
             if is_redirect and redirect_count >= max_redirects:
                 from flowengine.integrations.http.exceptions import MaxRedirectsExceededError
                 try:
-                    await response.aread()
+                    await self._read_response_limited(response, max_body_size)
                 except Exception:
                     pass
                 await response.aclose()
@@ -402,6 +402,13 @@ class HTTPClient:
     async def __aexit__(self, *args: Any) -> None:
         await self.aclose()
 
+    async def _read_response_limited(self, response: Any, max_body_size: int) -> None:
+        """Read response body with size limit to avoid unbounded memory consumption."""
+        bytes_read = 0
+        async for chunk in response.aiter_bytes():
+            bytes_read += len(chunk)
+            if bytes_read > max_body_size:
+                break
 
 class StreamingBody:
     """Streaming response body with size limit enforcement."""

@@ -203,6 +203,7 @@ class Application:
             self.plugin_manager.load_all()
 
     def stop(self) -> None:
+        """Synchronous stop - for CLI and non-async contexts."""
         if self._stopped:
             return
         self.state = LifecycleState.STOPPING
@@ -216,41 +217,47 @@ class Application:
             if http_client is not None and not http_client.is_closed:
                 try:
                     import asyncio
-                    # Try to get the current event loop
+                    # Create a new event loop for cleanup
+                    loop = asyncio.new_event_loop()
                     try:
-                        loop = asyncio.get_event_loop()
-                    except RuntimeError:
-                        # No current event loop, create a new one
-                        loop = asyncio.new_event_loop()
-                        asyncio.set_event_loop(loop)
-                    
-                    if loop.is_running():
-                        # Event loop is running (e.g., in TestClient lifespan or uvicorn)
-                        # Schedule the close on the running loop and wait for it
-                        # But don't wait too long - the loop might be shutting down
-                        import concurrent.futures
-                        try:
-                            future = asyncio.run_coroutine_threadsafe(http_client.aclose(), loop)
-                            # Wait with short timeout - the loop might be busy shutting down
-                            future.result(timeout=3.0)
-                        except concurrent.futures.TimeoutError:
-                            # If we timeout, the close was scheduled but we can't wait
-                            # The HTTP client will close when the loop finishes
-                            self.logger.warning("HTTP client close scheduled but timed out waiting (loop may be shutting down)")
-                        except RuntimeError as e:
-                            # Loop might be closed already
-                            self.logger.warning("HTTP client close failed: %s", e)
-                    else:
-                        # Event loop is not running, we can use run_until_complete
                         loop.run_until_complete(http_client.aclose())
+                    finally:
                         try:
                             loop.close()
                         except Exception:
                             pass
-                        try:
-                            asyncio.set_event_loop(None)
-                        except Exception:
-                            pass
+                except Exception:
+                    self.logger.exception("Erro ao fechar HTTP client")
+            if plugin_manager is not None:
+                try:
+                    plugin_manager.shutdown_all()
+                except Exception:
+                    self.logger.exception("Erro durante shutdown de plugins")
+            if database is not None:
+                database.close()
+            self.state = LifecycleState.STOPPED
+            self._stopped = True
+            self.logger.info("FlowEngine encerrado")
+        except Exception:
+            self.state = LifecycleState.ERROR
+            self.logger.exception("Falha ao encerrar FlowEngine")
+            raise
+
+    async def astop(self) -> None:
+        """Asynchronous stop - for API lifespan and async contexts."""
+        if self._stopped:
+            return
+        self.state = LifecycleState.STOPPING
+        database = self.database
+        plugin_manager = self.plugin_manager
+        http_client = self.http_client
+        self.database = None
+        self.plugin_manager = None
+        self.http_client = None
+        try:
+            if http_client is not None and not http_client.is_closed:
+                try:
+                    await http_client.aclose()
                 except Exception:
                     self.logger.exception("Erro ao fechar HTTP client")
             if plugin_manager is not None:

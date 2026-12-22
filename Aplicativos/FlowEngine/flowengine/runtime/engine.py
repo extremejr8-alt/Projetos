@@ -333,9 +333,9 @@ class WorkflowEngine:
             dict(input_data or {}),
             execution_id=execution_id,
         )
-        # Inject HTTP client into context metadata for nodes that need it
+        # Inject HTTP client into typed context field for nodes that need it
         if self._http_client is not None:
-            ctx.add_metadata("_http_client", self._http_client)
+            ctx.set_http_client(self._http_client)
         steps: dict[str, StepExecutionRecord] = {
             node.id: StepExecutionRecord(node_id=node.id, node_type=node.type)
             for node in workflow.nodes
@@ -544,9 +544,9 @@ class WorkflowEngine:
             dict(input_data or {}),
             execution_id=execution_id,
         )
-        # Inject HTTP client into context metadata for nodes that need it
+        # Inject HTTP client into typed context field for nodes that need it
         if self._http_client is not None:
-            ctx.add_metadata("_http_client", self._http_client)
+            ctx.set_http_client(self._http_client)
         steps: dict[str, StepExecutionRecord] = {
             node.id: StepExecutionRecord(node_id=node.id, node_type=node.type)
             for node in workflow.nodes

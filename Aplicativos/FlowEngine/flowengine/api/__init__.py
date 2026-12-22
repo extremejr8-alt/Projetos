@@ -112,7 +112,7 @@ def create_app(application: Application | None = None) -> FastAPI:
         try:
             yield
         finally:
-            app_state.stop()
+            await app_state.astop()
 
     api = FastAPI(title="FlowEngine", version="0.1.0", lifespan=lifespan)
     api.state.application = app_state

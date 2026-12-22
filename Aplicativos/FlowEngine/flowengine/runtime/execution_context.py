@@ -4,10 +4,13 @@ import json
 import threading
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, TYPE_CHECKING
 from uuid import uuid4
 
 from flowengine.workflow.models import WorkflowDefinition
+
+if TYPE_CHECKING:
+    from flowengine.integrations.http import HTTPClient
 
 
 @dataclass(slots=True)
@@ -32,6 +35,7 @@ class ExecutionContext:
     started_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat(timespec="milliseconds"))
     finished_at: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
+    http_client: "HTTPClient | None" = field(default=None, repr=False, compare=False)
     _lock: threading.RLock = field(default_factory=threading.RLock, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -118,6 +122,16 @@ class ExecutionContext:
         """Get metadata from the execution context (thread-safe)."""
         with self._lock:
             return self.metadata.get(key, default)
+
+    def set_http_client(self, client: "HTTPClient") -> None:
+        """Set the HTTP client for this execution context (thread-safe)."""
+        with self._lock:
+            self.http_client = client
+
+    def get_http_client(self) -> "HTTPClient | None":
+        """Get the HTTP client from this execution context (thread-safe)."""
+        with self._lock:
+            return self.http_client
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize context to dictionary for persistence (thread-safe)."""

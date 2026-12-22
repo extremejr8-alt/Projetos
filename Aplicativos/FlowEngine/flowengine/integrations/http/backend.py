@@ -147,11 +147,27 @@ class ValidatedBackend(AsyncNetworkBackend):
         
         try:
             # Connect directly to IP (anyio accepts IP as remote_host)
-            stream = await anyio.connect_tcp(
-                remote_host=target_ip,
-                remote_port=port,
-                local_host=local_address,
-            )
+            # Apply connection timeout using anyio's timeout mechanism
+            if timeout is not None:
+                with anyio.move_on_after(timeout) as cancel_scope:
+                    stream = await anyio.connect_tcp(
+                        remote_host=target_ip,
+                        remote_port=port,
+                        local_host=local_address,
+                    )
+                if cancel_scope.cancelled_caught:
+                    raise ConnectionTimeoutError(
+                        f"Connection to {target_ip}:{port} timed out",
+                        host=target_ip,
+                        port=port,
+                        timeout=timeout,
+                    )
+            else:
+                stream = await anyio.connect_tcp(
+                    remote_host=target_ip,
+                    remote_port=port,
+                    local_host=local_address,
+                )
             
             # Apply socket options after connection
             raw_socket = stream.extra(anyio.abc.SocketAttribute.raw_socket)

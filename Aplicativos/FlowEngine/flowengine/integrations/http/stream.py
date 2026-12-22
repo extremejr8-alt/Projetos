@@ -31,6 +31,15 @@ class ValidatedStream(AsyncNetworkStream):
         timeout: float | None = None,
     ) -> bytes:
         try:
+            if timeout is not None:
+                with anyio.move_on_after(timeout) as cancel_scope:
+                    return await self._stream.receive(max_bytes=max_bytes)
+                if cancel_scope.cancelled_caught:
+                    from flowengine.integrations.http.exceptions import ReadTimeoutError
+                    raise ReadTimeoutError(
+                        f"Read timed out after {timeout}s",
+                        timeout=timeout,
+                    )
             return await self._stream.receive(max_bytes=max_bytes)
         except anyio.ClosedResourceError:
             return b""
@@ -45,8 +54,19 @@ class ValidatedStream(AsyncNetworkStream):
         if not buffer:
             return
         try:
-            await self._stream.send(buffer)
+            if timeout is not None:
+                with anyio.move_on_after(timeout) as cancel_scope:
+                    await self._stream.send(buffer)
+                if cancel_scope.cancelled_caught:
+                    from flowengine.integrations.http.exceptions import WriteTimeoutError
+                    raise WriteTimeoutError(
+                        f"Write timed out after {timeout}s",
+                        timeout=timeout,
+                    )
+            else:
+                await self._stream.send(buffer)
         except anyio.ClosedResourceError as e:
+            from flowengine.integrations.http.exceptions import ConnectionError
             raise ConnectionError("Stream closed") from e
     
     async def aclose(self) -> None:
