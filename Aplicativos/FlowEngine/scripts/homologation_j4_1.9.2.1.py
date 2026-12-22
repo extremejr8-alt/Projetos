@@ -355,7 +355,16 @@ def main():
     print("=" * 55)
     print("FlowEngine Fase 1.9.2.1 — Homologação J4")
     print(f"Data: {datetime.now().isoformat()}")
-    print(f"Commit: c63a4e0d776780004b15ab618a8fd2c53fd2e6f4")
+    # Obter SHA do HEAD dinamicamente via git
+    import subprocess
+    try:
+        result = subprocess.run(['git', 'rev-parse', 'HEAD'],
+                               cwd='/workspace/Projetos/Aplicativos/FlowEngine',
+                               capture_output=True, text=True, timeout=5)
+        commit_sha = result.stdout.strip() or 'unknown'
+    except Exception:
+        commit_sha = 'unknown'
+    print(f"Commit: {commit_sha}")
     print("=" * 55)
 
     all_results = []
