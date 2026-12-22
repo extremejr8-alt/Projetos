@@ -5,6 +5,7 @@ from enum import Enum
 from pathlib import Path
 
 from flowengine.config import Settings
+from flowengine.integrations.credentials import get_credential_provider
 from flowengine.monitoring import configure_logging
 from flowengine.nodes import register_core_nodes
 from flowengine.nodes.registry import get_node_registry
@@ -31,11 +32,17 @@ class Application:
         self._stopped = False
         self.worker: "WorkflowWorker | None" = None  # Phase 1.7: worker instance for API integration
         self.plugin_manager: PluginManager | None = None
+        self.credential_provider: "CredentialProvider | None" = None
 
     @property
     def plugins(self) -> PluginManager | None:
         """Alias for plugin_manager."""
         return self.plugin_manager
+
+    @property
+    def credentials(self) -> "CredentialProvider | None":
+        """Credential provider instance."""
+        return self.credential_provider
 
     def start(self) -> None:
         if self.state is LifecycleState.RUNNING:
@@ -61,6 +68,9 @@ class Application:
                 recovery = self.database.repositories.recover()
                 if any(recovery.values()):
                     self.logger.warning("Recovery applied: %s", recovery)
+
+            # Initialize credential provider
+            self._init_credentials()
 
             # Register core node implementations before plugins
             registry = register_core_nodes(get_node_registry())
@@ -111,6 +121,23 @@ class Application:
                     except Exception:
                         pass
         return active
+
+    def _init_credentials(self) -> None:
+        """Initialize credential provider."""
+        assert self.settings is not None
+        assert self.database is not None
+        assert self.database.repositories is not None
+
+        try:
+            self.credential_provider = get_credential_provider(
+                self.settings,
+                db_connection=self.database.repositories.db,
+                db_lock=self.database.lock,
+            )
+            self.logger.info("Credential provider initialized: %s", type(self.credential_provider).__name__)
+        except Exception as e:
+            self.logger.warning("Credential provider initialization failed: %s", e)
+            self.credential_provider = None
 
     def _init_plugins(self, registry: Any) -> None:
         """Initialize PluginManager, discover plugins, apply config, and load enabled ones."""

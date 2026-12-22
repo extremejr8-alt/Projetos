@@ -53,6 +53,7 @@ class ExecutionSettings(BaseModel):
     max_concurrent_tasks: int = Field(default=2, ge=1)
     recovery_enabled: bool = True
     retry: RetrySettings = Field(default_factory=RetrySettings)
+    idempotency_ttl_hours: int = Field(default=24, ge=1, le=168)
 
 
 class PluginItemSettings(BaseModel):
@@ -91,6 +92,16 @@ class MonitoringSettings(BaseModel):
     health_check_interval_seconds: int = Field(default=30, ge=1)
 
 
+class CredentialsSettings(BaseModel):
+    """Credentials provider settings."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    provider: str = Field(default="sqlite", pattern="^(sqlite|env)$")
+    master_key: str | None = Field(default=None, exclude=True)  # Not loaded from YAML, only env
+    admin_token: str | None = Field(default=None, exclude=True)  # Not loaded from YAML, only env
+
+
 class Settings(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -101,6 +112,7 @@ class Settings(BaseModel):
     execution: ExecutionSettings = Field(default_factory=ExecutionSettings)
     monitoring: MonitoringSettings = Field(default_factory=MonitoringSettings)
     plugins: PluginSettings = Field(default_factory=PluginSettings)
+    credentials: CredentialsSettings = Field(default_factory=CredentialsSettings)
     base_dir: Path = Field(default_factory=Path.cwd, exclude=True)
 
     def resolve_path(self, value: Path) -> Path:
@@ -147,6 +159,9 @@ class Settings(BaseModel):
             "FLOWENGINE_EXECUTION_ENABLED": ("execution", "enabled"),
             "FLOWENGINE_PLUGINS_ENABLED": ("plugins", "enabled"),
             "FLOWENGINE_PLUGINS_AUTO_LOAD": ("plugins", "auto_load"),
+            "FLOWENGINE_CREDENTIALS_MASTER_KEY": ("credentials", "master_key"),
+            "FLOWENGINE_ADMIN_TOKEN": ("credentials", "admin_token"),
+            "FLOWENGINE_CREDENTIALS_PROVIDER": ("credentials", "provider"),
         }
         for variable, (section, field) in env_fields.items():
             if variable in os.environ:

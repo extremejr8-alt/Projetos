@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from typing import Any
+import secrets
 
 import yaml
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from flowengine.core import Application
+from flowengine.integrations.credentials import CredentialRef, CredentialValue
 from flowengine.nodes.registry import get_node_registry
 from flowengine.workflow import WorkflowDefinition, get_valid_node_types, validate_workflow
 from flowengine.plugins.manager import PluginManager, PluginQueryResponse
@@ -48,7 +51,7 @@ class WorkflowValidateResponse(BaseModel):
 
 
 class WorkflowSchemaResponse(BaseModel):
-    schema: dict[str, Any]
+    workflow_schema: dict[str, Any] = Field(..., alias="schema")
     node_types: list[str]
     # Implementation availability (Phase 1.5.3)
     known_types: list[str] = []
@@ -62,6 +65,42 @@ class ExecutionInput(BaseModel):
     trigger_data: dict[str, Any] | None = None
     input_data: dict[str, Any] | None = None
     id: str | None = None
+
+
+# Credentials API models (Phase 1.9.3)
+class CredentialCreateRequest(BaseModel):
+    namespace: str = Field(min_length=1, max_length=100, pattern=r"^[a-zA-Z_][a-zA-Z0-9_-]*$")
+    name: str = Field(min_length=1, max_length=100, pattern=r"^[a-zA-Z_][a-zA-Z0-9_-]*$")
+    type: str = Field(min_length=1, max_length=50, pattern=r"^(bearer|basic|api_key|oauth2|custom)$")
+    value: dict[str, Any] = Field(min_length=1)
+    expires_at: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$")
+    metadata: dict[str, Any] | None = None
+
+
+class CredentialUpdateRequest(BaseModel):
+    value: dict[str, Any] | None = None
+    expires_at: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$")
+    metadata: dict[str, Any] | None = None
+
+
+class CredentialResponse(BaseModel):
+    namespace: str
+    name: str
+    type: str
+    version: int
+    expires_at: str | None
+    metadata: dict[str, Any] | None
+    created_at: str
+    updated_at: str
+
+
+class CredentialListResponse(BaseModel):
+    credentials: list[CredentialResponse]
+
+
+class KeyRotateResponse(BaseModel):
+    new_key_version: int
+    rotated_at: str
 
 
 def create_app(application: Application | None = None) -> FastAPI:
@@ -82,6 +121,18 @@ def create_app(application: Application | None = None) -> FastAPI:
         if app_state.database is None or app_state.database.repositories is None:
             raise HTTPException(status_code=503, detail="Persistence unavailable")
         return app_state.database.repositories
+
+    def require_admin_token(x_admin_token: str | None = Header(default=None, alias="X-Admin-Token")) -> None:
+        """Validate admin token from X-Admin-Token header."""
+        if app_state.settings is None:
+            raise HTTPException(status_code=503, detail="Application not initialized")
+        expected = app_state.settings.credentials.admin_token
+        if not expected:
+            raise HTTPException(status_code=503, detail="Admin token not configured")
+        if not x_admin_token:
+            raise HTTPException(status_code=401, detail="Missing X-Admin-Token header")
+        if not secrets.compare_digest(x_admin_token, expected):
+            raise HTTPException(status_code=403, detail="Invalid admin token")
 
     @api.get("/health")
     def health() -> dict[str, str]:
@@ -612,5 +663,188 @@ def create_app(application: Application | None = None) -> FastAPI:
                 "last_operation_at": app_state.worker.metrics.last_operation_at,
             },
         }
+
+    # Credentials API endpoints (Phase 1.9.3) - require admin auth
+    @api.get("/api/v1/credentials", response_model=CredentialListResponse)
+    def list_credentials(_: None = Depends(require_admin_token)):
+        """List all credential references (without values)."""
+        if app_state.credential_provider is None:
+            raise HTTPException(status_code=503, detail="Credential provider unavailable")
+
+        creds = app_state.credential_provider.list_available()
+        result = []
+        for ref in creds:
+            # Get metadata without value (no decryption)
+            try:
+                meta = app_state.credential_provider.get_metadata(ref)
+                result.append(CredentialResponse(
+                    namespace=meta.namespace,
+                    name=meta.name,
+                    type=meta.type,
+                    version=meta.key_version,
+                    expires_at=meta.expires_at,
+                    metadata=meta.metadata,
+                    created_at=meta.created_at,
+                    updated_at=meta.updated_at,
+                ))
+            except Exception:
+                # Skip credentials that can't be read
+                pass
+        return CredentialListResponse(credentials=result)
+
+    @api.post("/api/v1/credentials", response_model=CredentialResponse, status_code=201)
+    def create_credential(
+        data: CredentialCreateRequest,
+        _: None = Depends(require_admin_token),
+    ):
+        """Create a new credential."""
+        if app_state.credential_provider is None:
+            raise HTTPException(status_code=503, detail="Credential provider unavailable")
+
+        ref = CredentialRef(namespace=data.namespace, name=data.name)
+        if app_state.credential_provider.validate_ref(ref):
+            raise HTTPException(status_code=409, detail=f"Credential already exists: {ref.namespace}/{ref.name}")
+
+        try:
+            app_state.credential_provider.create(
+                ref,
+                data.type,
+                data.value,
+                expires_at=data.expires_at,
+                metadata=data.metadata,
+            )
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail="Failed to create credential") from exc
+
+        # Return metadata (without value, no decryption)
+        meta = app_state.credential_provider.get_metadata(ref)
+        return CredentialResponse(
+            namespace=meta.namespace,
+            name=meta.name,
+            type=meta.type,
+            version=meta.key_version,
+            expires_at=meta.expires_at,
+            metadata=meta.metadata,
+            created_at=meta.created_at,
+            updated_at=meta.updated_at,
+        )
+
+    @api.get("/api/v1/credentials/{namespace}/{name}", response_model=CredentialResponse)
+    def get_credential(
+        namespace: str,
+        name: str,
+        _: None = Depends(require_admin_token),
+    ):
+        """Get credential metadata (without value)."""
+        if app_state.credential_provider is None:
+            raise HTTPException(status_code=503, detail="Credential provider unavailable")
+
+        ref = CredentialRef(namespace=namespace, name=name)
+        if not app_state.credential_provider.validate_ref(ref):
+            raise HTTPException(status_code=404, detail=f"Credential not found: {namespace}/{name}")
+
+        try:
+            meta = app_state.credential_provider.get_metadata(ref)
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail="Failed to read credential") from exc
+
+        return CredentialResponse(
+            namespace=meta.namespace,
+            name=meta.name,
+            type=meta.type,
+            version=meta.key_version,
+            expires_at=meta.expires_at,
+            metadata=meta.metadata,
+            created_at=meta.created_at,
+            updated_at=meta.updated_at,
+        )
+
+    @api.patch("/api/v1/credentials/{namespace}/{name}", response_model=CredentialResponse)
+    def update_credential(
+        namespace: str,
+        name: str,
+        data: CredentialUpdateRequest,
+        _: None = Depends(require_admin_token),
+    ):
+        """Update a credential's value and/or metadata."""
+        if app_state.credential_provider is None:
+            raise HTTPException(status_code=503, detail="Credential provider unavailable")
+
+        ref = CredentialRef(namespace=namespace, name=name)
+        if not app_state.credential_provider.validate_ref(ref):
+            raise HTTPException(status_code=404, detail=f"Credential not found: {namespace}/{name}")
+
+        if data.value is None and data.expires_at is None and data.metadata is None:
+            raise HTTPException(status_code=400, detail="No fields to update")
+
+        try:
+            app_state.credential_provider.update(
+                ref,
+                data.value or {},  # If value not provided, this will fail - but provider handles it
+                expires_at=data.expires_at,
+                metadata=data.metadata,
+            )
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail="Failed to update credential") from exc
+
+        meta = app_state.credential_provider.get_metadata(ref)
+        return CredentialResponse(
+            namespace=meta.namespace,
+            name=meta.name,
+            type=meta.type,
+            version=meta.key_version,
+            expires_at=meta.expires_at,
+            metadata=meta.metadata,
+            created_at=meta.created_at,
+            updated_at=meta.updated_at,
+        )
+
+    @api.delete("/api/v1/credentials/{namespace}/{name}", status_code=204)
+    def delete_credential(
+        namespace: str,
+        name: str,
+        _: None = Depends(require_admin_token),
+    ):
+        """Delete a credential."""
+        if app_state.credential_provider is None:
+            raise HTTPException(status_code=503, detail="Credential provider unavailable")
+
+        ref = CredentialRef(namespace=namespace, name=name)
+        if not app_state.credential_provider.validate_ref(ref):
+            raise HTTPException(status_code=404, detail=f"Credential not found: {namespace}/{name}")
+
+        deleted = app_state.credential_provider.delete(ref)
+        if not deleted:
+            raise HTTPException(status_code=404, detail=f"Credential not found: {namespace}/{name}")
+
+    @api.post("/api/v1/credentials/rotate-kek", response_model=KeyRotateResponse)
+    def rotate_kek(_: None = Depends(require_admin_token)):
+        """Rotate the KEK (generate new KEK) with the CURRENT master key.
+
+        This creates a new KEK version. Existing credentials are NOT re-encrypted.
+        They will be re-encrypted lazily on next update.
+
+        Master key migration is NOT exposed via API. It must be performed as an
+        offline administrative procedure using the migrate_master_key() method
+        directly on the SQLiteCredentialProvider instance. This prevents any
+        risk of master key exposure in logs, tracebacks, or access logs.
+        """
+        if app_state.credential_provider is None:
+            raise HTTPException(status_code=503, detail="Credential provider unavailable")
+
+        try:
+            from flowengine.integrations.credentials.sqlite_provider import SQLiteCredentialProvider
+            if not isinstance(app_state.credential_provider, SQLiteCredentialProvider):
+                raise HTTPException(status_code=501, detail="KEK rotation only supported for SQLite provider")
+
+            new_version = app_state.credential_provider.rotate_kek()
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail="Failed to rotate KEK") from exc
+
+        from datetime import datetime, timezone
+        return KeyRotateResponse(
+            new_key_version=new_version,
+            rotated_at=datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+        )
 
     return api

@@ -3,6 +3,8 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Callable
 
+from flowengine.storage.migrations._002_credentials import _credentials_schema
+
 Migration = Callable[[sqlite3.Connection], None]
 
 
@@ -62,10 +64,14 @@ def _initial_schema(connection: sqlite3.Connection) -> None:
             connection.execute(statement)
 
 
-MIGRATIONS: tuple[tuple[int, str, Migration], ...] = ((1, "initial workflow persistence schema", _initial_schema),)
+MIGRATIONS: tuple[tuple[int, str, Migration], ...] = (
+    (1, "initial workflow persistence schema", _initial_schema),
+    (2, "credentials and credential keys schema", _credentials_schema),
+)
 
 
 def apply(connection: sqlite3.Connection) -> int:
+    connection.execute("PRAGMA foreign_keys = ON")
     connection.execute("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL)")
     connection.commit()
     applied = current_version(connection)
