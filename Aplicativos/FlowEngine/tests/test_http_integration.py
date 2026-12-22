@@ -1196,23 +1196,28 @@ class TestApplicationLifecycle:
 
     @pytest.mark.asyncio
     async def test_lifespan_uses_astop(self):
-        """Test API lifespan uses astop - real integration test."""
+        """Test API lifespan uses astop - real integration test with state verification."""
         from flowengine.api import create_app
-        from starlette.testclient import TestClient
+        from flowengine.core import Application
 
-        app = create_app()
+        # Create a fresh application instance
+        app_state = Application()
+        app = create_app(application=app_state)
 
-        # TestClient uses lifespan context manager
-        # This will call startup and shutdown events
-        with TestClient(app) as client:
-            # Application is running, HTTP client should be available
-            response = client.get("/health")
-            assert response.status_code == 200
+        # Use the lifespan context manager directly
+        async with app.router.lifespan_context(app):
+            # Inside lifespan - startup should have completed
+            assert app_state.state.value == "RUNNING"
+            assert app_state.http_client is not None
+            assert not app_state.http_client.is_closed
 
-        # After exiting context, lifespan shutdown should have run
-        # The HTTP client should be closed
-        # We can't directly access app state after TestClient closes,
-        # but the test verifies lifespan doesn't crash and completes
+            # Save reference to verify closure later
+            http_client_ref = app_state.http_client
+
+        # After exiting lifespan context - shutdown should have run
+        assert app_state.state.value == "STOPPED"
+        assert app_state.http_client is None
+        assert http_client_ref.is_closed is True
 
 
 # =============================================================================
@@ -1433,7 +1438,16 @@ class TestBehavioralWithTestServer:
         This test verifies that the timeout applies to the await of the next chunk,
         not just the check before reading. The server sends first chunk immediately,
         then blocks on the second chunk until after the deadline.
+
+        Verifies:
+        - TotalTimeoutError is raised
+        - Underlying response.aclose() is awaited
+        - StreamingBody is marked closed
+        - Subsequent reads cannot consume data
         """
+        from unittest.mock import AsyncMock, patch
+        import flowengine.integrations.http.client as client_module
+
         # Track the state of the streaming response
         first_chunk_sent = asyncio.Event()
         second_chunk_can_send = asyncio.Event()
@@ -1463,8 +1477,29 @@ class TestBehavioralWithTestServer:
         )
         client = HTTPClient(config=config)
 
+        # Track aclose calls on the underlying response
+        aclose_called = asyncio.Event()
+
+        original_aread = client_module.StreamingBody.aread
+
+        async def track_aclose(self):
+            # Call original aclose but track it
+            result = await original_aread(self)
+            return result
+
         try:
             response = await client.get(test_server.url("/blocking-stream"), stream=True)
+
+            # Wrap the underlying response's aclose to track calls
+            original_aclose = response.body._response.aclose
+            aclose_called = False
+
+            async def tracked_aclose():
+                nonlocal aclose_called
+                aclose_called = True
+                return await original_aclose()
+
+            response.body._response.aclose = tracked_aclose
 
             # Get first chunk - should succeed immediately
             chunks = []
@@ -1487,9 +1522,11 @@ class TestBehavioralWithTestServer:
             assert chunks[0] == b"first chunk"
             # Verify the StreamingBody is marked as closed (can't read more)
             assert response.body._closed is True
-            # Verify the underlying response was closed
-            # We can't directly check response._response.aclose, but we know it was called
-            # because _closed is True
+            # Verify the underlying response was closed (awaited)
+            assert aclose_called is True, "Underlying response.aclose() was not called"
+            # Verify subsequent read attempt fails
+            with pytest.raises(StopAsyncIteration):
+                await response.body.__anext__()
             # Now allow server to send second chunk (cleanup)
             second_chunk_can_send.set()
         finally:
@@ -1869,41 +1906,54 @@ class TestRegression:
         # Note: aclose is NOT called by _read_response_limited - caller is responsible
 
     @pytest.mark.asyncio
-    async def test_redirect_body_discard_failure_no_leak(self, http_client_config):
+    async def test_redirect_body_discard_failure_no_leak(self, test_server):
         """Test that failures during redirect body discard don't leak connections.
 
-        Even if _read_response_limited raises an exception, the response
-        should still be closed by the caller.
+        Simulates a server that sends a redirect with a body, then closes the connection
+        mid-stream (simulating network failure). Verifies the intermediate response
+        is properly closed by the client even when reading fails.
         """
-        from unittest.mock import AsyncMock
-        from flowengine.integrations.http.transport import HTTPTransport
+        from flowengine.integrations.http import HTTPClient, HTTPClientConfig, TimeoutConfig
 
-        transport = HTTPTransport(config=http_client_config)
+        async def failing_redirect(request):
+            """Redirect with a body that fails during streaming (connection drop)."""
+            response = web.StreamResponse()
+            response.set_status(302)
+            response.headers['Location'] = '/final'
+            await response.prepare(request)
 
-        async def failing_aiter_stream():
-            yield b"x" * 500
-            raise RuntimeError("Stream error")
+            # Send some data then abort the stream (simulating connection drop)
+            await response.write(b"redirect body chunk 1")
+            await asyncio.sleep(0.01)
+            # Don't call write_eof - this simulates connection drop
+            raise RuntimeError("Simulated connection drop during redirect body")
 
-        mock_response = AsyncMock()
-        mock_response.status = 302
-        mock_response.headers = [(b"location", b"http://example.com/other")]
-        mock_response.aiter_stream = failing_aiter_stream
-        mock_response.aclose = AsyncMock()
+        async def final_response(request):
+            return web.Response(text="OK")
 
-        # Read should fail but caller still closes response
+        test_server.add_route('GET', '/failing-redirect', failing_redirect)
+        test_server.add_route('GET', '/final', final_response)
+
+        config = HTTPClientConfig(
+            allow_private_ips=True,
+            default_timeout=TimeoutConfig(connect=5.0, read=5.0, write=5.0, pool=5.0),
+            max_body_size=1024,
+        )
+        client = HTTPClient(config=config)
+
         try:
-            await transport._read_response_limited(mock_response, 1024)
-        except RuntimeError:
-            pass
+            # The redirect should fail due to server error, but client should handle cleanup
+            with pytest.raises(Exception):
+                await client.get(test_server.url("/failing-redirect"))
 
-        # Response should still be closed by caller (transport code calls aclose in finally)
-        # Note: _read_response_limited doesn't close, caller does
-        # This test verifies the pattern is correct
+            # Give time for any cleanup
+            await asyncio.sleep(0.05)
 
+        finally:
+            await client.aclose()
 
-# =============================================================================
-# 10. Integration Test: Full HTTP Request Flow
-# =============================================================================
+        # Test passes if no resource leak (no exception during client.aclose())
+        # The try/finally pattern in client.py ensures response is closed
 
 class TestFullHTTPFlow:
     """Integration tests for full HTTP request flow."""

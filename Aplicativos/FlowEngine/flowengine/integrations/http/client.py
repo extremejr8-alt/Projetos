@@ -248,11 +248,11 @@ class HTTPClient:
                     )
 
                     # Read and close current response to release connection (with limit)
+                    # Use try/finally to ensure response is always closed
                     try:
                         await self._read_response_limited(response, max_body_size)
-                    except Exception:
-                        pass
-                    await response.aclose()
+                    finally:
+                        await response.aclose()
 
                     current_url = next_url
                     continue
@@ -262,9 +262,8 @@ class HTTPClient:
                     from flowengine.integrations.http.exceptions import MaxRedirectsExceededError
                     try:
                         await self._read_response_limited(response, max_body_size)
-                    except Exception:
-                        pass
-                    await response.aclose()
+                    finally:
+                        await response.aclose()
                     raise MaxRedirectsExceededError(
                         f"Maximum redirects ({max_redirects}) exceeded",
                         redirect_count=redirect_count,
@@ -293,11 +292,13 @@ class HTTPClient:
                 )
             else:
                 # Read full body with incremental limit enforcement
-                body_bytes = await self._read_response_bytes_limited(response, max_body_size)
+                try:
+                    body_bytes = await self._read_response_bytes_limited(response, max_body_size)
 
-                # Parse body based on content type
-                body = self._parse_body(body_bytes, content_type)
-                await response.aclose()
+                    # Parse body based on content type
+                    body = self._parse_body(body_bytes, content_type)
+                finally:
+                    await response.aclose()
 
             # Build final response
             final_headers = {k.decode(): v.decode() for k, v in response.headers}

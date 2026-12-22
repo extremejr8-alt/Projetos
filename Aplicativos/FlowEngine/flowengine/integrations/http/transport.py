@@ -262,9 +262,8 @@ class HTTPTransport:
                 # Use limited read to avoid unbounded memory consumption
                 try:
                     await self._read_response_limited(response, max_body_size)
-                except Exception:
-                    pass
-                await response.aclose()
+                finally:
+                    await response.aclose()
 
                 current_url = next_url_str
                 continue
@@ -274,9 +273,8 @@ class HTTPTransport:
                 from flowengine.integrations.http.exceptions import MaxRedirectsExceededError
                 try:
                     await self._read_response_limited(response, max_body_size)
-                except Exception:
-                    pass
-                await response.aclose()
+                finally:
+                    await response.aclose()
                 raise MaxRedirectsExceededError(
                     f"Maximum redirects ({max_redirects}) exceeded",
                     redirect_count=redirect_count,
