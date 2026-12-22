@@ -284,8 +284,13 @@ class HTTPClient:
             elapsed_ms = int((time.monotonic() - start_time) * 1000)
 
             if stream:
-                # For streaming, return a wrapper that enforces limit during iteration
-                body = StreamingBody(response, max_body_size)
+                # For streaming, return a wrapper that enforces limit and total timeout during iteration
+                body = StreamingBody(
+                    response,
+                    max_body_size,
+                    total_timeout=total_timeout,
+                    start_time=start_time,
+                )
             else:
                 # Read full body with incremental limit enforcement
                 body_bytes = await self._read_response_bytes_limited(response, max_body_size)
@@ -339,7 +344,7 @@ class HTTPClient:
             return await _execute_with_total_timeout()
 
     def _check_request_body_limit(self, json_data: Any, data: Any, max_body_size: int) -> None:
-        """Check request body size limit for various data types."""
+        """Check request body size limit for explicitly supported types."""
         if json_data is not None:
             import json as json_module
             body_bytes = json_module.dumps(json_data, separators=(",", ":"), ensure_ascii=False).encode()
@@ -349,32 +354,37 @@ class HTTPClient:
                     limit=max_body_size,
                 )
         elif data is not None:
-            if isinstance(data, (bytes, str)):
-                body_bytes = data if isinstance(data, bytes) else data.encode()
-                if len(body_bytes) > max_body_size:
-                    raise RequestBodyLimitExceededError(
-                        f"Request body exceeds limit of {max_body_size} bytes",
-                        limit=max_body_size,
-                    )
-            elif isinstance(data, dict):
-                # Form data - encode first to check size
-                import urllib.parse
-                body_bytes = urllib.parse.urlencode(data, doseq=True).encode()
-                if len(body_bytes) > max_body_size:
-                    raise RequestBodyLimitExceededError(
-                        f"Request body exceeds limit of {max_body_size} bytes",
-                        limit=max_body_size,
-                    )
-            else:
-                # For other types (iterables, etc.), convert to string first
-                # but warn about potential memory issues
-                body_str = str(data)
-                body_bytes = body_str.encode()
-                if len(body_bytes) > max_body_size:
-                    raise RequestBodyLimitExceededError(
-                        f"Request body exceeds limit of {max_body_size} bytes",
-                        limit=max_body_size,
-                    )
+            body_bytes = self._encode_request_body(data)
+            if len(body_bytes) > max_body_size:
+                raise RequestBodyLimitExceededError(
+                    f"Request body exceeds limit of {max_body_size} bytes",
+                    limit=max_body_size,
+                )
+
+    def _encode_request_body(self, data: Any) -> bytes:
+        """Encode request body for explicitly supported types.
+
+        Supported types:
+        - bytes: used as-is
+        - str: encoded as UTF-8
+        - dict: encoded as application/x-www-form-urlencoded
+
+        Raises:
+            TypeError: If data type is not explicitly supported
+        """
+        if isinstance(data, bytes):
+            return data
+        elif isinstance(data, str):
+            return data.encode()
+        elif isinstance(data, dict):
+            import urllib.parse
+            return urllib.parse.urlencode(data, doseq=True).encode()
+        else:
+            raise TypeError(
+                f"Unsupported request body type: {type(data).__name__}. "
+                f"Supported types: bytes, str, dict (form data). "
+                f"Use json parameter for JSON payloads."
+            )
 
     async def _read_response_bytes_limited(self, response: Any, max_body_size: int) -> bytes:
         """Read response body with incremental size limit enforcement."""
@@ -457,14 +467,22 @@ class HTTPClient:
 
 
 class StreamingBody:
-    """Streaming response body with size limit enforcement."""
+    """Streaming response body with size limit and total timeout enforcement."""
 
-    def __init__(self, response: Any, max_body_size: int) -> None:
+    def __init__(
+        self,
+        response: Any,
+        max_body_size: int,
+        total_timeout: float | None = None,
+        start_time: float | None = None,
+    ) -> None:
         self._response = response
         self._max_body_size = max_body_size
         self._bytes_read = 0
         self._closed = False
         self._content_type = ""
+        self._total_timeout = total_timeout
+        self._start_time = start_time or time.monotonic()
         for k, v in response.headers:
             if k.lower() == b"content-type":
                 self._content_type = v.decode()
@@ -478,6 +496,9 @@ class StreamingBody:
     async def __anext__(self) -> bytes:
         if self._closed:
             raise StopAsyncIteration
+
+        # Check total timeout before each read
+        self._check_total_timeout()
 
         # Create iterator lazily if not already created (for mock tests)
         if not hasattr(self, '_aiter') or self._aiter is None:
@@ -507,6 +528,24 @@ class StreamingBody:
             )
 
         return chunk
+
+    def _check_total_timeout(self) -> None:
+        """Check if total timeout has been exceeded."""
+        if self._total_timeout is not None:
+            elapsed = time.monotonic() - self._start_time
+            if elapsed >= self._total_timeout:
+                self._closed = True
+                # Schedule response close (best effort, non-blocking)
+                try:
+                    import asyncio
+                    asyncio.create_task(self._response.aclose())
+                except Exception:
+                    pass
+                from flowengine.integrations.http.exceptions import TotalTimeoutError
+                raise TotalTimeoutError(
+                    f"Total request timeout exceeded ({self._total_timeout}s)",
+                    timeout=self._total_timeout,
+                )
 
     async def aread(self) -> bytes:
         """Read entire body (not recommended for streaming)."""

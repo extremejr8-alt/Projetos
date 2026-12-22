@@ -513,6 +513,109 @@ class TestBodyLimitsAndStreaming:
             await client.aclose()
 
     @pytest.mark.asyncio
+    async def test_request_body_rejects_unsupported_type_list(self, http_client_config):
+        """Test request body rejects unsupported types like list."""
+        config = HTTPClientConfig(
+            default_timeout=TimeoutConfig(),
+            max_body_size=1024,
+        )
+        client = HTTPClient(config=config)
+
+        try:
+            # List is not a supported body type
+            with pytest.raises(TypeError, match="Unsupported request body type: list"):
+                await client.post("http://example.com/", data=[1, 2, 3])
+        finally:
+            await client.aclose()
+
+    @pytest.mark.asyncio
+    async def test_request_body_rejects_unsupported_type_tuple(self, http_client_config):
+        """Test request body rejects unsupported types like tuple."""
+        config = HTTPClientConfig(
+            default_timeout=TimeoutConfig(),
+            max_body_size=1024,
+        )
+        client = HTTPClient(config=config)
+
+        try:
+            # Tuple is not a supported body type
+            with pytest.raises(TypeError, match="Unsupported request body type: tuple"):
+                await client.post("http://example.com/", data=(1, 2, 3))
+        finally:
+            await client.aclose()
+
+    @pytest.mark.asyncio
+    async def test_request_body_rejects_unsupported_type_set(self, http_client_config):
+        """Test request body rejects unsupported types like set."""
+        config = HTTPClientConfig(
+            default_timeout=TimeoutConfig(),
+            max_body_size=1024,
+        )
+        client = HTTPClient(config=config)
+
+        try:
+            # Set is not a supported body type
+            with pytest.raises(TypeError, match="Unsupported request body type: set"):
+                await client.post("http://example.com/", data={1, 2, 3})
+        finally:
+            await client.aclose()
+
+    @pytest.mark.asyncio
+    async def test_request_body_rejects_unsupported_type_generator(self, http_client_config):
+        """Test request body rejects unsupported types like generator."""
+        config = HTTPClientConfig(
+            default_timeout=TimeoutConfig(),
+            max_body_size=1024,
+        )
+        client = HTTPClient(config=config)
+
+        try:
+            # Generator is not a supported body type
+            def gen():
+                yield 1
+                yield 2
+                yield 3
+            with pytest.raises(TypeError, match="Unsupported request body type: generator"):
+                await client.post("http://example.com/", data=gen())
+        finally:
+            await client.aclose()
+
+    @pytest.mark.asyncio
+    async def test_request_body_rejects_unsupported_type_int(self, http_client_config):
+        """Test request body rejects unsupported types like int."""
+        config = HTTPClientConfig(
+            default_timeout=TimeoutConfig(),
+            max_body_size=1024,
+        )
+        client = HTTPClient(config=config)
+
+        try:
+            # Int is not a supported body type
+            with pytest.raises(TypeError, match="Unsupported request body type: int"):
+                await client.post("http://example.com/", data=42)
+        finally:
+            await client.aclose()
+
+    @pytest.mark.asyncio
+    async def test_request_body_rejects_unsupported_type_custom_object(self, http_client_config):
+        """Test request body rejects unsupported types like custom objects."""
+        config = HTTPClientConfig(
+            default_timeout=TimeoutConfig(),
+            max_body_size=1024,
+        )
+        client = HTTPClient(config=config)
+
+        try:
+            # Custom object is not a supported body type
+            class CustomObj:
+                def __str__(self):
+                    return "custom"
+            with pytest.raises(TypeError, match="Unsupported request body type: CustomObj"):
+                await client.post("http://example.com/", data=CustomObj())
+        finally:
+            await client.aclose()
+
+    @pytest.mark.asyncio
     async def test_response_body_limit_method_exists(self, http_client_config):
         """Test transport has limited read method."""
         transport = HTTPTransport(config=http_client_config)
@@ -595,6 +698,150 @@ class TestBodyLimitsAndStreaming:
             await streaming_body.__anext__()
 
         # Verify response was closed
+        mock_response.aclose.assert_called()
+
+    @pytest.mark.asyncio
+    async def test_validated_stream_write_timeout(self, http_client_config):
+        """Test ValidatedStream.write enforces write timeout."""
+        from flowengine.integrations.http.stream import ValidatedStream
+
+        # Create a mock stream that blocks on send
+        class BlockingStream:
+            def __init__(self):
+                self.closed = False
+                self._block_event = asyncio.Event()
+
+            async def send(self, buffer: bytes) -> None:
+                # Block until event is set (which never happens in this test)
+                await self._block_event.wait()
+
+            async def receive(self, max_bytes: int) -> bytes:
+                return b""
+
+            async def aclose(self) -> None:
+                self.closed = True
+
+            def extra(self, info: Any, default: Any = None) -> Any:
+                return default
+
+        mock_stream = BlockingStream()
+        validated_stream = ValidatedStream(mock_stream, "10.0.0.1", "example.com")
+
+        # Write should timeout
+        with pytest.raises(WriteTimeoutError):
+            await validated_stream.write(b"test data", timeout=0.01)
+
+        # Timeout raises exception but doesn't auto-close stream (caller responsibility)
+
+    @pytest.mark.asyncio
+    async def test_validated_stream_write_completes_within_timeout(self, http_client_config):
+        """Test ValidatedStream.write completes normally within timeout."""
+        from flowengine.integrations.http.stream import ValidatedStream
+
+        # Create a mock stream that accepts writes immediately
+        class FastStream:
+            def __init__(self):
+                self.closed = False
+                self.received_data = b""
+
+            async def send(self, buffer: bytes) -> None:
+                self.received_data += buffer
+
+            async def receive(self, max_bytes: int) -> bytes:
+                return b""
+
+            async def aclose(self) -> None:
+                self.closed = True
+
+            def extra(self, info: Any, default: Any = None) -> Any:
+                return default
+
+        mock_stream = FastStream()
+        validated_stream = ValidatedStream(mock_stream, "10.0.0.1", "example.com")
+
+        # Write should complete without timeout
+        await validated_stream.write(b"test data", timeout=1.0)
+
+        assert mock_stream.received_data == b"test data"
+        assert mock_stream.closed is False
+
+    @pytest.mark.asyncio
+    async def test_validated_stream_read_timeout(self, http_client_config):
+        """Test ValidatedStream.read enforces read timeout."""
+        from flowengine.integrations.http.stream import ValidatedStream
+
+        # Create a mock stream that blocks on receive
+        class BlockingReadStream:
+            def __init__(self):
+                self.closed = False
+                self._block_event = asyncio.Event()
+
+            async def send(self, buffer: bytes) -> None:
+                pass
+
+            async def receive(self, max_bytes: int) -> bytes:
+                # Block until event is set (which never happens in this test)
+                await self._block_event.wait()
+                return b""
+
+            async def aclose(self) -> None:
+                self.closed = True
+
+            def extra(self, info: Any, default: Any = None) -> Any:
+                return default
+
+        mock_stream = BlockingReadStream()
+        validated_stream = ValidatedStream(mock_stream, "10.0.0.1", "example.com")
+
+        # Read should timeout
+        with pytest.raises(ReadTimeoutError):
+            await validated_stream.read(1024, timeout=0.01)
+
+        # Timeout raises exception but doesn't auto-close stream (caller responsibility)
+
+    @pytest.mark.asyncio
+    async def test_streaming_body_total_timeout(self, http_client_config):
+        """Test StreamingBody enforces total timeout during iteration."""
+        import time
+        from flowengine.integrations.http.client import StreamingBody
+
+        mock_response = AsyncMock()
+        mock_response.headers = [(b"content-type", b"application/json")]
+
+        # Create an iterator that we can control the timing of
+        chunks = [b"chunk1", b"chunk2"]
+        chunk_index = 0
+
+        async def mock_aiter_stream():
+            nonlocal chunk_index
+            while chunk_index < len(chunks):
+                yield chunks[chunk_index]
+                chunk_index += 1
+
+        iterator = mock_aiter_stream()
+        mock_response.aiter_stream = lambda: iterator
+        mock_response.aclose = AsyncMock()
+
+        # Total timeout of 0.1s
+        start_time = time.monotonic()
+        streaming_body = StreamingBody(
+            mock_response,
+            max_body_size=1024 * 1024,
+            total_timeout=0.1,
+            start_time=start_time,
+        )
+
+        # First chunk should work (immediate)
+        chunk1 = await streaming_body.__anext__()
+        assert chunk1 == b"chunk1"
+
+        # Wait for timeout to expire
+        await asyncio.sleep(0.15)
+
+        # Second chunk should timeout (check happens before read)
+        with pytest.raises(TotalTimeoutError):
+            await streaming_body.__anext__()
+
         mock_response.aclose.assert_called()
 
 
@@ -1086,6 +1333,71 @@ class TestBehavioralWithTestServer:
         except ResponseBodyLimitExceededError as e:
             assert e.limit == 1024
             assert e.bytes_read > 1024
+        finally:
+            await client.aclose()
+
+    @pytest.mark.asyncio
+    async def test_total_timeout_streaming(self, test_server):
+        """Test total timeout is enforced during streaming body consumption."""
+        # Server sends chunks slowly over time
+        async def slow_streaming_response(request):
+            response = web.StreamResponse()
+            await response.prepare(request)
+            for i in range(10):
+                await response.write(b"x" * 100)  # 100 bytes per chunk
+                await asyncio.sleep(0.2)  # 200ms between chunks = 2s total
+            await response.write_eof()
+            return response
+
+        test_server.add_route('GET', '/slow-stream', slow_streaming_response)
+
+        config = HTTPClientConfig(
+            allow_private_ips=True,
+            default_timeout=TimeoutConfig(connect=5.0, read=5.0, write=5.0, pool=5.0, total=0.5),
+            max_body_size=1024 * 1024,  # Large body limit to not interfere
+        )
+        client = HTTPClient(config=config)
+
+        try:
+            response = await client.get(test_server.url("/slow-stream"), stream=True)
+            chunks = []
+            async for chunk in response.body:
+                chunks.append(chunk)
+            # Should have raised TotalTimeoutError before completing
+            pytest.fail("Should have raised TotalTimeoutError")
+        except TotalTimeoutError as e:
+            assert e.timeout == 0.5
+        finally:
+            await client.aclose()
+
+    @pytest.mark.asyncio
+    async def test_total_timeout_streaming_allows_completion_within_limit(self, test_server):
+        """Test total timeout allows streaming to complete within limit."""
+        async def fast_streaming_response(request):
+            response = web.StreamResponse()
+            await response.prepare(request)
+            for i in range(3):
+                await response.write(b"x" * 100)
+                await asyncio.sleep(0.01)
+            await response.write_eof()
+            return response
+
+        test_server.add_route('GET', '/fast-stream', fast_streaming_response)
+
+        config = HTTPClientConfig(
+            allow_private_ips=True,
+            default_timeout=TimeoutConfig(connect=5.0, read=5.0, write=5.0, pool=5.0, total=2.0),
+            max_body_size=1024 * 1024,
+        )
+        client = HTTPClient(config=config)
+
+        try:
+            response = await client.get(test_server.url("/fast-stream"), stream=True)
+            chunks = []
+            async for chunk in response.body:
+                chunks.append(chunk)
+            assert len(chunks) == 3
+            assert b"".join(chunks) == b"x" * 300
         finally:
             await client.aclose()
 

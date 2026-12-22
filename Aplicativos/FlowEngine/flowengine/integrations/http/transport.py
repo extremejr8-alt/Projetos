@@ -114,7 +114,11 @@ class HTTPTransport:
                 if "content-type" not in {k.lower() for k in headers}:
                     headers["Content-Type"] = "application/x-www-form-urlencoded"
             else:
-                content = str(data).encode()
+                raise TypeError(
+                    f"Unsupported request body type: {type(data).__name__}. "
+                    f"Supported types: bytes, str, dict (form data). "
+                    f"Use json parameter for JSON payloads."
+                )
 
         # Build timeout dict
         timeout_dict = {
