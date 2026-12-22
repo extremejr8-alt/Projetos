@@ -248,11 +248,12 @@ class HTTPClient:
                     )
 
                     # Read and close current response to release connection (with limit)
-                    # Use try/finally to ensure response is always closed
+                    # Use try/finally with cancel shield to ensure response is always closed
                     try:
                         await self._read_response_limited(response, max_body_size)
                     finally:
-                        await response.aclose()
+                        with anyio.CancelScope(shield=True):
+                            await response.aclose()
 
                     current_url = next_url
                     continue
@@ -263,7 +264,8 @@ class HTTPClient:
                     try:
                         await self._read_response_limited(response, max_body_size)
                     finally:
-                        await response.aclose()
+                        with anyio.CancelScope(shield=True):
+                            await response.aclose()
                     raise MaxRedirectsExceededError(
                         f"Maximum redirects ({max_redirects}) exceeded",
                         redirect_count=redirect_count,
@@ -298,7 +300,8 @@ class HTTPClient:
                     # Parse body based on content type
                     body = self._parse_body(body_bytes, content_type)
                 finally:
-                    await response.aclose()
+                    with anyio.CancelScope(shield=True):
+                        await response.aclose()
 
             # Build final response
             final_headers = {k.decode(): v.decode() for k, v in response.headers}
@@ -508,7 +511,8 @@ class StreamingBody:
             remaining = self._total_timeout - elapsed
             if remaining <= 0:
                 self._closed = True
-                await self._response.aclose()
+                with anyio.CancelScope(shield=True):
+                    await self._response.aclose()
                 from flowengine.integrations.http.exceptions import TotalTimeoutError
                 raise TotalTimeoutError(
                     f"Total request timeout exceeded ({self._total_timeout}s)",
@@ -520,7 +524,8 @@ class StreamingBody:
                     chunk = await self._aiter.__anext__()
                 if cancel_scope.cancelled_caught:
                     self._closed = True
-                    await self._response.aclose()
+                    with anyio.CancelScope(shield=True):
+                        await self._response.aclose()
                     from flowengine.integrations.http.exceptions import TotalTimeoutError
                     raise TotalTimeoutError(
                         f"Total request timeout exceeded ({self._total_timeout}s)",
@@ -528,7 +533,8 @@ class StreamingBody:
                     )
             except StopAsyncIteration:
                 self._closed = True
-                await self._response.aclose()
+                with anyio.CancelScope(shield=True):
+                    await self._response.aclose()
                 raise
         else:
             # No total timeout, read normally
@@ -536,18 +542,21 @@ class StreamingBody:
                 chunk = await self._aiter.__anext__()
             except StopAsyncIteration:
                 self._closed = True
-                await self._response.aclose()
+                with anyio.CancelScope(shield=True):
+                    await self._response.aclose()
                 raise
 
         if not chunk:
             self._closed = True
-            await self._response.aclose()
+            with anyio.CancelScope(shield=True):
+                await self._response.aclose()
             raise StopAsyncIteration
 
         self._bytes_read += len(chunk)
         if self._bytes_read > self._max_body_size:
             self._closed = True
-            await self._response.aclose()
+            with anyio.CancelScope(shield=True):
+                await self._response.aclose()
             raise ResponseBodyLimitExceededError(
                 f"Streaming response exceeds limit of {self._max_body_size} bytes",
                 limit=self._max_body_size,
@@ -578,7 +587,8 @@ class StreamingBody:
     async def aclose(self) -> None:
         if not self._closed:
             self._closed = True
-            await self._response.aclose()
+            with anyio.CancelScope(shield=True):
+                await self._response.aclose()
 
     @property
     def content_type(self) -> str:

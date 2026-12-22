@@ -263,7 +263,8 @@ class HTTPTransport:
                 try:
                     await self._read_response_limited(response, max_body_size)
                 finally:
-                    await response.aclose()
+                    with anyio.CancelScope(shield=True):
+                        await response.aclose()
 
                 current_url = next_url_str
                 continue
@@ -274,7 +275,8 @@ class HTTPTransport:
                 try:
                     await self._read_response_limited(response, max_body_size)
                 finally:
-                    await response.aclose()
+                    with anyio.CancelScope(shield=True):
+                        await response.aclose()
                 raise MaxRedirectsExceededError(
                     f"Maximum redirects ({max_redirects}) exceeded",
                     redirect_count=redirect_count,
