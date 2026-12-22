@@ -10,7 +10,7 @@ import pytest
 @pytest.fixture(autouse=True)
 def _set_test_scrypt_params(monkeypatch):
     """Ensure test Scrypt parameters are set for all tests.
-    
+
     This fixture runs automatically for all tests and ensures the test
     environment variables are set, unless the test explicitly overrides them.
     """

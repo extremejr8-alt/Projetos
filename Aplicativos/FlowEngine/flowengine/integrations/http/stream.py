@@ -14,7 +14,7 @@ class ValidatedStream(AsyncNetworkStream):
     Wrapper around anyio ByteStream that tracks connected IP
     and preserves original hostname for TLS/SNI.
     """
-    
+
     def __init__(
         self,
         stream: anyio.abc.ByteStream,
@@ -24,7 +24,7 @@ class ValidatedStream(AsyncNetworkStream):
         self._stream = stream
         self._connected_ip = connected_ip
         self._original_host = original_host
-    
+
     async def read(
         self,
         max_bytes: int,
@@ -45,7 +45,7 @@ class ValidatedStream(AsyncNetworkStream):
             return b""
         except anyio.EndOfStream:
             return b""
-    
+
     async def write(
         self,
         buffer: bytes,
@@ -68,10 +68,10 @@ class ValidatedStream(AsyncNetworkStream):
         except anyio.ClosedResourceError as e:
             from flowengine.integrations.http.exceptions import ConnectionError
             raise ConnectionError("Stream closed") from e
-    
+
     async def aclose(self) -> None:
         await self._stream.aclose()
-    
+
     async def start_tls(
         self,
         ssl_context: ssl.SSLContext,
@@ -80,14 +80,14 @@ class ValidatedStream(AsyncNetworkStream):
     ) -> AsyncNetworkStream:
         """
         Wrap stream with TLS.
-        
+
         Uses original_host for SNI if server_hostname not explicitly provided.
         This ensures TLS verification uses the original hostname, not the IP.
         """
         # Use original_host for SNI if not explicitly provided by caller
         # httpcore passes the origin host as server_hostname
         sni_hostname = server_hostname or self._original_host
-        
+
         try:
             tls_stream = await anyio.streams.tls.TLSStream.wrap(
                 self._stream,
@@ -106,9 +106,9 @@ class ValidatedStream(AsyncNetworkStream):
                 f"Unexpected TLS error for {sni_hostname}: {e}",
                 hostname=sni_hostname,
             ) from e
-        
+
         return ValidatedStream(tls_stream, self._connected_ip, self._original_host)
-    
+
     def get_extra_info(self, info: str) -> Any:
         """Get extra information from the underlying stream."""
         # Custom info keys
@@ -116,7 +116,7 @@ class ValidatedStream(AsyncNetworkStream):
             return self._connected_ip
         if info == "original_host":
             return self._original_host
-        
+
         # Delegate to anyio stream
         if info == "ssl_object":
             return self._stream.extra(anyio.streams.tls.TLSAttribute.ssl_object, None)
@@ -134,9 +134,9 @@ class ValidatedStream(AsyncNetworkStream):
                 except Exception:
                     return None
             return None
-        
+
         return self._stream.extra(info, None)
-    
+
     def __repr__(self) -> str:
         return (
             f"ValidatedStream(ip={self._connected_ip}, host={self._original_host})"

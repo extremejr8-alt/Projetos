@@ -23,14 +23,14 @@ def resolve_credential_auth(
 ) -> AuthConfig:
     """
     Resolve a credential reference to an AuthConfig for HTTP authentication.
-    
+
     Args:
         provider: CredentialProvider instance
         credential_ref: Credential reference in format "namespace/name"
-        
+
     Returns:
         AuthConfig with authentication details
-        
+
     Raises:
         CredentialNotFoundError: If credential doesn't exist
         CredentialTypeError: If credential type is not supported
@@ -42,10 +42,10 @@ def resolve_credential_auth(
             f"Invalid credential_ref format: {credential_ref}. Expected 'namespace/name'",
             credential_ref=credential_ref,
         )
-    
+
     namespace, name = credential_ref.split("/", 1)
     ref = CredentialRef(namespace=namespace, name=name)
-    
+
     try:
         credential: CredentialValue = provider.get(ref)
     except CredentialNotFound:
@@ -58,10 +58,10 @@ def resolve_credential_auth(
             f"Failed to retrieve credential {credential_ref}: {e}",
             credential_ref=credential_ref,
         ) from e
-    
+
     # Map credential type to AuthConfig
     cred_type = credential.type.lower()
-    
+
     if cred_type == "bearer":
         token = credential.value.get("token")
         if not token:
@@ -74,7 +74,7 @@ def resolve_credential_auth(
             header_name="Authorization",
             protected_headers=("authorization",),
         )
-    
+
     elif cred_type == "basic":
         username = credential.value.get("username")
         password = credential.value.get("password")
@@ -90,7 +90,7 @@ def resolve_credential_auth(
             header_name="Authorization",
             protected_headers=("authorization",),
         )
-    
+
     elif cred_type == "api_key":
         key = credential.value.get("key")
         header = credential.value.get("header", "X-API-Key")
@@ -104,7 +104,7 @@ def resolve_credential_auth(
             header_name=header,
             protected_headers=(header.lower(),),
         )
-    
+
     elif cred_type == "custom":
         # Custom credentials provide full header dict
         headers = credential.value
@@ -120,7 +120,7 @@ def resolve_credential_auth(
             header_name="",  # Not used for custom
             protected_headers=protected,
         )
-    
+
     else:
         raise CredentialTypeError(
             f"Unsupported credential type for HTTP auth: {cred_type}",
@@ -133,35 +133,35 @@ def apply_auth_to_headers(
 ) -> dict[str, str]:
     """
     Apply authentication to headers with protected header precedence.
-    
+
     Protected headers from credentials CANNOT be overridden by workflow headers.
-    
+
     Args:
         headers: Headers from workflow/config
         auth: AuthConfig from resolved credential
-        
+
     Returns:
         Updated headers dict with auth applied
     """
     result = dict(headers)
-    
+
     if auth.type == "bearer":
         # Bearer token always sets Authorization (protected)
         result["Authorization"] = f"Bearer {auth.value['token']}"
-    
+
     elif auth.type == "basic":
         # Basic auth always sets Authorization (protected)
         result["Authorization"] = auth.value["authorization"]
-    
+
     elif auth.type == "api_key":
         # API key sets configured header (protected)
         result[auth.header_name] = auth.value["key"]
-    
+
     elif auth.type == "custom":
         # Custom headers are all protected - credential values always win
         for k, v in auth.value.items():
             result[k] = v
-    
+
     return result
 
 
@@ -173,18 +173,18 @@ def filter_headers_for_redirect(
 ) -> dict[str, str]:
     """
     Filter headers for redirect based on security policy.
-    
+
     Args:
         headers: Current request headers
         auth: AuthConfig if authentication was used
         same_origin: Whether redirect is same-origin (scheme+host+port)
         scheme_downgrade: Whether redirect is HTTPS -> HTTP
-        
+
     Returns:
         Filtered headers for next redirect hop
     """
     result = dict(headers)
-    
+
     # If cross-origin or scheme downgrade, strip protected auth headers
     if not same_origin or scheme_downgrade:
         if auth:
@@ -193,21 +193,21 @@ def filter_headers_for_redirect(
                 to_remove = [k for k in result if k.lower() == protected]
                 for k in to_remove:
                     del result[k]
-    
+
     return result
 
 
 def is_same_origin(url1: str, url2: str) -> bool:
     """Check if two URLs have the same origin (scheme, host, port)."""
     from urllib.parse import urlparse
-    
+
     p1 = urlparse(url1)
     p2 = urlparse(url2)
-    
+
     default_ports = {"http": 80, "https": 443}
     port1 = p1.port or default_ports.get(p1.scheme, 80)
     port2 = p2.port or default_ports.get(p2.scheme, 80)
-    
+
     return (
         p1.scheme == p2.scheme
         and p1.hostname == p2.hostname
@@ -218,8 +218,8 @@ def is_same_origin(url1: str, url2: str) -> bool:
 def is_scheme_downgrade(url1: str, url2: str) -> bool:
     """Check if redirect is HTTPS -> HTTP downgrade."""
     from urllib.parse import urlparse
-    
+
     p1 = urlparse(url1)
     p2 = urlparse(url2)
-    
+
     return p1.scheme == "https" and p2.scheme == "http"

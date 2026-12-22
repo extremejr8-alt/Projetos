@@ -7,9 +7,10 @@ from uuid import uuid4
 from pydantic import BaseModel, ConfigDict, Field
 
 
-@dataclass(frozen=True, slots=True)
-class TimeoutConfig:
+class TimeoutConfig(BaseModel):
     """Timeout configuration for HTTP operations."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     connect: float = Field(default=10.0, ge=0.1, le=300.0)
     read: float = Field(default=30.0, ge=0.1, le=3600.0)

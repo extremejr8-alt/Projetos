@@ -28,28 +28,28 @@ from flowengine.integrations.http.stream import ValidatedStream
 class HTTPTransport:
     """
     HTTP transport using httpcore.AsyncConnectionPool with custom validated backend.
-    
+
     This transport manages the connection pool lifecycle and provides
     a clean interface for executing HTTP requests.
     """
-    
+
     def __init__(self, config: HTTPClientConfig | None = None) -> None:
         self._config = config or HTTPClientConfig()
         self._pool: AsyncConnectionPool | None = None
         self._closed = False
-    
+
     def _create_pool(self) -> AsyncConnectionPool:
         """Create the httpcore connection pool with validated backend."""
         backend = ValidatedBackend(
             allow_private_ips=self._config.allow_private_ips,
             dns_timeout=self._config.default_timeout.connect,
         )
-        
+
         # Create SSL context with full verification
         ssl_context = ssl.create_default_context()
         ssl_context.check_hostname = True
         ssl_context.verify_mode = ssl.CERT_REQUIRED
-        
+
         return AsyncConnectionPool(
             network_backend=backend,
             ssl_context=ssl_context,
@@ -60,14 +60,14 @@ class HTTPTransport:
             http2=False,
             retries=0,  # We handle retries at a higher level if needed
         )
-    
+
     @property
     def pool(self) -> AsyncConnectionPool:
         """Get or create the connection pool."""
         if self._pool is None:
             self._pool = self._create_pool()
         return self._pool
-    
+
     def _build_request(
         self,
         method: str,
@@ -94,7 +94,7 @@ class HTTPTransport:
             if query_parts:
                 target = base_url.target.decode() + "?" + "&".join(query_parts)
                 url = str(base_url.copy_with(target=target.encode()))
-        
+
         # Prepare content
         content: bytes | Iterable[bytes] | None = None
         if json is not None:
@@ -115,7 +115,7 @@ class HTTPTransport:
                     headers["Content-Type"] = "application/x-www-form-urlencoded"
             else:
                 content = str(data).encode()
-        
+
         # Build timeout dict
         timeout_dict = {
             "connect": timeout.connect,
@@ -125,7 +125,13 @@ class HTTPTransport:
         }
         if timeout.total:
             timeout_dict["total"] = timeout.total
-        
+
+        # Ensure Host header is present (required by HTTP/1.1)
+        from httpcore import URL
+        parsed_url = URL(url)
+        if "host" not in {k.lower() for k in headers}:
+            headers["Host"] = parsed_url.host.decode()
+
         return Request(
             method=method.encode(),
             url=url,
@@ -133,7 +139,7 @@ class HTTPTransport:
             content=content or b"",
             extensions={"timeout": timeout_dict},
         )
-    
+
     async def request(
         self,
         method: str,
@@ -151,7 +157,7 @@ class HTTPTransport:
     ) -> Response:
         """
         Execute an HTTP request with optional redirect handling.
-        
+
         Args:
             method: HTTP method
             url: Request URL
@@ -164,24 +170,24 @@ class HTTPTransport:
             max_redirects: Maximum redirect count
             max_body_size: Maximum response body size
             stream: Whether to stream the response
-            
+
         Returns:
             httpcore Response
         """
         if self._closed:
             raise HTTPClientClosedError("HTTP client is closed")
-        
+
         timeout = timeout or self._config.default_timeout
         headers = headers or {}
         params = params or {}
-        
+
         redirect_count = 0
         current_url = url
         current_method = method
         current_headers = dict(headers)
         current_json = json
         current_data = data
-        
+
         while True:
             # Build and send request
             request = self._build_request(
@@ -193,7 +199,7 @@ class HTTPTransport:
                 data=current_data,
                 timeout=timeout,
             )
-            
+
             try:
                 response = await self.pool.handle_async_request(request)
             except Exception as e:
@@ -218,7 +224,7 @@ class HTTPTransport:
                 elif isinstance(e, PoolTimeout):
                     raise ConnectionTimeoutError(f"Pool timeout: {e}") from e
                 raise
-            
+
             # Check for redirect
             if (
                 follow_redirects
@@ -230,25 +236,24 @@ class HTTPTransport:
                     if k.lower() == b"location":
                         location = v.decode()
                         break
-                
+
                 if not location:
                     # No location header, return response as-is
                     return response
-                
+
                 # Resolve redirect URL
-                from httpcore import URL
-                next_url = URL(location).resolve(URL(current_url))
-                next_url_str = str(next_url)
-                
+                import urllib.parse
+                next_url_str = urllib.parse.urljoin(current_url, location)
+
                 # Prepare for next hop
                 redirect_count += 1
-                
+
                 # 301, 302, 303 -> convert to GET
                 if response.status in (301, 302, 303):
                     current_method = "GET"
                     current_json = None
                     current_data = None
-                
+
                 # Read and close current response to release connection
                 # Use limited read to avoid unbounded memory consumption
                 try:
@@ -256,12 +261,12 @@ class HTTPTransport:
                 except Exception:
                     pass
                 await response.aclose()
-                
+
                 current_url = next_url_str
                 continue
-            
+
             # Not a redirect or max redirects reached
-            if redirect_count >= max_redirects and response.status in (301, 302, 303, 307, 308):
+            if follow_redirects and redirect_count >= max_redirects and response.status in (301, 302, 303, 307, 308):
                 from flowengine.integrations.http.exceptions import MaxRedirectsExceededError
                 try:
                     await self._read_response_limited(response, max_body_size)
@@ -273,13 +278,13 @@ class HTTPTransport:
                     redirect_count=redirect_count,
                     max_redirects=max_redirects,
                 )
-            
+
             return response
-    
+
     async def _read_response_limited(self, response: Response, max_body_size: int) -> None:
         """Read response body with size limit to avoid unbounded memory consumption."""
         bytes_read = 0
-        async for chunk in response.aiter_bytes():
+        async for chunk in response.aiter_stream():
             bytes_read += len(chunk)
             if bytes_read > max_body_size:
                 break
@@ -291,13 +296,13 @@ class HTTPTransport:
             await self._pool.aclose()
             self._pool = None
         self._closed = True
-    
+
     async def __aenter__(self) -> HTTPTransport:
         return self
-    
+
     async def __aexit__(self, *args: Any) -> None:
         await self.aclose()
-    
+
     @property
     def is_closed(self) -> bool:
         return self._closed

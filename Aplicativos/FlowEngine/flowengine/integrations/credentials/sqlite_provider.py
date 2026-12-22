@@ -45,33 +45,33 @@ class _Environment:
     PRODUCTION = "production"
     TEST = "test"
     DEVELOPMENT = "development"
-    
+
     _value: str | None = None
-    
+
     @classmethod
     def get(cls) -> str:
         """Get the current environment (cached)."""
         if cls._value is None:
             cls._value = os.environ.get("FLOWENGINE_ENV", cls.PRODUCTION).lower()
         return cls._value
-    
+
     @classmethod
     def is_production(cls) -> bool:
         return cls.get() == cls.PRODUCTION
-    
+
     @classmethod
     def is_test(cls) -> bool:
         return cls.get() == cls.TEST
-    
+
     @classmethod
     def is_development(cls) -> bool:
         return cls.get() == cls.DEVELOPMENT
-    
+
     @classmethod
     def allows_test_mode(cls) -> bool:
         """Check if test mode (reduced Scrypt params) is allowed."""
         return cls.is_test() or cls.is_development()
-    
+
     @classmethod
     def reset(cls) -> None:
         """Reset cached value (for testing)."""
@@ -80,7 +80,7 @@ class _Environment:
 
 def _is_test_mode() -> bool:
     """Check if test mode is enabled (reads env var at call time).
-    
+
     Test mode allows reduced Scrypt parameters with warnings.
     Only permitted in test or development environments.
     In production, this always returns False and setting the env var is an error.
@@ -116,7 +116,7 @@ def _parse_positive_int(name: str, value: str, default: int, min_val: int = 1) -
 
 def _validate_scrypt_params(n: int, r: int, p: int, *, allow_reduced: bool) -> None:
     """Validate Scrypt parameters.
-    
+
     Args:
         n: CPU/memory cost parameter
         r: Block size parameter
@@ -125,7 +125,7 @@ def _validate_scrypt_params(n: int, r: int, p: int, *, allow_reduced: bool) -> N
                       If False (production), reject any non-default values.
     """
     global _SCRYPT_WARNINGS_EMITTED
-    
+
     # N validation
     if n <= 1:
         raise ValueError("SCRYPT_N must be > 1")
@@ -184,7 +184,7 @@ def _validate_scrypt_params(n: int, r: int, p: int, *, allow_reduced: bool) -> N
             UserWarning,
             stacklevel=3,
         )
-    
+
     if allow_reduced and (n < _SCRYPT_N_DEFAULT or r != _SCRYPT_R_DEFAULT or p != _SCRYPT_P_DEFAULT):
         _SCRYPT_WARNINGS_EMITTED = True
 
@@ -193,17 +193,17 @@ def _get_scrypt_params() -> tuple[int, int, int, str]:
     """Get validated Scrypt parameters based on runtime environment.
 
     Environment behavior (controlled by FLOWENGINE_ENV):
-    
+
     PRODUCTION (default):
       - FLOWENGINE_CREDENTIALS_TEST_MODE=1 is REJECTED
       - FLOWENGINE_SCRYPT_* env vars are IGNORED; production defaults used
       - If SCRYPT_* env vars set with non-default values, ValueError raised
-    
+
     TEST:
       - FLOWENGINE_CREDENTIALS_TEST_MODE=1 is ALLOWED (and implied)
       - SCRYPT_* env vars can override defaults with reduced parameters
       - Warnings emitted for non-production values
-    
+
     DEVELOPMENT:
       - FLOWENGINE_CREDENTIALS_TEST_MODE=1 is ALLOWED
       - SCRYPT_* env vars can override defaults with reduced parameters
@@ -260,7 +260,7 @@ def _get_kdf_params_json() -> str:
 
 def _make_aad(*parts: str) -> bytes:
     """Create Additional Authenticated Data from string parts.
-    
+
     Uses a delimiter that cannot appear in the parts (namespace/name are validated
     to only contain alphanumeric, underscore, hyphen).
     """
@@ -271,7 +271,7 @@ def _derive_wrapping_key(master_key: str, salt: bytes, n: int | None = None, r: 
     """Derive wrapping key from master key using Scrypt.
 
     This key is used to encrypt/decrypt the KEK (Key Encryption Key).
-    
+
     If n, r, p are provided, use them (for historical key decryption).
     Otherwise, use current runtime parameters.
     """
@@ -834,7 +834,7 @@ class SQLiteCredentialProvider(CredentialProvider):
     def rotate_key(self, new_master_key: str) -> int:
         """
         @deprecated Use migrate_master_key() for master key migration or rotate_kek() for KEK rotation.
-        
+
         This method now performs a full master key migration (re-wrapping all KEKs)
         and returns the highest key version.
         """

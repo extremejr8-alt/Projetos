@@ -35,7 +35,7 @@ from flowengine.integrations.http.stream import ValidatedStream
 class ValidatedBackend(AsyncNetworkBackend):
     """
     Custom httpcore network backend with DNS validation and IP pinning.
-    
+
     This backend:
     1. Receives the original hostname from httpcore
     2. Resolves all IPv4/IPv6 addresses
@@ -44,7 +44,7 @@ class ValidatedBackend(AsyncNetworkBackend):
     5. Connects directly to a validated IP (no second DNS resolution)
     6. Preserves original hostname for SNI and TLS verification
     """
-    
+
     def __init__(
         self,
         *,
@@ -55,7 +55,7 @@ class ValidatedBackend(AsyncNetworkBackend):
         self._allow_private_ips = allow_private_ips
         self._dns_timeout = dns_timeout
         self._socket_options = list(socket_options) if socket_options else []
-    
+
     async def connect_tcp(
         self,
         host: str,
@@ -66,17 +66,17 @@ class ValidatedBackend(AsyncNetworkBackend):
     ) -> AsyncNetworkStream:
         """
         Connect to host with DNS validation.
-        
+
         Args:
             host: Original hostname (e.g., "example.com")
             port: Port number
             timeout: Connection timeout
             local_address: Local bind address
             socket_options: Socket options from httpcore pool
-            
+
         Returns:
             AsyncNetworkStream connected to validated IP
-            
+
         Raises:
             SSRFBlockedError: If any resolved IP is private/internal
             ConnectionTimeoutError: If connection times out
@@ -92,18 +92,18 @@ class ValidatedBackend(AsyncNetworkBackend):
                 f"Unexpected error resolving {host}:{port}: {e}",
                 hostname=host,
             ) from e
-        
+
         ips = [ip for ip, _ in resolved]
-        
+
         # Step 2: Validate ALL IPs (reject entire set if any is forbidden)
         try:
             validated_ips = validate_ips(ips, allow_private=self._allow_private_ips)
         except SSRFBlockedError:
             raise
-        
+
         # Step 3: Try connecting to validated IPs with fallback
         last_error: Exception | None = None
-        
+
         for target_ip in validated_ips:
             try:
                 stream = await self._connect_to_ip(
@@ -119,7 +119,7 @@ class ValidatedBackend(AsyncNetworkBackend):
                 last_error = e
                 # Try next IP
                 continue
-        
+
         # All IPs failed
         if last_error:
             raise last_error
@@ -128,7 +128,7 @@ class ValidatedBackend(AsyncNetworkBackend):
             host=host,
             port=port,
         )
-    
+
     async def _connect_to_ip(
         self,
         *,
@@ -144,7 +144,7 @@ class ValidatedBackend(AsyncNetworkBackend):
         all_socket_options = list(self._socket_options)
         if socket_options:
             all_socket_options.extend(socket_options)
-        
+
         try:
             # Connect directly to IP (anyio accepts IP as remote_host)
             # Apply connection timeout using anyio's timeout mechanism
@@ -168,7 +168,7 @@ class ValidatedBackend(AsyncNetworkBackend):
                     remote_port=port,
                     local_host=local_address,
                 )
-            
+
             # Apply socket options after connection
             raw_socket = stream.extra(anyio.abc.SocketAttribute.raw_socket)
             if raw_socket:
@@ -178,10 +178,10 @@ class ValidatedBackend(AsyncNetworkBackend):
                     except Exception:
                         # Ignore socket option errors
                         pass
-            
+
             # Return wrapper preserving original hostname for SNI
             return ValidatedStream(stream, target_ip, original_host)
-            
+
         except TimeoutError as e:
             raise ConnectionTimeoutError(
                 f"Connection to {target_ip}:{port} timed out",
@@ -195,7 +195,7 @@ class ValidatedBackend(AsyncNetworkBackend):
                 host=target_ip,
                 port=port,
             ) from e
-    
+
     async def connect_unix_socket(
         self,
         path: str,
@@ -204,7 +204,7 @@ class ValidatedBackend(AsyncNetworkBackend):
     ) -> AsyncNetworkStream:
         # Not supported in this implementation
         raise NotImplementedError("Unix sockets not supported")
-    
+
     async def sleep(self, seconds: float) -> None:
         await anyio.sleep(seconds)
 
