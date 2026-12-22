@@ -672,20 +672,21 @@ class TestCoreNodesIntegration:
     """Integration tests for core nodes working together."""
 
     def test_all_core_nodes_registered(self):
-        """Test that all 6 core nodes can be registered."""
+        """Test that all 7 core nodes can be registered."""
         from flowengine.nodes.registry import NodeRegistry
 
         registry = NodeRegistry()
         register_core_nodes(registry)
 
         available = registry.list_available()
-        assert len(available) == 6
+        assert len(available) == 7
         assert "core.start" in available
         assert "core.end" in available
         assert "core.task" in available
         assert "core.condition" in available
         assert "core.delay" in available
         assert "core.transform" in available
+        assert "core.http" in available
 
     def test_workflow_with_all_core_nodes(self):
         """Test a workflow using all core node types."""
@@ -719,6 +720,11 @@ class TestCoreNodesIntegration:
             config:
               mappings:
                 result: "Processed: {{ variables.processed }}"
+          - id: http
+            type: core.http
+            config:
+              method: GET
+              url: "https://example.com"
           - id: end
             type: core.end
             config: {}
@@ -732,6 +738,8 @@ class TestCoreNodesIntegration:
           - from: delay
             to: transform
           - from: transform
+            to: http
+          - from: http
             to: end
         """
         workflow = load_workflow_from_content(yaml)
@@ -743,10 +751,10 @@ class TestCoreNodesIntegration:
         compatibility = registry.check_workflow_compatibility([n.type for n in workflow.nodes])
 
         assert compatibility["executable"] is True
-        assert len(compatibility["available_types"]) == 6
+        assert len(compatibility["available_types"]) == 7
 
     def test_core_nodes_schema_types_not_implemented(self):
-        """Test that the 4 schema-only types are known but not implemented."""
+        """Test that the 3 schema-only types are known but not implemented."""
         from flowengine.nodes.registry import get_node_registry
 
         register_core_nodes()
@@ -754,10 +762,12 @@ class TestCoreNodesIntegration:
 
         assert registry.is_known_type("core.parallel")
         assert registry.is_known_type("core.merge")
-        assert registry.is_known_type("core.http")
         assert registry.is_known_type("core.subworkflow")
 
         assert not registry.has_implementation("core.parallel")
         assert not registry.has_implementation("core.merge")
-        assert not registry.has_implementation("core.http")
         assert not registry.has_implementation("core.subworkflow")
+
+        # core.http is now implemented
+        assert registry.is_known_type("core.http")
+        assert registry.has_implementation("core.http")

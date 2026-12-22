@@ -6,6 +6,7 @@ from pathlib import Path
 
 from flowengine.config import Settings
 from flowengine.integrations.credentials import get_credential_provider
+from flowengine.integrations.http import HTTPClient, HTTPClientConfig
 from flowengine.monitoring import configure_logging
 from flowengine.nodes import register_core_nodes
 from flowengine.nodes.registry import get_node_registry
@@ -33,6 +34,7 @@ class Application:
         self.worker: "WorkflowWorker | None" = None  # Phase 1.7: worker instance for API integration
         self.plugin_manager: PluginManager | None = None
         self.credential_provider: "CredentialProvider | None" = None
+        self.http_client: HTTPClient | None = None
 
     @property
     def plugins(self) -> PluginManager | None:
@@ -43,6 +45,11 @@ class Application:
     def credentials(self) -> "CredentialProvider | None":
         """Credential provider instance."""
         return self.credential_provider
+
+    @property
+    def http(self) -> HTTPClient | None:
+        """HTTP client instance."""
+        return self.http_client
 
     def start(self) -> None:
         if self.state is LifecycleState.RUNNING:
@@ -71,6 +78,9 @@ class Application:
 
             # Initialize credential provider
             self._init_credentials()
+
+            # Initialize HTTP client
+            self._init_http_client()
 
             # Register core node implementations before plugins
             registry = register_core_nodes(get_node_registry())
@@ -139,6 +149,31 @@ class Application:
             self.logger.warning("Credential provider initialization failed: %s", e)
             self.credential_provider = None
 
+    def _init_http_client(self) -> None:
+        """Initialize HTTP client with SSRF protection and credential integration."""
+        assert self.settings is not None
+        try:
+            # Get SSRF config from settings (admin-only, defaults to secure)
+            allow_private_ips = getattr(self.settings, 'http', None)
+            if allow_private_ips and hasattr(allow_private_ips, 'allow_private_ips'):
+                allow_private = allow_private_ips.allow_private_ips
+            else:
+                allow_private = False  # Secure default
+
+            http_config = HTTPClientConfig(
+                allow_private_ips=allow_private,
+                max_connections=getattr(allow_private_ips, 'max_connections', 100) if allow_private_ips else 100,
+                max_keepalive_connections=getattr(allow_private_ips, 'max_keepalive_connections', 20) if allow_private_ips else 20,
+            )
+            self.http_client = HTTPClient(
+                config=http_config,
+                credential_provider=self.credential_provider,
+            )
+            self.logger.info("HTTP client initialized with SSRF protection (allow_private_ips=%s)", allow_private)
+        except Exception as e:
+            self.logger.warning("HTTP client initialization failed: %s", e)
+            self.http_client = None
+
     def _init_plugins(self, registry: Any) -> None:
         """Initialize PluginManager, discover plugins, apply config, and load enabled ones."""
         assert self.settings is not None
@@ -173,9 +208,51 @@ class Application:
         self.state = LifecycleState.STOPPING
         database = self.database
         plugin_manager = self.plugin_manager
+        http_client = self.http_client
         self.database = None
         self.plugin_manager = None
+        self.http_client = None
         try:
+            if http_client is not None and not http_client.is_closed:
+                try:
+                    import asyncio
+                    # Try to get the current event loop
+                    try:
+                        loop = asyncio.get_event_loop()
+                    except RuntimeError:
+                        # No current event loop, create a new one
+                        loop = asyncio.new_event_loop()
+                        asyncio.set_event_loop(loop)
+                    
+                    if loop.is_running():
+                        # Event loop is running (e.g., in TestClient lifespan or uvicorn)
+                        # Schedule the close on the running loop and wait for it
+                        # But don't wait too long - the loop might be shutting down
+                        import concurrent.futures
+                        try:
+                            future = asyncio.run_coroutine_threadsafe(http_client.aclose(), loop)
+                            # Wait with short timeout - the loop might be busy shutting down
+                            future.result(timeout=3.0)
+                        except concurrent.futures.TimeoutError:
+                            # If we timeout, the close was scheduled but we can't wait
+                            # The HTTP client will close when the loop finishes
+                            self.logger.warning("HTTP client close scheduled but timed out waiting (loop may be shutting down)")
+                        except RuntimeError as e:
+                            # Loop might be closed already
+                            self.logger.warning("HTTP client close failed: %s", e)
+                    else:
+                        # Event loop is not running, we can use run_until_complete
+                        loop.run_until_complete(http_client.aclose())
+                        try:
+                            loop.close()
+                        except Exception:
+                            pass
+                        try:
+                            asyncio.set_event_loop(None)
+                        except Exception:
+                            pass
+                except Exception:
+                    self.logger.exception("Erro ao fechar HTTP client")
             if plugin_manager is not None:
                 try:
                     plugin_manager.shutdown_all()

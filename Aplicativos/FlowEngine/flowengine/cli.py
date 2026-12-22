@@ -109,6 +109,8 @@ def _cmd_validate(args: argparse.Namespace) -> int:
 
 
 def _cmd_run(args: argparse.Namespace) -> int:
+    from flowengine.core import Application
+
     settings = _load_settings(args.config, args.base_dir)
     if not settings.execution.enabled:
         print(
@@ -128,93 +130,100 @@ def _cmd_run(args: argparse.Namespace) -> int:
         print("Invalid JSON input: root value must be a JSON object", file=sys.stderr)
         return 1
 
-    register_core_nodes()
-    base_dir = Path(args.base_dir).resolve() if args.base_dir else None
+    # Initialize Application to get HTTP client with credentials
+    app = Application(args.config, base_dir=args.base_dir)
+    app.start()
+
     try:
-        wf_path = _resolve_safe_workflow_path(args.workflow, base_dir=base_dir)
-        workflow = load_workflow_from_file(wf_path, base_dir=base_dir)
-    except (WorkflowError, ValueError, OSError) as exc:
-        print(f"Failed to load workflow: {exc}", file=sys.stderr)
-        return 1
+        register_core_nodes()
+        base_dir = Path(args.base_dir).resolve() if args.base_dir else None
+        try:
+            wf_path = _resolve_safe_workflow_path(args.workflow, base_dir=base_dir)
+            workflow = load_workflow_from_file(wf_path, base_dir=base_dir)
+        except (WorkflowError, ValueError, OSError) as exc:
+            print(f"Failed to load workflow: {exc}", file=sys.stderr)
+            return 1
 
-    validator = WorkflowValidator(check_implementations=True)
-    val_result = validator.validate(workflow)
-    registry = get_node_registry()
-    compat = registry.check_workflow_compatibility([n.type for n in workflow.nodes])
+        validator = WorkflowValidator(check_implementations=True)
+        val_result = validator.validate(workflow)
+        registry = get_node_registry()
+        compat = registry.check_workflow_compatibility([n.type for n in workflow.nodes])
 
-    if not val_result.valid:
-        for err in val_result.errors:
-            print(f"Validation error: {err}", file=sys.stderr)
-        return 1
-    if compat["missing_implementations"]:
-        print(
-            f"Cannot execute workflow with unimplemented node types: "
-            f"{', '.join(sorted(set(compat['missing_implementations'])))}",
-            file=sys.stderr,
-        )
-        return 1
+        if not val_result.valid:
+            for err in val_result.errors:
+                print(f"Validation error: {err}", file=sys.stderr)
+            return 1
+        if compat["missing_implementations"]:
+            print(
+                f"Cannot execute workflow with unimplemented node types: "
+                f"{', '.join(sorted(set(compat['missing_implementations'])))}",
+                file=sys.stderr,
+            )
+            return 1
 
-    yaml_text = wf_path.read_text(encoding="utf-8")
-    db_path = Path(args.db).resolve() if args.db else settings.database_path
-    with DatabaseManager(
-        db_path,
-        timeout_seconds=settings.storage.timeout_seconds,
-        wal_enabled=settings.storage.wal_enabled,
-    ) as db:
-        repo = db.repositories
-        assert repo is not None
-        if repo.get_workflow(workflow.id) is None:
-            repo.create_workflow(workflow.name, yaml_text, workflow.metadata.description, workflow_id=workflow.id)
-        else:
-            repo.update_workflow(workflow.id, definition_yaml=yaml_text, name=workflow.name)
-
-        exec_row = repo.create_execution(workflow.id, trigger_type="cli", input_data=input_data)
-        execution_id = exec_row["id"]
-        repo.enqueue(
-            execution_id,
-            "execute_workflow",
-            {"workflow_yaml": yaml_text, "input_data": input_data},
-            idempotency_key=f"cli-run-{execution_id}-{uuid4().hex[:8]}",
-            max_attempts=settings.execution.retry.max_attempts,
-        )
-
-        print("Execution started")
-        worker = WorkflowWorker(
-            db=db,
-            engine=WorkflowEngine(),
-            settings=WorkerSettings(
-                worker_id="cli-worker",
-                max_concurrent=1,
-                poll_interval=0.1,
-                initial_delay=settings.execution.retry.initial_delay_seconds,
-                max_delay=settings.execution.retry.max_delay_seconds,
-            ),
-        )
-        worker.process_once()
-
-        final_exec = repo.get_execution(execution_id)
-        steps = repo.list_steps(execution_id)
-        total = len(steps)
-        for idx, step in enumerate(steps, start=1):
-            out_obj = step.get("output_data") or {}
-            display_status = "skipped" if isinstance(out_obj, dict) and out_obj.get("skipped") else step["status"]
-            print(f"[{idx}/{total}] {step['node_id']} ({step['node_type']})  {display_status}")
-
-        duration = _format_duration(final_exec.get("started_at"), final_exec.get("finished_at"))
-        status = final_exec["status"] if final_exec else "failed"
-        print(f"\nExecution {status}.")
-        print(f"Execution ID: {execution_id}")
-        print(f"Duration: {duration}")
-        if final_exec and final_exec.get("output_data"):
-            out_data = final_exec["output_data"]
-            if isinstance(out_data, str):
-                out_data = _redact_obj(json.loads(out_data))
+        yaml_text = wf_path.read_text(encoding="utf-8")
+        db_path = Path(args.db).resolve() if args.db else settings.database_path
+        with DatabaseManager(
+            db_path,
+            timeout_seconds=settings.storage.timeout_seconds,
+            wal_enabled=settings.storage.wal_enabled,
+        ) as db:
+            repo = db.repositories
+            assert repo is not None
+            if repo.get_workflow(workflow.id) is None:
+                repo.create_workflow(workflow.name, yaml_text, workflow.metadata.description, workflow_id=workflow.id)
             else:
-                out_data = _redact_obj(out_data)
-            print(f"Outputs: {json.dumps(out_data, ensure_ascii=False)}")
-        if final_exec and final_exec.get("error"):
-            print(f"Error: {redact(final_exec['error'])}", file=sys.stderr)
-        return 0 if status == "completed" else 1
+                repo.update_workflow(workflow.id, definition_yaml=yaml_text, name=workflow.name)
+
+            exec_row = repo.create_execution(workflow.id, trigger_type="cli", input_data=input_data)
+            execution_id = exec_row["id"]
+            repo.enqueue(
+                execution_id,
+                "execute_workflow",
+                {"workflow_yaml": yaml_text, "input_data": input_data},
+                idempotency_key=f"cli-run-{execution_id}-{uuid4().hex[:8]}",
+                max_attempts=settings.execution.retry.max_attempts,
+            )
+
+            print("Execution started")
+            worker = WorkflowWorker(
+                db=db,
+                engine=WorkflowEngine(http_client=app.http),
+                settings=WorkerSettings(
+                    worker_id="cli-worker",
+                    max_concurrent=1,
+                    poll_interval=0.1,
+                    initial_delay=settings.execution.retry.initial_delay_seconds,
+                    max_delay=settings.execution.retry.max_delay_seconds,
+                ),
+            )
+            worker.process_once()
+
+            final_exec = repo.get_execution(execution_id)
+            steps = repo.list_steps(execution_id)
+            total = len(steps)
+            for idx, step in enumerate(steps, start=1):
+                out_obj = step.get("output_data") or {}
+                display_status = "skipped" if isinstance(out_obj, dict) and out_obj.get("skipped") else step["status"]
+                print(f"[{idx}/{total}] {step['node_id']} ({step['node_type']})  {display_status}")
+
+            duration = _format_duration(final_exec.get("started_at"), final_exec.get("finished_at"))
+            status = final_exec["status"] if final_exec else "failed"
+            print(f"\nExecution {status}.")
+            print(f"Execution ID: {execution_id}")
+            print(f"Duration: {duration}")
+            if final_exec and final_exec.get("output_data"):
+                out_data = final_exec["output_data"]
+                if isinstance(out_data, str):
+                    out_data = _redact_obj(json.loads(out_data))
+                else:
+                    out_data = _redact_obj(out_data)
+                print(f"Outputs: {json.dumps(out_data, ensure_ascii=False)}")
+            if final_exec and final_exec.get("error"):
+                print(f"Error: {redact(final_exec['error'])}", file=sys.stderr)
+            return 0 if status == "completed" else 1
+    finally:
+        app.stop()
 
 
 def _cmd_executions_list(args: argparse.Namespace) -> int:

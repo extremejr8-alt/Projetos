@@ -391,7 +391,7 @@ class TestGlobalRegistry:
         # Register core nodes
         register_core_nodes(registry)
 
-        # All 6 core nodes should be available
+        # All 7 core nodes should be available
         available = registry.list_available()
         assert "core.start" in available
         assert "core.end" in available
@@ -399,10 +399,11 @@ class TestGlobalRegistry:
         assert "core.condition" in available
         assert "core.delay" in available
         assert "core.transform" in available
-        assert len(available) == 6
+        assert "core.http" in available
+        assert len(available) == 7
 
-        # But the other 4 schema types are still missing implementations
+        # But the other 3 schema types are still missing implementations
         known = registry.list_known()
         assert len(known) == 10
         missing = set(known) - set(available)
-        assert missing == {"core.parallel", "core.merge", "core.http", "core.subworkflow"}
+        assert missing == {"core.parallel", "core.merge", "core.subworkflow"}

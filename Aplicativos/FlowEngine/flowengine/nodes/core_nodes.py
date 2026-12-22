@@ -7,6 +7,7 @@ from typing import Any
 
 from pydantic import Field
 
+from flowengine.integrations.http import HTTPClient, TimeoutConfig
 from flowengine.nodes.interface import (
     NodeConfig,
     NodeExecutionResult,
@@ -66,6 +67,22 @@ class TransformNodeConfig(NodeConfig):
     # Mapping of output variable names to expressions
     # Expressions are safe, limited template strings: {{ variable }} or {{ variable.path }}
     mappings: dict[str, str] = {}
+
+
+class HTTPNodeConfig(NodeConfig):
+    """Configuration for core.http node."""
+
+    method: str = Field(default="GET", pattern=r"^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$")
+    url: str = Field(min_length=1, max_length=2048)
+    headers: dict[str, str] = Field(default_factory=dict)
+    query_params: dict[str, Any] = Field(default_factory=dict)
+    json: Any = None
+    data: Any = None
+    timeout: dict[str, float] = Field(default_factory=dict)
+    credential_ref: str | None = None
+    follow_redirects: bool = True
+    max_redirects: int = Field(default=10, ge=0, le=50)
+    max_body_size: int = Field(default=10_485_760, ge=1024, le=104_857_600)
 
 
 # =============================================================================
@@ -768,6 +785,121 @@ class TransformNode(NodeInterface):
             return self.format_error(e, "core.transform")
 
 
+class HTTPNode(NodeInterface):
+    """
+    HTTP request node.
+
+    Executes HTTP requests with SSRF protection, TLS verification,
+    credential-based authentication, and configurable timeouts/limits.
+    """
+
+    @property
+    def metadata(self) -> NodeMetadata:
+        return NodeMetadata(
+            type="core.http",
+            name="HTTP Request",
+            description="Execute HTTP requests with security controls",
+            version="1",
+            category="core",
+            tags=["http", "api", "request", "integration"],
+        )
+
+    @property
+    def config_schema(self) -> type[NodeConfig]:
+        return HTTPNodeConfig
+
+    @property
+    def inputs(self) -> list[NodeInput]:
+        return [
+            NodeInput(name="input_data", type="object", description="Input data (available for template substitution)", required=False),
+        ]
+
+    @property
+    def outputs(self) -> list[NodeOutput]:
+        return [
+            NodeOutput(name="status_code", type="integer", description="HTTP response status code"),
+            NodeOutput(name="headers", type="object", description="Response headers as key-value pairs"),
+            NodeOutput(name="body", type="any", description="Response body (parsed JSON, text, or raw bytes)"),
+            NodeOutput(name="elapsed_ms", type="integer", description="Total request duration in milliseconds"),
+            NodeOutput(name="request_id", type="string", description="Unique request identifier"),
+            NodeOutput(name="final_url", type="string", description="Final URL after redirects"),
+            NodeOutput(name="redirect_count", type="integer", description="Number of redirects followed"),
+        ]
+
+    def validate_config(self, config: dict[str, Any]) -> NodeConfig:
+        validated = HTTPNodeConfig(**config)
+        return validated
+
+    def _get_http_client(self, context: ExecutionContext) -> HTTPClient | None:
+        """Get HTTP client from context metadata (injected by runtime)."""
+        # The HTTP client is injected into context metadata by the runtime
+        return context.get_metadata("_http_client")
+
+    def _build_timeout_config(self, timeout_dict: dict[str, float]) -> TimeoutConfig:
+        """Build TimeoutConfig from dictionary."""
+        return TimeoutConfig(
+            connect=timeout_dict.get("connect", 10.0),
+            read=timeout_dict.get("read", 30.0),
+            write=timeout_dict.get("write", 30.0),
+            pool=timeout_dict.get("pool", 10.0),
+            total=timeout_dict.get("total"),
+        )
+
+    async def execute_async(
+        self,
+        config: HTTPNodeConfig,
+        inputs: dict[str, Any],
+        context: ExecutionContext,
+    ) -> NodeExecutionResult:
+        try:
+            # Get HTTP client from context
+            http_client = self._get_http_client(context)
+            if http_client is None:
+                return NodeExecutionResult(
+                    status="failed",
+                    output_data={},
+                    error="HTTP client not available. Ensure FlowEngine is started with HTTP support.",
+                )
+
+            # Build timeout config
+            timeout = self._build_timeout_config(config.timeout)
+
+            # Execute HTTP request
+            response = await http_client.request(
+                method=config.method,
+                url=config.url,
+                headers=config.headers,
+                params=config.query_params,
+                json=config.json,
+                data=config.data,
+                timeout=timeout,
+                credential_ref=config.credential_ref,
+                follow_redirects=config.follow_redirects,
+                max_redirects=config.max_redirects,
+                max_body_size=config.max_body_size,
+                stream=False,
+            )
+
+            # Build output
+            output_data = {
+                "status_code": response.status_code,
+                "headers": response.headers,
+                "body": response.body,
+                "elapsed_ms": response.elapsed_ms,
+                "request_id": response.request_id,
+                "final_url": response.final_url,
+                "redirect_count": response.redirect_count,
+            }
+
+            return NodeExecutionResult(
+                status="completed",
+                output_data=output_data,
+            )
+
+        except Exception as e:
+            return self.format_error(e, "core.http")
+
+
 # =============================================================================
 # Node Factory
 # =============================================================================
@@ -781,6 +913,7 @@ def create_core_nodes() -> list[NodeInterface]:
         ConditionNode(),
         DelayNode(),
         TransformNode(),
+        HTTPNode(),
     ]
 
 

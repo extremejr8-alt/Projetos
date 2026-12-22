@@ -250,15 +250,15 @@ def test_loader_validator_registry_no_implementations():
 
     assert result.valid is True  # Structurally valid
     missing = [w for w in result.warnings if "no executable implementation" in w]
-    assert len(missing) == 4  # parallel, merge, http, subworkflow
+    assert len(missing) == 3  # parallel, merge, subworkflow (http is now implemented)
 
     # Registry check
     registry = get_node_registry()
     compatibility = registry.check_workflow_compatibility([n.type for n in workflow.nodes])
 
     assert compatibility["executable"] is False
-    assert set(compatibility["missing_implementations"]) == {"core.parallel", "core.merge", "core.http", "core.subworkflow"}
-    assert compatibility["available_types"] == ["core.start", "core.end"]
+    assert set(compatibility["missing_implementations"]) == {"core.parallel", "core.merge", "core.subworkflow"}
+    assert set(compatibility["available_types"]) == {"core.start", "core.end", "core.http"}
 
 
 def test_validator_without_registry_check():
@@ -311,8 +311,8 @@ def test_schema_endpoint_includes_implementation_info():
     missing = sorted(set(known_types) - set(available_types))
 
     assert len(known_types) == 10
-    assert len(available_types) == 6
-    assert missing == ["core.http", "core.merge", "core.parallel", "core.subworkflow"]
+    assert len(available_types) == 7
+    assert missing == ["core.merge", "core.parallel", "core.subworkflow"]
 
 
 def test_workflow_with_condition_branching():

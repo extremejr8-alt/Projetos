@@ -1145,27 +1145,27 @@ version: "1"
 nodes:
   - id: start
     type: core.start
-  - id: http
-    type: core.http
+  - id: parallel
+    type: core.parallel
   - id: end
     type: core.end
 connections:
   - from: start
-    to: http
-  - from: http
+    to: parallel
+  - from: parallel
     to: end
 """
     wf_file = _write_yaml(tmp_path, "unimpl.yaml", unimpl_yaml)
     rc_val = cli_main(["validate", str(wf_file)])
     out_val = capsys.readouterr().out
     assert rc_val == 0
-    assert "Unimplemented node types: core.http" in out_val
+    assert "Unimplemented node types: core.parallel" in out_val
 
     monkeypatch.setenv("FLOWENGINE_EXECUTION_ENABLED", "true")
     rc_run = cli_main(["--db", str(tmp_path / "cli.db"), "run", str(wf_file)])
     err_run = capsys.readouterr().err
     assert rc_run == 1
-    assert "unimplemented node types: core.http" in err_run
+    assert "unimplemented node types: core.parallel" in err_run
 
 
 def test_22_cli_run_disabled_by_default(tmp_path: Path, monkeypatch, capsys):
