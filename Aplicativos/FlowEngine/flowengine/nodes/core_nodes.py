@@ -69,6 +69,9 @@ class TransformNodeConfig(NodeConfig):
     mappings: dict[str, str] = {}
 
 
+from flowengine.integrations.retry import RetryPolicy
+
+
 class HTTPNodeConfig(NodeConfig):
     """Configuration for core.http node."""
 
@@ -83,6 +86,7 @@ class HTTPNodeConfig(NodeConfig):
     follow_redirects: bool = True
     max_redirects: int = Field(default=10, ge=0, le=50)
     max_body_size: int = Field(default=10_485_760, ge=1024, le=104_857_600)
+    retry: RetryPolicy | None = Field(default=None, description="Optional retry policy")
 
 
 # =============================================================================
@@ -863,21 +867,55 @@ class HTTPNode(NodeInterface):
             # Build timeout config
             timeout = self._build_timeout_config(config.timeout)
 
-            # Execute HTTP request
-            response = await http_client.request(
-                method=config.method,
-                url=config.url,
-                headers=config.headers,
-                params=config.query_params,
-                json=config.json,
-                data=config.data,
-                timeout=timeout,
-                credential_ref=config.credential_ref,
-                follow_redirects=config.follow_redirects,
-                max_redirects=config.max_redirects,
-                max_body_size=config.max_body_size,
-                stream=False,
-            )
+            # Prepare request parameters
+            request_params = {
+                "method": config.method,
+                "url": config.url,
+                "headers": config.headers,
+                "params": config.query_params,
+                "json": config.json,
+                "data": config.data,
+                "timeout": timeout,
+                "credential_ref": config.credential_ref,
+                "follow_redirects": config.follow_redirects,
+                "max_redirects": config.max_redirects,
+                "max_body_size": config.max_body_size,
+                "stream": False,
+            }
+
+            # Execute with or without retry
+            if config.retry is not None:
+                from flowengine.integrations.retry import execute_with_retry, RetryExhaustedError
+
+                async def _do_request() -> Any:
+                    return await http_client.request(**request_params)
+
+                try:
+                    response = await execute_with_retry(_do_request, config.retry)
+                except RetryExhaustedError as e:
+                    # Convert retry exhaustion to a failed result with details
+                    if e.last_response is not None:
+                        resp = e.last_response
+                        output_data = {
+                            "status_code": resp.status_code,
+                            "headers": resp.headers,
+                            "body": resp.body,
+                            "elapsed_ms": resp.elapsed_ms,
+                            "request_id": resp.request_id,
+                            "final_url": resp.final_url,
+                            "redirect_count": resp.redirect_count,
+                            "retry_attempts": e.attempts,
+                            "retry_exhausted": True,
+                        }
+                        return NodeExecutionResult(
+                            status="failed",
+                            output_data=output_data,
+                            error=f"Retry exhausted after {e.attempts} attempts. Last response: HTTP {resp.status_code}",
+                        )
+                    else:
+                        raise
+            else:
+                response = await http_client.request(**request_params)
 
             # Build output
             output_data = {
