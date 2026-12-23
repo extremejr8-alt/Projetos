@@ -3,6 +3,9 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any
+import hashlib
+import hmac
+import json as _json
 import secrets
 
 import yaml
@@ -606,11 +609,12 @@ def create_app(application: Application | None = None) -> FastAPI:
             )
 
         # Persist with deduplication (atomic via EventRepositories)
-        # Obtain repositories from app state (same pattern as other endpoints)
-        if app_state.database is None or app_state.database.repositories is None:
+        if app_state.database is None or app_state.database.connection is None:
             raise HTTPException(status_code=503, detail="Persistence unavailable")
 
-        repos: EventRepositories = app_state.database.repositories
+        from flowengine.events.repositories import EventRepositories
+        repos = EventRepositories(app_state.database.connection)
+        repos.initialize()
         persisted_id = repos.persist(event, deduplicate=True)
 
         # Mark as processing and dispatch to handlers
@@ -641,6 +645,179 @@ def create_app(application: Application | None = None) -> FastAPI:
             "status": "accepted",
             "detail": "Event persisted; dispatch pending or failed",
         }
+
+    # WAHA Webhook Receiver (Phase 1.9.4.1)
+    @api.post("/api/v1/webhooks/waha", status_code=202)
+    async def receive_waha_webhook(
+        *,
+        request: Request,
+        x_waha_signature: str | None = Header(default=None, alias="X-Waha-Signature"),
+    ):
+        """Receive a WAHA webhook event with HMAC-SHA512 signature verification.
+
+        - Validates Content-Type (application/json expected).
+        - Validates payload size via Content-Length header (max 1 MiB).
+        - Verifies HMAC-SHA512 signature on raw request bytes using secret from CredentialProvider.
+        - Rejects missing or invalid signatures with 401.
+        - Parses and validates WAHA envelope (event, session, payload).
+        - Normalizes to NormalizedEvent contract with source="waha".
+        - Persists with deduplication via EventRepositories (composite key: source + event_id).
+        - Returns 202 for both new and duplicate events.
+        """
+        # Validate Content-Type
+        content_type = request.headers.get("Content-Type", "")
+        if not content_type.startswith("application/json"):
+            raise HTTPException(
+                status_code=415,
+                detail=f"Unsupported Content-Type: {content_type}. Expected application/json",
+            )
+
+        # Read body as bytes
+        body = await request.body()
+
+        # Validate payload size via Content-Length header (fallback to body size)
+        content_length = request.headers.get("Content-Length")
+        max_payload_size = 1048576  # 1 MiB
+        if content_length:
+            try:
+                cl = int(content_length)
+                if cl > max_payload_size or cl < 0:
+                    raise HTTPException(
+                        status_code=413,
+                        detail="Payload exceeds maximum size of 1 MiB",
+                    )
+            except ValueError:
+                pass
+
+        # If body larger than Content-Length suggests, still check
+        if len(body) > max_payload_size:
+            raise HTTPException(
+                status_code=413,
+                detail="Payload exceeds maximum size of 1 MiB",
+            )
+
+        # Verify HMAC-SHA512 signature
+        if app_state.credential_provider is None:
+            raise HTTPException(status_code=503, detail="Credential provider unavailable")
+
+        try:
+            # Get webhook secret from CredentialProvider (namespace="waha", name="webhook")
+            from flowengine.integrations.credentials import CredentialRef
+            waha_secret_ref = CredentialRef(namespace="waha", name="webhook")
+            if not app_state.credential_provider.validate_ref(waha_secret_ref):
+                raise HTTPException(status_code=503, detail="WAHA webhook secret not configured")
+            secret_value = app_state.credential_provider.get(waha_secret_ref)
+            # Expect secret value to have a "secret" key containing the HMAC key
+            webhook_secret = secret_value.value.get("secret")
+            if not webhook_secret:
+                raise HTTPException(status_code=503, detail="WAHA webhook secret missing 'secret' field")
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail="Failed to retrieve WAHA webhook secret") from exc
+
+        # Verify signature if provided
+        if x_waha_signature is None:
+            raise HTTPException(status_code=401, detail="Missing X-Waha-Signature header")
+
+        # Compute expected HMAC-SHA512 signature on raw body
+        expected_signature = hmac.new(
+            webhook_secret.encode("utf-8"),
+            body,
+            hashlib.sha512,
+        ).hexdigest()
+
+        # Constant-time comparison
+        if not secrets.compare_digest(x_waha_signature, expected_signature):
+            raise HTTPException(status_code=401, detail="Invalid signature")
+
+        # Parse JSON payload
+        try:
+            raw_payload = _json.loads(body)
+        except _json.JSONDecodeError as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid JSON payload: {exc}") from exc
+
+        # Validate WAHA envelope structure
+        if not isinstance(raw_payload, dict):
+            raise HTTPException(status_code=400, detail="WAHA webhook payload must be a JSON object")
+
+        # Required fields: event, session, payload
+        waha_event = raw_payload.get("event")
+        waha_session = raw_payload.get("session")
+        waha_payload = raw_payload.get("payload")
+
+        if not waha_event or not isinstance(waha_event, str):
+            raise HTTPException(status_code=400, detail="Missing or invalid 'event' field")
+        if not waha_session or not isinstance(waha_session, str):
+            raise HTTPException(status_code=400, detail="Missing or invalid 'session' field")
+        if waha_payload is None:
+            raise HTTPException(status_code=400, detail="Missing 'payload' field")
+
+        # Map WAHA event to NormalizedEvent event_type
+        event_type_mapping = {
+            "message": "message.received",
+            "message.sent": "message.sent",
+            "message.ack": "message.ack",
+            "chat.updated": "chat.updated",
+            "contact.updated": "contact.updated",
+            "presence.update": "presence.update",
+            "session.status": "session.status",
+        }
+        event_type = event_type_mapping.get(waha_event, f"waha.{waha_event}")
+
+        # Use WAHA's message ID or generate deterministic one for deduplication
+        # WAHA payload typically contains an 'id' or 'message_id' field for messages
+        event_id = None
+        if isinstance(waha_payload, dict):
+            event_id = waha_payload.get("id") or waha_payload.get("message_id")
+        if not event_id:
+            # Deterministic fallback: SHA-256 of canonical JSON (session + event_type + payload)
+            # Two identical events in the same session will produce the same event_id (deduplicated).
+            # Two identical events in DIFFERENT sessions will produce DIFFERENT event_ids (both stored).
+            canonical = _json.dumps({
+                "session": waha_session,
+                "event": waha_event,
+                "payload": waha_payload,
+            }, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+            event_id = "det-" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:32]
+
+        # Build normalized event
+        from flowengine.events.models import NormalizedEvent
+        from datetime import datetime, timezone
+
+        received_at = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+        event = NormalizedEvent(
+            event_id=event_id,
+            source="waha",
+            event_type=event_type,
+            received_at=received_at,
+            payload=waha_payload if isinstance(waha_payload, dict) else {"raw": waha_payload},
+            metadata={
+                "waha_event": waha_event,
+                "waha_session": waha_session,
+            },
+            correlation_id=waha_session,  # Use session as correlation ID
+        )
+
+        # Persist with deduplication (atomic via EventRepositories) - include session for per-session dedup
+        if app_state.database is None or app_state.database.connection is None:
+            raise HTTPException(status_code=503, detail="Persistence unavailable")
+
+        from flowengine.events.repositories import EventRepositories
+        repos = EventRepositories(app_state.database.connection)
+        repos.initialize()
+        persisted_id = repos.persist(event, deduplicate=True, session=waha_session)
+
+        return {
+            "event_id": persisted_id,
+            "status": "accepted",
+            "source": "waha",
+            "event_type": event_type,
+            "waha_event": waha_event,
+            "waha_session": waha_session,
+        }
+
     def worker_status():
         """Get worker status and metrics if worker is running."""
         if app_state.worker is None:

@@ -23,7 +23,7 @@ from flowengine.events.models import NormalizedEvent, mask_sensitive_event
 
 INITIAL_SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS events (
-    event_id      TEXT PRIMARY KEY,
+    event_id      TEXT NOT NULL,
     source        TEXT NOT NULL,
     event_type    TEXT NOT NULL,
     received_at   TEXT NOT NULL,
@@ -32,19 +32,23 @@ CREATE TABLE IF NOT EXISTS events (
     correlation_id TEXT,      -- NULL if not established
     status        TEXT NOT NULL DEFAULT 'received',
     created_at    TEXT NOT NULL,
-    processed_at  TEXT       -- NULL until transitioned away from 'received'
+    processed_at  TEXT,      -- NULL until transitioned away from 'received'
+    session       TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (event_id, session)
 );
 
 CREATE TABLE IF NOT EXISTS events_dedup (
     source        TEXT NOT NULL,
+    session       TEXT NOT NULL DEFAULT '',
     event_id      TEXT NOT NULL,
     received_at   TEXT NOT NULL,
-    PRIMARY KEY (source, event_id)
+    PRIMARY KEY (source, session, event_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_events_status ON events(status);
 CREATE INDEX IF NOT EXISTS idx_events_source ON events(source);
 CREATE INDEX IF NOT EXISTS idx_events_type ON events(event_type);
+CREATE INDEX IF NOT EXISTS idx_events_session ON events(session);
 CREATE INDEX IF NOT EXISTS idx_events_dedup_source ON events_dedup(source);
 """
 
@@ -68,62 +72,67 @@ class EventRepositories:
 
     # -- Insert / persist --
 
-    def persist(self, event: NormalizedEvent, *, deduplicate: bool = True) -> str:
+    def persist(self, event: NormalizedEvent, *, deduplicate: bool = True, session: str = "") -> str:
         """Persist an event. Returns the event_id.
 
         If *deduplicate* is True, the operation is atomic with respect to
-        the events_dedup table: a duplicate (source, event_id) pair is
+        the events_dedup table: a duplicate (source, session, event_id) triple is
         silently ignored and the existing event_id is returned.
+
+        The *session* parameter enables per-session deduplication (e.g., WAHA webhooks).
+        For sources that don't use sessions, pass empty string (default) to maintain
+        backward compatibility with the original (source, event_id) deduplication.
         """
         import json
 
-        # Check for duplicate (atomic, within the same transaction)
-        if deduplicate:
-            with self.db:
+        with self.db:
+            # Check for duplicate (atomic, within the same transaction)
+            if deduplicate:
                 existing = self.db.execute(
-                    "SELECT event_id FROM events_dedup WHERE source=? AND event_id=?",
-                    (event.source, event.event_id),
+                    "SELECT event_id FROM events_dedup WHERE source=? AND session=? AND event_id=?",
+                    (event.source, session, event.event_id),
                 ).fetchone()
                 if existing is not None:
                     return existing["event_id"]
 
-        now_utc = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
-        payload_json = json.dumps(event.to_dict()) if event.payload is not None else None
-        # Actually, serialize more simply:
-        payload_json = (
-            json.dumps(event.payload, ensure_ascii=False, sort_keys=True)
-            if event.payload is not None
-            else None
-        )
-        metadata_json = (
-            json.dumps(event.metadata, ensure_ascii=False, sort_keys=True)
-            if event.metadata is not None
-            else None
-        )
-
-        self.db.execute(
-            "INSERT INTO events "
-            "(event_id, source, event_type, received_at, payload, metadata, correlation_id, status, created_at) "
-            "VALUES (?,?,?,?,?,?,?,'received',?)",
-            (
-                event.event_id,
-                event.source,
-                event.event_type,
-                event.received_at,
-                payload_json,
-                metadata_json,
-                event.correlation_id,
-                now_utc,
-            ),
-        )
-
-        if deduplicate:
-            self.db.execute(
-                "INSERT OR IGNORE INTO events_dedup (source, event_id, received_at) VALUES (?,?,?)",
-                (event.source, event.event_id, event.received_at),
+            now_utc = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+            payload_json = json.dumps(event.to_dict()) if event.payload is not None else None
+            # Actually, serialize more simply:
+            payload_json = (
+                json.dumps(event.payload, ensure_ascii=False, sort_keys=True)
+                if event.payload is not None
+                else None
+            )
+            metadata_json = (
+                json.dumps(event.metadata, ensure_ascii=False, sort_keys=True)
+                if event.metadata is not None
+                else None
             )
 
-        return event.event_id
+            self.db.execute(
+                "INSERT INTO events "
+                "(event_id, source, event_type, received_at, payload, metadata, correlation_id, status, created_at, session) "
+                "VALUES (?,?,?,?,?,?,?,'received',?,?)",
+                (
+                    event.event_id,
+                    event.source,
+                    event.event_type,
+                    event.received_at,
+                    payload_json,
+                    metadata_json,
+                    event.correlation_id,
+                    now_utc,
+                    session,
+                ),
+            )
+
+            if deduplicate:
+                self.db.execute(
+                    "INSERT OR IGNORE INTO events_dedup (source, session, event_id, received_at) VALUES (?,?,?,?)",
+                    (event.source, session, event.event_id, event.received_at),
+                )
+
+            return event.event_id
 
     # -- Retrieve / query --
 
