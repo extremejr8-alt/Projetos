@@ -419,6 +419,91 @@ class TestSSRFAndDNSPinning:
         with pytest.raises(SSRFBlockedError):
             validate_ips([])
 
+    # === validate_ips with allow_private=True: additional coverage ===
+
+    def test_validate_ips_allows_public_and_rfc1918_mixed_when_allowed(self):
+        """Test allow_private=True accepts public IP and RFC1918 together."""
+        validated = validate_ips(["8.8.8.8", "10.0.0.1", "172.16.0.1", "192.168.1.1"], allow_private=True)
+        assert validated == ["8.8.8.8", "10.0.0.1", "172.16.0.1", "192.168.1.1"]
+
+    def test_validate_ips_allows_public_and_ula_mixed_when_allowed(self):
+        """Test allow_private=True accepts public IP and IPv6 ULA together."""
+        validated = validate_ips(["2001:4860:4860::8888", "fc00::1", "fd12:3456::1"], allow_private=True)
+        assert validated == ["2001:4860:4860::8888", "fc00::1", "fd12:3456::1"]
+
+    def test_validate_ips_allows_loopback_when_allowed(self):
+        """Test allow_private=True accepts loopback per administrative policy."""
+        validated = validate_ips(["127.0.0.1", "::1"], allow_private=True)
+        assert validated == ["127.0.0.1", "::1"]
+
+    def test_validate_ips_rejects_public_with_linklocal_when_allowed(self):
+        """Test allow_private=True rejects mix of public and link-local."""
+        with pytest.raises(SSRFBlockedError) as exc_info:
+            validate_ips(["8.8.8.8", "169.254.0.1"], allow_private=True)
+        assert "169.254.0.1" in str(exc_info.value)
+        with pytest.raises(SSRFBlockedError) as exc_info:
+            validate_ips(["2001:4860:4860::8888", "fe80::1"], allow_private=True)
+        assert "fe80::1" in str(exc_info.value)
+
+    def test_validate_ips_rejects_public_with_multicast_when_allowed(self):
+        """Test allow_private=True rejects mix of public and multicast."""
+        with pytest.raises(SSRFBlockedError) as exc_info:
+            validate_ips(["8.8.8.8", "224.0.0.1"], allow_private=True)
+        assert "224.0.0.1" in str(exc_info.value)
+        with pytest.raises(SSRFBlockedError) as exc_info:
+            validate_ips(["2001:4860:4860::8888", "ff02::1"], allow_private=True)
+        assert "ff02::1" in str(exc_info.value)
+
+    def test_validate_ips_rejects_public_with_cgnat_when_allowed(self):
+        """Test allow_private=True rejects mix of public and CGNAT."""
+        with pytest.raises(SSRFBlockedError) as exc_info:
+            validate_ips(["8.8.8.8", "100.64.0.1"], allow_private=True)
+        assert "100.64.0.1" in str(exc_info.value)
+
+    def test_validate_ips_rejects_ipv4_mapped_ipv6_both_modes(self):
+        """Test IPv4-mapped IPv6 is rejected in both modes."""
+        with pytest.raises(SSRFBlockedError):
+            validate_ips(["::ffff:8.8.8.8"])
+        with pytest.raises(SSRFBlockedError):
+            validate_ips(["::ffff:10.0.0.1"], allow_private=True)
+
+    def test_validate_ips_rejects_zone_id_both_modes(self):
+        """Test IPv6 with zone ID is rejected in both modes."""
+        with pytest.raises(SSRFBlockedError):
+            validate_ips(["fe80::1%eth0"])
+        with pytest.raises(SSRFBlockedError):
+            validate_ips(["::1%lo"], allow_private=True)
+        # Even public IP with zone ID should be rejected
+        with pytest.raises(SSRFBlockedError):
+            validate_ips(["2001:4860:4860::8888%eth0"], allow_private=True)
+
+    def test_validate_ips_dns_mixed_allowed_blocked_rejected(self):
+        """Test DNS returning mix of allowed and blocked IPs is fully rejected."""
+        # Mix of public + link-local
+        with pytest.raises(SSRFBlockedError):
+            validate_ips(["8.8.8.8", "169.254.0.1"])
+        # Mix of public + RFC1918 without allow_private
+        with pytest.raises(SSRFBlockedError):
+            validate_ips(["8.8.8.8", "10.0.0.1"])
+        # Mix of public + multicast
+        with pytest.raises(SSRFBlockedError):
+            validate_ips(["8.8.8.8", "224.0.0.1"])
+        # Mix of RFC1918 + special with allow_private=True
+        with pytest.raises(SSRFBlockedError):
+            validate_ips(["10.0.0.1", "169.254.0.1"], allow_private=True)
+
+    def test_validate_ips_public_ipv4_ipv6_allowed_both_modes(self):
+        """Test public IPv4 and IPv6 are allowed in both modes."""
+        # allow_private=False
+        validated = validate_ips(["8.8.8.8", "1.1.1.1", "2001:4860:4860::8888", "2606:4700:4700::1111"])
+        assert validated == ["8.8.8.8", "1.1.1.1", "2001:4860:4860::8888", "2606:4700:4700::1111"]
+        # allow_private=True
+        validated = validate_ips(
+            ["8.8.8.8", "1.1.1.1", "2001:4860:4860::8888", "2606:4700:4700::1111"],
+            allow_private=True
+        )
+        assert validated == ["8.8.8.8", "1.1.1.1", "2001:4860:4860::8888", "2606:4700:4700::1111"]
+
     def test_dns_resolution_timeout(self):
         """Test DNS resolution timeout works."""
         async def test():
