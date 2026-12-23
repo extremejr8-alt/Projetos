@@ -9,8 +9,10 @@ from flowengine.integrations.http.exceptions import SSRFBlockedError
 
 # CIDR ranges considered private/internal and blocked by default
 # Policy: Block all non-globally-routable addresses by default.
-# "allow_private=True" only permits administrative private ranges (RFC 1918, RFC 4193, loopback),
-# NEVER invalid, multicast, unspecified, reserved, benchmark, CGNAT, link-local, or documentation addresses.
+# "allow_private=True" permits globally routable IPs PLUS administrative private ranges
+# (RFC 1918, RFC 4193, loopback).
+# NEVER allowed: invalid, multicast, unspecified, reserved, benchmark, CGNAT, link-local,
+# documentation, transition, or deprecated addresses.
 
 # Administrative private ranges - allowed when allow_private=True
 ADMIN_PRIVATE_IPV4_RANGES = [
@@ -60,6 +62,27 @@ PRIVATE_IPV4_RANGES = ADMIN_PRIVATE_IPV4_RANGES + SPECIAL_IPV4_RANGES
 PRIVATE_IPV6_RANGES = ADMIN_PRIVATE_IPV6_RANGES + SPECIAL_IPV6_RANGES
 
 
+def _is_special_ipv4(ip_obj: ipaddress.IPv4Address) -> bool:
+    """Check if an IPv4 address is in special/reserved ranges that are never allowed."""
+    return any(ip_obj in network for network in SPECIAL_IPV4_RANGES)
+
+
+def _is_special_ipv6(ip_obj: ipaddress.IPv6Address) -> bool:
+    """Check if an IPv6 address is in special/reserved ranges that are never allowed."""
+    # Check for zone ID (e.g., fe80::1%eth0) - treat as special
+    return any(ip_obj in network for network in SPECIAL_IPV6_RANGES)
+
+
+def _is_admin_private_ipv4(ip_obj: ipaddress.IPv4Address) -> bool:
+    """Check if an IPv4 address is in administrative private ranges (RFC 1918, loopback)."""
+    return any(ip_obj in network for network in ADMIN_PRIVATE_IPV4_RANGES)
+
+
+def _is_admin_private_ipv6(ip_obj: ipaddress.IPv6Address) -> bool:
+    """Check if an IPv6 address is in administrative private ranges (RFC 4193, loopback)."""
+    return any(ip_obj in network for network in ADMIN_PRIVATE_IPV6_RANGES)
+
+
 def is_private_ipv4(ip: str) -> bool:
     """Check if an IPv4 address is private/internal (blocks all non-global by default)."""
     try:
@@ -95,7 +118,7 @@ def is_admin_private_ipv4(ip: str) -> bool:
     except ValueError:
         return False
 
-    return any(ip_obj in network for network in ADMIN_PRIVATE_IPV4_RANGES)
+    return _is_admin_private_ipv4(ip_obj)
 
 
 def is_admin_private_ipv6(ip: str) -> bool:
@@ -112,7 +135,7 @@ def is_admin_private_ipv6(ip: str) -> bool:
     if ip_obj.ipv4_mapped:
         return False
 
-    return any(ip_obj in network for network in ADMIN_PRIVATE_IPV6_RANGES)
+    return _is_admin_private_ipv6(ip_obj)
 
 
 def is_admin_private_ip(ip: str) -> bool:
@@ -150,18 +173,69 @@ def is_private_ip(ip: str) -> bool:
     return True
 
 
+def _is_special_ip(ip: str) -> bool:
+    """Check if an IP is in special/reserved ranges that are never allowed."""
+    try:
+        ip_obj = ipaddress.IPv4Address(ip)
+        return _is_special_ipv4(ip_obj)
+    except ValueError:
+        pass
+    try:
+        ip_obj = ipaddress.IPv6Address(ip)
+        # Check for zone ID
+        if "%" in ip:
+            return True
+        return _is_special_ipv6(ip_obj)
+    except ValueError:
+        pass
+    # Invalid IP format - treat as special
+    return True
+
+
+def _is_globally_routable(ip: str) -> bool:
+    """Check if an IP is globally routable using ipaddress.is_global."""
+    try:
+        ip_obj = ipaddress.IPv4Address(ip)
+        return ip_obj.is_global
+    except ValueError:
+        pass
+    try:
+        ip_obj = ipaddress.IPv6Address(ip)
+        # Zone ID makes it non-global
+        if "%" in ip:
+            return False
+        return ip_obj.is_global
+    except ValueError:
+        pass
+    return False
+
+
 def validate_ips(ips: Iterable[str], allow_private: bool = False) -> list[str]:
     """
     Validate all IPs in a resolved set.
 
-    Rejects the entire set if ANY IP is private/internal (conservative policy).
-    When allow_private=True, only administrative private ranges (RFC 1918, RFC 4193, loopback)
-    are permitted. Special/reserved ranges (multicast, unspecified, link-local, CGNAT, etc.)
-    are NEVER allowed.
+    Rejects the entire set if ANY IP is blocked (conservative policy).
+    
+    When allow_private=False (default):
+        Only globally routable IPs are allowed.
+        All private, loopback, link-local, multicast, unspecified, reserved,
+        CGNAT, benchmark, documentation, and transition addresses are blocked.
+    
+    When allow_private=True:
+        Globally routable IPs are allowed.
+        Additionally, administrative private ranges are allowed:
+        - IPv4: RFC 1918 (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16) and loopback (127.0.0.0/8)
+        - IPv6: ULA (fc00::/7) and loopback (::1/128)
+        Special/reserved ranges are STILL blocked:
+        - Link-local, multicast, unspecified, reserved, CGNAT, benchmark
+        - Documentation (TEST-NET, 2001:db8::/32)
+        - Transition (6to4, Teredo, etc.)
+        - Deprecated (site-local, 6bone)
+        - IPv4-mapped IPv6, zone IDs
 
     Args:
         ips: Iterable of IP addresses as strings
-        allow_private: If True, allow administrative private IPs only
+        allow_private: If True, allow administrative private IPs in addition to global
 
     Returns:
         List of validated IP addresses
@@ -178,18 +252,23 @@ def validate_ips(ips: Iterable[str], allow_private: bool = False) -> list[str]:
     validated = []
 
     for ip in ip_list:
+        # Special ranges are NEVER allowed
+        if _is_special_ip(ip):
+            blocked.append(ip)
+            continue
+
         if allow_private:
-            # Only allow administrative private ranges
-            if is_admin_private_ip(ip):
+            # Allow globally routable OR administrative private
+            if _is_globally_routable(ip) or is_admin_private_ip(ip):
                 validated.append(ip)
             else:
                 blocked.append(ip)
         else:
-            # Block all private/internal/special ranges
-            if is_private_ip(ip):
-                blocked.append(ip)
-            else:
+            # Allow only globally routable
+            if _is_globally_routable(ip):
                 validated.append(ip)
+            else:
+                blocked.append(ip)
 
     if blocked:
         raise SSRFBlockedError(
