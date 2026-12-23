@@ -115,6 +115,9 @@ class HTTPClient:
 
         # Use config defaults
         max_redirects = max_redirects if max_redirects is not None else self._config.max_redirects
+        # Validate max_body_size before applying fallback (reject zero/negative explicitly)
+        if max_body_size is not None and max_body_size <= 0:
+            raise ValueError("max_body_size must be positive")
         max_body_size = max_body_size or self._config.max_body_size
         timeout = timeout or self._config.default_timeout
         headers = headers or {}
@@ -218,12 +221,12 @@ class HTTPClient:
 
                     # Cross-origin or scheme downgrade with credentials is not allowed
                     if auth and (not same_origin or scheme_downgrade):
-                        # Read and close response with limit
+                        # Read and close response with limit, using cancel shield for cleanup
                         try:
                             await self._read_response_limited(response, max_body_size)
-                        except Exception:
-                            pass
-                        await response.aclose()
+                        finally:
+                            with anyio.CancelScope(shield=True):
+                                await response.aclose()
 
                         from flowengine.integrations.http.exceptions import (
                             CrossOriginRedirectError,
