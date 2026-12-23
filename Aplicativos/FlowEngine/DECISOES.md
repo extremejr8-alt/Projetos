@@ -224,3 +224,23 @@ A criação é atômica com `BEGIN IMMEDIATE`; não foi necessária alteração 
 - **Novos arquivos**: `flowengine/events/models.py`, `flowengine/events/repositories.py`, `flowengine/events/dispatcher.py`, `flowengine/events/__init__.py`.
 - **Endpoints**: `POST /api/v1/events` (recebimento de eventos).
 - **Segurança**: bind API preservado em `127.0.0.1`; validação de Content-Type; limite de payload 1 MiB; máscara de chaves sensíveis em logs (`[REDACTED]`); nenhum código executado recebido; dados sensíveis não registrados.
+
+## 2026-12-23 — Idempotência HTTP Persistente (Fase 1.9.3.4)
+
+- **Tabela dedicada `http_idempotency` (não reuso de `idempotency_keys`)**: a tabela existente `idempotency_keys` serve para deduplicação de operações na fila (execution-level), enquanto `http_idempotency` rastreia estado completo de requests HTTP (request/response, fingerprints, leases). Separação evita conflitos de semântica e permite evolução independente.
+- **Fingerprint SHA-256 determinístico**: inclui method, normalized URL (base + sorted query params), relevant headers (prefixos `content-`, `accept`, `if-`, `range`, `x-`), normalized body (JSON sorted keys, form sorted), credential_ref. **Exclui secrets**: Authorization, Cookie, X-API-Key, etc. nunca entram no fingerprint. Mesmo fingerprint = mesma request semântica.
+- **Key generation AUTO = fingerprint truncado**: `idemp-` + 32 chars do SHA-256. Garante que mesma request → mesma key. CUSTOM permite chave externa (ex: header do client); HEADER reservado para uso futuro.
+- **Estado RUNNING com lease (não lock permanente)**: lease_seconds default 300s. Expiração permite retry mas NÃO assume que remote não está processando — documentado como *at-least-once* local, não exactly-once remoto.
+- **UNKNOWN como estado terminal que BLOQUEIA auto-retry**: transição explícita via `mark_unknown()` (ex: erro não classificado, timeout de cliente, cancelamento manual). Requer intervenção manual. Conservador por design.
+- **Conflito de fingerprint = ERROR por padrão**: mesma key, fingerprint diferente → `ValueError` (não sobrescreve silenciosamente). `USE_EXISTING` opcional retorna record existente sem executar.
+- **Transações `BEGIN IMMEDIATE` para atomicidade**: todas as operações de reserva/update usam transação imediata; race conditions de lookup+insert serializadas pelo SQLite.
+- **Migração v3 incremental**: adiciona tabela `http_idempotency` sem tocar tabelas existentes; `CREATE TABLE IF NOT EXISTS` + índices; idempotente.
+- **Integração Application → WorkflowEngine → ExecutionContext → HTTPNode**: `Application.start()` inicializa `IdempotencyManager` com policy padrão; `WorkflowEngine` recebe e injeta no `ExecutionContext`; `HTTPNode` acessa via `context.get_idempotency_manager()`.
+- **RetryExecutor preserva idempotency_key**: key passado a `execute_with_retry()` e disponível no callback `on_retry`; record marcado SUCCEEDED/FAILED após última tentativa.
+- **Streaming NÃO suportado**: body streaming não está disponível para fingerprint no momento da reserva. HTTPNode hardcoda `stream=False`. Limitação documentada.
+- **Zero external HTTP deps nos testes**: todos os 61 testes usam mock `AsyncMock` para HTTP client; SQLite em tmp_path; determinísticos e rápidos.
+- **Alternativas consideradas**:
+  - Reuse `idempotency_keys` table: rejeitado — semântica diferente (operação vs HTTP request), schema incompatível.
+  - Lock distribuído (Redis): rejeitado — adiciona dependência externa; SQLite WAL + `BEGIN IMMEDIATE` suficiente para single-instance.
+  - Exactly-once promise: rejeitado — impossível garantir sem cooperação do servidor remoto; documentado como *at-least-once local*.
+- **Arquivos novos**: `flowengine/integrations/idempotency/__init__.py`, `models.py`, `fingerprint.py`, `store.py`, `manager.py`, `flowengine/storage/migrations/_003_http_idempotency.py`, `tests/test_http_idempotency.py`.

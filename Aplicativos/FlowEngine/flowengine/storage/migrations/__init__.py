@@ -4,6 +4,7 @@ import sqlite3
 from collections.abc import Callable
 
 from flowengine.storage.migrations._002_credentials import _credentials_schema
+from flowengine.storage.migrations._003_http_idempotency import _http_idempotency_schema
 
 Migration = Callable[[sqlite3.Connection], None]
 
@@ -67,6 +68,7 @@ def _initial_schema(connection: sqlite3.Connection) -> None:
 MIGRATIONS: tuple[tuple[int, str, Migration], ...] = (
     (1, "initial workflow persistence schema", _initial_schema),
     (2, "credentials and credential keys schema", _credentials_schema),
+    (3, "http idempotency schema", _http_idempotency_schema),
 )
 
 

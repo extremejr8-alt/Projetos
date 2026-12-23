@@ -82,9 +82,9 @@ def test_database_migrations_idempotence_existing_db_and_rollback(tmp_path):
     db = DatabaseManager(path)
     db.initialize()
     assert db.connection.execute("SELECT name FROM sqlite_master WHERE name='retained'").fetchone()
-    assert db.schema_version == 2
-    assert apply(db.connection) == 2
-    assert db.connection.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] == 2
+    assert db.schema_version == 3
+    assert apply(db.connection) == 3
+    assert db.connection.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] == 3
     db.close()
 
     broken = sqlite3.connect(":memory:")
@@ -257,7 +257,7 @@ def test_api_workflow_execution_pagination_and_metrics(tmp_path):
         assert client.post(f"/api/v1/executions/{eid}/cancel").json()["status"] == "cancelled"
         assert client.post(f"/api/v1/executions/{eid}/cancel").status_code == 409
         metrics = client.get("/api/v1/system/metrics").json()
-        assert metrics["workflows"] == 1 and metrics["schema_version"] == 2
+        assert metrics["workflows"] == 1 and metrics["schema_version"] == 3
 
 
 

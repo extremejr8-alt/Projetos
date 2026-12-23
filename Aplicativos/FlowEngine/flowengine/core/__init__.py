@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import logging
+import threading
 from enum import Enum
 from pathlib import Path
 
 from flowengine.config import Settings
 from flowengine.integrations.credentials import get_credential_provider
 from flowengine.integrations.http import HTTPClient, HTTPClientConfig
+from flowengine.integrations.idempotency import IdempotencyManager, IdempotencyStore, HTTPIdempotencyPolicy
 from flowengine.monitoring import configure_logging
 from flowengine.nodes import register_core_nodes
 from flowengine.nodes.registry import get_node_registry
@@ -35,6 +37,7 @@ class Application:
         self.plugin_manager: PluginManager | None = None
         self.credential_provider: "CredentialProvider | None" = None
         self.http_client: HTTPClient | None = None
+        self.idempotency_manager: IdempotencyManager | None = None
 
     @property
     def plugins(self) -> PluginManager | None:
@@ -81,6 +84,9 @@ class Application:
 
             # Initialize HTTP client
             self._init_http_client()
+
+            # Initialize idempotency manager
+            self._init_idempotency()
 
             # Register core node implementations before plugins
             registry = register_core_nodes(get_node_registry())
@@ -173,6 +179,24 @@ class Application:
         except Exception as e:
             self.logger.warning("HTTP client initialization failed: %s", e)
             self.http_client = None
+
+    def _init_idempotency(self) -> None:
+        """Initialize idempotency manager with SQLite storage."""
+        assert self.database is not None
+        assert self.database.repositories is not None
+        try:
+            # Use default policy - can be overridden per-node
+            policy = HTTPIdempotencyPolicy()
+            store = IdempotencyStore(
+                connection=self.database.repositories.db,
+                lock=self.database.lock,
+            )
+            store.initialize_schema()
+            self.idempotency_manager = IdempotencyManager(store=store, policy=policy)
+            self.logger.info("Idempotency manager initialized")
+        except Exception as e:
+            self.logger.warning("Idempotency manager initialization failed: %s", e)
+            self.idempotency_manager = None
 
     def _init_plugins(self, registry: Any) -> None:
         """Initialize PluginManager, discover plugins, apply config, and load enabled ones."""

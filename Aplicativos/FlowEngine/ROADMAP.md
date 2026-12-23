@@ -180,3 +180,37 @@ Configuração, SQLite básico, logging rotativo, lifecycle, health API e CLI im
 - Compatibilidade retroativa com fases 1.8.1–1.8.6; zero runtime changes para configuração existente.
 - Novos arquivos: `flowengine/events/models.py`, `flowengine/events/repositories.py`, `flowengine/events/dispatcher.py`, `flowengine/events/__init__.py`.
 - Próxima fase (1.9.3): integração Google Sheets API; lógica de deduplicação avançada; identificação de usuário a partir de payload WhatsApp; nodes `http_request` e `condition` aprimorados.
+
+## Fase 1.9.3.1 — Credenciais com Fundação Criptográfica (concluída 2026-12-22)
+
+- CredentialProvider abstrato + Env/SQLite implementations; DEK/KEK/Scrypt/ChaCha20-Poly1305; rotação de master key atômica.
+- Migração v2: tabelas `credential_keys` + `credentials`; API CRUD + rotate.
+- Suite 380 passed; sem novas deps.
+
+## Fase 1.9.3.2 — HTTP Client e Core HTTP Node (concluída 2026-12-22)
+
+- HTTPClient assíncrono (httpx) com SSRF protection, TLS, credential injection, timeouts granulares, limites body/redirect, streaming com timeout total.
+- Core HTTP Node (`core.http`) com config completa: method, url, headers, query, json, data, timeout, credential_ref, redirects, max_body_size.
+- Injeção via Application → WorkflowEngine → ExecutionContext.
+- Suite 518 passed; sem novas deps.
+
+## Fase 1.9.3.3 — Retry Policy e Resiliência HTTP (concluída 2026-12-22)
+
+- RetryPolicy frozen: max_attempts, initial/max delay, backoff, jitter, retry_on conditions, respect_retry_after.
+- RetryExecutor desacoplado de HTTP; callback on_retry; Retry-After header; cancelamento cooperativo.
+- Integração HTTPNodeConfig.retry; preserva idempotency_key across retries.
+- Suite 598 passed; sem novas deps.
+
+## Fase 1.9.3.4 — Idempotência HTTP Persistente (concluída 2026-12-23)
+
+- IdempotencyState enum: PENDING, RUNNING, SUCCEEDED, FAILED, UNKNOWN (terminal, bloqueia auto-retry).
+- HTTPIdempotencyPolicy frozen: enabled, header_name, key_generation (AUTO/HEADER/CUSTOM), lease_seconds, retention_seconds, conflict_behavior (ERROR/USE_EXISTING).
+- Fingerprint SHA-256: method + normalized URL + relevant headers (sem secrets) + normalized body (JSON sorted) + credential_ref.
+- Tabela dedicada `http_idempotency` (Migração v3) — separada da `idempotency_keys` de operações.
+- IdempotencyStore: SQLite com BEGIN IMMEDIATE, índices lease/state/fingerprint.
+- IdempotencyManager: reserva atômica, deduplicação por fingerprint, lease control, transições de estado, recuperação leases expirados, limpeza por retenção.
+- Comportamento conservador: UNKNOWN nunca auto-retry; lease expiry permite retry mas não assume remote não-processando; fingerprint mismatch = conflito.
+- Integração: HTTPNodeConfig.idempotency opcional; RetryExecutor passa idempotency_key; Application inicializa manager e injeta via Engine→Context.
+- Streaming não suportado para idempotency (documentado).
+- 61 testes determinísticos (sem HTTP externo) em `tests/test_http_idempotency.py`.
+- Suite 659 passed (598 + 61); pip check limpo; compileall limpo.

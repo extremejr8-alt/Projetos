@@ -343,6 +343,54 @@ kill <worker_pid>
 - **Controle de concorrência**: todos os operations do PluginManager já utilizam `threading.RLock()`, herdado automaticamente pela API.
 - **Suite 354 passed**; `pip check` limpo; `compileall` limpo; `git diff --check` limpo.
 
+## Fase 1.9.3.1 — Credenciais com Fundação Criptográfica ✅ CONCLUÍDA (2026-12-22)
+
+- **Sistema de credenciais**: `CredentialProvider` abstrato com implementações `EnvCredentialProvider` (variáveis de ambiente) e `SQLiteCredentialProvider` (armazenamento criptografado no SQLite).
+- **Criptografia**: DEK por credencial + KEK rotativo (Chacha20-Poly1305), KDF Scrypt (N=32768, r=8, p=1), nonces de 96-bit, metadados autenticados.
+- **Rotação de chaves**: `rotate_master_key()` com recriptografia atômica de todas as DEKs; suporte a múltiplas versões de KEK simultâneas.
+- **Migração v2**: Tabelas `credential_keys` (KEK versions) e `credentials` (valores criptografados) com índices e foreign keys.
+- **Integração**: `CredentialProvider` injetado no `HTTPClient` para resolução de `credential_ref` em tempo de request.
+- **API**: Endpoints `/api/v1/credentials` (CRUD), `/api/v1/credentials/rotate` (rotação de master key).
+- **Segurança**: Master key apenas via `FLOWENGINE_MASTER_KEY` env var; secrets nunca em logs/workflows/DB; validação de expiração e metadados.
+- **Novos arquivos**: `flowengine/integrations/credentials/__init__.py`, `flowengine/integrations/credentials/providers.py`, `flowengine/integrations/credentials/sqlite_provider.py`, `flowengine/storage/migrations/_002_credentials.py`.
+- **Suite 380 passed**; `pip check` limpo; `compileall` limpo.
+
+## Fase 1.9.3.2 — HTTP Client e Core HTTP Node ✅ CONCLUÍDA (2026-12-22)
+
+- **HTTP Client** (`flowengine/integrations/http/client.py`): `HTTPClient` assíncrono com httpx, SSRF protection (allow_private_ips), TLS verification, credential integration, timeouts granulares (connect/read/write/pool/total), limites de body e redirect, streaming com timeout total efetivo.
+- **Modelos** (`flowengine/integrations/http/models.py`): `HTTPRequest`, `HTTPResponse`, `TimeoutConfig`, `HTTPClientConfig` — todos frozen Pydantic.
+- **Exceções** (`flowengine/integrations/http/exceptions.py`): Hierarquia tipada (`HTTPError`, `HTTPTimeoutError`, `HTTPStatusError`, `SSRFBlockedError`, `CredentialNotFoundError`).
+- **Core HTTP Node** (`flowengine/nodes/core_nodes.py`): `HTTPNodeConfig` com method, url, headers, query_params, json, data, timeout, credential_ref, follow_redirects, max_redirects, max_body_size; `HTTPNode.execute_async()` com execução via `HTTPClient` do context.
+- **Integração**: `Application._init_http_client()` inicializa client com config de SSRF e credentials; `WorkflowEngine` injeta client no `ExecutionContext`.
+- **Testes**: 145 testes em `tests/test_http_client.py` + `tests/test_http_ssrf.py` + `tests/test_http_node.py` + `tests/test_core_foundation.py`.
+- **Suite 518 passed**; `pip check` limpo; `compileall` limpo.
+
+## Fase 1.9.3.3 — Retry Policy e Resiliência HTTP ✅ CONCLUÍDA (2026-12-22)
+
+- **RetryPolicy** (`flowengine/integrations/retry/policy.py`): Configuração imutável (frozen) com `max_attempts`, `initial_delay_seconds`, `max_delay_seconds`, `backoff_multiplier`, `jitter`, `retry_on`, `respect_retry_after`.
+- **RetryExecutor** (`flowengine/integrations/retry/executor.py`): Executor assíncrono desacoplado de HTTP — aceita qualquer operação async que retorne response com status_code ou lance exceção. Suporte a `on_retry` callback, `Retry-After` header, jitter (full/none), cancelamento cooperativo.
+- **Integração HTTP Node**: `HTTPNodeConfig.retry` opcional; `execute_async` usa `RetryExecutor` preservando `idempotency_key` across retries.
+- **Condições de retry**: `NETWORK_ERROR`, `TIMEOUT`, `HTTP_429`, `HTTP_5XX` — configuráveis via `RetryCondition` enum.
+- **Testes**: 70 testes em `tests/test_http_retry.py` cobrindo policy, delay calculation, retry-after parsing, executor, integração HTTP node.
+- **Suite 598 passed**; `pip check` limpo; `compileall` limpo.
+
+## Fase 1.9.3.4 — Idempotência HTTP Persistente ✅ CONCLUÍDA (2026-12-23)
+
+- **IdempotencyState enum**: `PENDING`, `RUNNING`, `SUCCEEDED`, `FAILED`, `UNKNOWN` — com helpers `is_terminal()` e `can_retry()`.
+- **HTTPIdempotencyPolicy** (Pydantic frozen): `enabled`, `header_name`, `key_generation` (AUTO/HEADER/CUSTOM), `lease_seconds`, `retention_seconds`, `conflict_behavior` (ERROR/USE_EXISTING).
+- **HTTPIdempotencyRecord**: Dataclass frozen com estado completo (request/response, timestamps, lease, attempts, error).
+- **Fingerprint SHA-256**: method, normalized URL (base + sorted query), relevant headers (exclui secrets), normalized body (JSON sorted keys, form sorted), credential_ref (não o segredo).
+- **IdempotencyStore**: SQLite storage com tabela dedicada `http_idempotency` (separada da `idempotency_keys` existente), índices em lease/state/fingerprint, transações `BEGIN IMMEDIATE` para atomicidade.
+- **IdempotencyManager**: Reserva atômica, deduplicação por fingerprint, controle de lease, transições de estado (PENDING→RUNNING→SUCCEEDED/FAILED/UNKNOWN), recuperação de leases expirados, limpeza por retenção.
+- **Comportamento conservador**: UNKNOWN bloqueia auto-retry; lease expiry não assume processamento remoto; fingerprint mismatch = conflito (ERROR ou USE_EXISTING).
+- **Integração HTTPNodeConfig**: Campo opcional `idempotency: HTTPIdempotencyPolicy`.
+- **Integração RetryExecutor**: `idempotency_key` passado across retries; record marcado SUCCEEDED/FAILED após execução.
+- **Application**: Inicializa `IdempotencyManager` no startup; injeta no `WorkflowEngine` → `ExecutionContext`.
+- **Migração v3**: Tabela `http_idempotency` incremental, preserva dados existentes.
+- **Limitação documentada**: Streaming não suportado para idempotency (body não disponível para fingerprint).
+- **Testes**: 61 testes determinísticos em `tests/test_http_idempotency.py` — fingerprint, store, manager, integração com mock HTTP, concorrência, migração, config.
+- **Suite 659 passed** (598 + 61); `pip check` limpo; `compileall` limpo; sem dependências externas HTTP nos testes.
+
 ## Fase 1.9.2 — Sistema de Entrada de Eventos e Webhooks (2026-12-21)
 
 ### Homologação 1.9.2.1 — J4 (2026-12-21)
@@ -375,3 +423,51 @@ kill <worker_pid>
 - **Novos arquivos**: `flowengine/events/models.py`, `flowengine/events/repositories.py`, `flowengine/events/dispatcher.py`, `flowengine/events/__init__.py`.
 - **Endpoints**: `POST /api/v1/events` (recebimento de eventos).
 - **Suite 354 passed**; `pip check` limpo; `compileall` limpo; `git diff --check` limpo.
+
+## Fase 1.9.3.1 — Credenciais com Fundação Criptográfica ✅ CONCLUÍDA (2026-12-22)
+
+- **Sistema de credenciais**: `CredentialProvider` abstrato com implementações `EnvCredentialProvider` (variáveis de ambiente) e `SQLiteCredentialProvider` (armazenamento criptografado no SQLite).
+- **Criptografia**: DEK por credencial + KEK rotativo (Chacha20-Poly1305), KDF Scrypt (N=32768, r=8, p=1), nonces de 96-bit, metadados autenticados.
+- **Rotação de chaves**: `rotate_master_key()` com recriptografia atômica de todas as DEKs; suporte a múltiplas versões de KEK simultâneas.
+- **Migração v2**: Tabelas `credential_keys` (KEK versions) e `credentials` (valores criptografados) com índices e foreign keys.
+- **Integração**: `CredentialProvider` injetado no `HTTPClient` para resolução de `credential_ref` em tempo de request.
+- **API**: Endpoints `/api/v1/credentials` (CRUD), `/api/v1/credentials/rotate` (rotação de master key).
+- **Segurança**: Master key apenas via `FLOWENGINE_MASTER_KEY` env var; secrets nunca em logs/workflows/DB; validação de expiração e metadados.
+- **Novos arquivos**: `flowengine/integrations/credentials/__init__.py`, `flowengine/integrations/credentials/providers.py`, `flowengine/integrations/credentials/sqlite_provider.py`, `flowengine/storage/migrations/_002_credentials.py`.
+- **Suite 380 passed**; `pip check` limpo; `compileall` limpo.
+
+## Fase 1.9.3.2 — HTTP Client e Core HTTP Node ✅ CONCLUÍDA (2026-12-22)
+
+- **HTTP Client** (`flowengine/integrations/http/client.py`): `HTTPClient` assíncrono com httpx, SSRF protection (allow_private_ips), TLS verification, credential integration, timeouts granulares (connect/read/write/pool/total), limites de body e redirect, streaming com timeout total efetivo.
+- **Modelos** (`flowengine/integrations/http/models.py`): `HTTPRequest`, `HTTPResponse`, `TimeoutConfig`, `HTTPClientConfig` — todos frozen Pydantic.
+- **Exceções** (`flowengine/integrations/http/exceptions.py`): Hierarquia tipada (`HTTPError`, `HTTPTimeoutError`, `HTTPStatusError`, `SSRFBlockedError`, `CredentialNotFoundError`).
+- **Core HTTP Node** (`flowengine/nodes/core_nodes.py`): `HTTPNodeConfig` com method, url, headers, query_params, json, data, timeout, credential_ref, follow_redirects, max_redirects, max_body_size; `HTTPNode.execute_async()` com execução via `HTTPClient` do context.
+- **Integração**: `Application._init_http_client()` inicializa client com config de SSRF e credentials; `WorkflowEngine` injeta client no `ExecutionContext`.
+- **Testes**: 145 testes em `tests/test_http_client.py` + `tests/test_http_ssrf.py` + `tests/test_http_node.py` + `tests/test_core_foundation.py`.
+- **Suite 518 passed**; `pip check` limpo; `compileall` limpo.
+
+## Fase 1.9.3.3 — Retry Policy e Resiliência HTTP ✅ CONCLUÍDA (2026-12-22)
+
+- **RetryPolicy** (`flowengine/integrations/retry/policy.py`): Configuração imutável (frozen) com `max_attempts`, `initial_delay_seconds`, `max_delay_seconds`, `backoff_multiplier`, `jitter`, `retry_on`, `respect_retry_after`.
+- **RetryExecutor** (`flowengine/integrations/retry/executor.py`): Executor assíncrono desacoplado de HTTP — aceita qualquer operação async que retorne response com status_code ou lance exceção. Suporte a `on_retry` callback, `Retry-After` header, jitter (full/none), cancelamento cooperativo.
+- **Integração HTTP Node**: `HTTPNodeConfig.retry` opcional; `execute_async` usa `RetryExecutor` preservando `idempotency_key` across retries.
+- **Condições de retry**: `NETWORK_ERROR`, `TIMEOUT`, `HTTP_429`, `HTTP_5XX` — configuráveis via `RetryCondition` enum.
+- **Testes**: 70 testes em `tests/test_http_retry.py` cobrindo policy, delay calculation, retry-after parsing, executor, integração HTTP node.
+- **Suite 598 passed**; `pip check` limpo; `compileall` limpo.
+
+## Fase 1.9.3.4 — Idempotência HTTP Persistente ✅ CONCLUÍDA (2026-12-23)
+
+- **IdempotencyState enum**: `PENDING`, `RUNNING`, `SUCCEEDED`, `FAILED`, `UNKNOWN` — com helpers `is_terminal()` e `can_retry()`.
+- **HTTPIdempotencyPolicy** (Pydantic frozen): `enabled`, `header_name`, `key_generation` (AUTO/HEADER/CUSTOM), `lease_seconds`, `retention_seconds`, `conflict_behavior` (ERROR/USE_EXISTING).
+- **HTTPIdempotencyRecord**: Dataclass frozen com estado completo (request/response, timestamps, lease, attempts, error).
+- **Fingerprint SHA-256**: method, normalized URL (base + sorted query), relevant headers (exclui secrets), normalized body (JSON sorted keys, form sorted), credential_ref (não o segredo).
+- **IdempotencyStore**: SQLite storage com tabela dedicada `http_idempotency` (separada da `idempotency_keys` existente), índices em lease/state/fingerprint, transações `BEGIN IMMEDIATE` para atomicidade.
+- **IdempotencyManager**: Reserva atômica, deduplicação por fingerprint, controle de lease, transições de estado (PENDING→RUNNING→SUCCEEDED/FAILED/UNKNOWN), recuperação de leases expirados, limpeza por retenção.
+- **Comportamento conservador**: UNKNOWN bloqueia auto-retry; lease expiry não assume processamento remoto; fingerprint mismatch = conflito (ERROR ou USE_EXISTING).
+- **Integração HTTPNodeConfig**: Campo opcional `idempotency: HTTPIdempotencyPolicy`.
+- **Integração RetryExecutor**: `idempotency_key` passado across retries; record marcado SUCCEEDED/FAILED após execução.
+- **Application**: Inicializa `IdempotencyManager` no startup; injeta no `WorkflowEngine` → `ExecutionContext`.
+- **Migração v3**: Tabela `http_idempotency` incremental, preserva dados existentes.
+- **Limitação documentada**: Streaming não suportado para idempotency (body não disponível para fingerprint).
+- **Testes**: 61 testes determinísticos em `tests/test_http_idempotency.py` — fingerprint, store, manager, integração com mock HTTP, concorrência, migração, config.
+- **Suite 659 passed** (598 + 61); `pip check` limpo; `compileall` limpo; sem dependências externas HTTP nos testes.

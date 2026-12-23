@@ -441,7 +441,10 @@ class WorkerProcess:
 
         self._worker = WorkflowWorker(
             db=self._app.database,
-            engine=WorkflowEngine(http_client=self._app.http),
+            engine=WorkflowEngine(
+                http_client=self._app.http,
+                idempotency_manager=self._app.idempotency_manager,
+            ),
             settings=worker_settings,
         )
 

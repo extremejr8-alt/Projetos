@@ -69,6 +69,7 @@ class TransformNodeConfig(NodeConfig):
     mappings: dict[str, str] = {}
 
 
+from flowengine.integrations.idempotency import HTTPIdempotencyPolicy, IdempotencyState
 from flowengine.integrations.retry import RetryPolicy
 
 
@@ -87,6 +88,9 @@ class HTTPNodeConfig(NodeConfig):
     max_redirects: int = Field(default=10, ge=0, le=50)
     max_body_size: int = Field(default=10_485_760, ge=1024, le=104_857_600)
     retry: RetryPolicy | None = Field(default=None, description="Optional retry policy")
+    idempotency: HTTPIdempotencyPolicy | None = Field(
+        default=None, description="Optional HTTP idempotency policy"
+    )
 
 
 # =============================================================================
@@ -864,6 +868,9 @@ class HTTPNode(NodeInterface):
                     error="HTTP client not available. Ensure FlowEngine is started with HTTP support.",
                 )
 
+            # Get idempotency manager from context
+            idempotency_manager = context.get_idempotency_manager()
+
             # Build timeout config
             timeout = self._build_timeout_config(config.timeout)
 
@@ -883,6 +890,68 @@ class HTTPNode(NodeInterface):
                 "stream": False,
             }
 
+            # Handle idempotency if configured
+            idempotency_key: str | None = None
+            should_execute = True
+            cached_response = None
+
+            if config.idempotency is not None and idempotency_manager is not None:
+                # Prepare request body for fingerprinting
+                request_body = None
+                if config.json is not None:
+                    import json as json_lib
+                    request_body = json_lib.dumps(config.json, separators=(",", ":"), sort_keys=True).encode("utf-8")
+                elif config.data is not None:
+                    if isinstance(config.data, str):
+                        request_body = config.data.encode("utf-8")
+                    elif isinstance(config.data, bytes):
+                        request_body = config.data
+                    else:
+                        request_body = str(config.data).encode("utf-8")
+
+                # Reserve idempotency key
+                reservation = idempotency_manager.reserve(
+                    method=config.method,
+                    url=config.url,
+                    headers=config.headers,
+                    body=request_body,
+                    credential_ref=config.credential_ref,
+                )
+
+                idempotency_key = reservation.record.idempotency_key
+                should_execute = reservation.should_execute
+
+                if not should_execute:
+                    # Return cached response
+                    record = reservation.record
+                    if record.state == IdempotencyState.SUCCEEDED and record.response_status is not None:
+                        output_data = {
+                            "status_code": record.response_status,
+                            "headers": record.response_headers or {},
+                            "body": record.response_body,
+                            "elapsed_ms": 0,
+                            "request_id": f"idempotent-{idempotency_key[:16]}",
+                            "final_url": config.url,
+                            "redirect_count": 0,
+                            "idempotent_replay": True,
+                        }
+                        return NodeExecutionResult(
+                            status="completed",
+                            output_data=output_data,
+                        )
+                    elif record.state == IdempotencyState.FAILED:
+                        return NodeExecutionResult(
+                            status="failed",
+                            output_data={},
+                            error=record.last_error or "Previous idempotent request failed",
+                        )
+                    elif record.state == IdempotencyState.UNKNOWN:
+                        return NodeExecutionResult(
+                            status="failed",
+                            output_data={},
+                            error="Idempotency key in UNKNOWN state - manual intervention required",
+                        )
+
             # Execute with or without retry
             if config.retry is not None:
                 from flowengine.integrations.retry import execute_with_retry, RetryExhaustedError
@@ -891,8 +960,12 @@ class HTTPNode(NodeInterface):
                     return await http_client.request(**request_params)
 
                 try:
-                    response = await execute_with_retry(_do_request, config.retry)
+                    response = await execute_with_retry(_do_request, config.retry, idempotency_key=idempotency_key)
                 except RetryExhaustedError as e:
+                    # Mark idempotency as failed if we have a key
+                    if idempotency_key is not None and idempotency_manager is not None:
+                        idempotency_manager.mark_failed(idempotency_key, f"Retry exhausted after {e.attempts} attempts")
+
                     # Convert retry exhaustion to a failed result with details
                     if e.last_response is not None:
                         resp = e.last_response
@@ -917,6 +990,15 @@ class HTTPNode(NodeInterface):
             else:
                 response = await http_client.request(**request_params)
 
+            # Mark idempotency as succeeded if we have a key
+            if idempotency_key is not None and idempotency_manager is not None:
+                idempotency_manager.mark_succeeded(
+                    idempotency_key,
+                    response.status_code,
+                    response.headers,
+                    response.body if hasattr(response, 'body') else None,
+                )
+
             # Build output
             output_data = {
                 "status_code": response.status_code,
@@ -934,6 +1016,9 @@ class HTTPNode(NodeInterface):
             )
 
         except Exception as e:
+            # Mark idempotency as failed if we have a key
+            if 'idempotency_key' in locals() and idempotency_key is not None and 'idempotency_manager' in locals() and idempotency_manager is not None:
+                idempotency_manager.mark_failed(idempotency_key, str(e))
             return self.format_error(e, "core.http")
 
 

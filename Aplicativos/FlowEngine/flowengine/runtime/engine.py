@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from flowengine.integrations.http import HTTPClient
+from flowengine.integrations.idempotency import IdempotencyManager
 from flowengine.nodes.interface import NodeExecutionResult, NodeInterface
 from flowengine.nodes.registry import NodeRegistry, get_node_registry
 from flowengine.runtime.execution_context import ExecutionContext, create_execution_context
@@ -67,10 +68,12 @@ class WorkflowEngine:
         registry: NodeRegistry | None = None,
         validator: WorkflowValidator | None = None,
         http_client: HTTPClient | None = None,
+        idempotency_manager: IdempotencyManager | None = None,
     ) -> None:
         self._registry = registry
         self._validator = validator
         self._http_client = http_client
+        self._idempotency_manager = idempotency_manager
 
     @property
     def registry(self) -> NodeRegistry:
@@ -336,6 +339,9 @@ class WorkflowEngine:
         # Inject HTTP client into typed context field for nodes that need it
         if self._http_client is not None:
             ctx.set_http_client(self._http_client)
+        # Inject idempotency manager into typed context field for nodes that need it
+        if self._idempotency_manager is not None:
+            ctx.set_idempotency_manager(self._idempotency_manager)
         steps: dict[str, StepExecutionRecord] = {
             node.id: StepExecutionRecord(node_id=node.id, node_type=node.type)
             for node in workflow.nodes
@@ -547,6 +553,9 @@ class WorkflowEngine:
         # Inject HTTP client into typed context field for nodes that need it
         if self._http_client is not None:
             ctx.set_http_client(self._http_client)
+        # Inject idempotency manager into typed context field for nodes that need it
+        if self._idempotency_manager is not None:
+            ctx.set_idempotency_manager(self._idempotency_manager)
         steps: dict[str, StepExecutionRecord] = {
             node.id: StepExecutionRecord(node_id=node.id, node_type=node.type)
             for node in workflow.nodes

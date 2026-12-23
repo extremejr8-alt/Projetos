@@ -11,6 +11,7 @@ from flowengine.workflow.models import WorkflowDefinition
 
 if TYPE_CHECKING:
     from flowengine.integrations.http import HTTPClient
+    from flowengine.integrations.idempotency import IdempotencyManager
 
 
 @dataclass(slots=True)
@@ -36,6 +37,7 @@ class ExecutionContext:
     finished_at: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
     http_client: "HTTPClient | None" = field(default=None, repr=False, compare=False)
+    idempotency_manager: "IdempotencyManager | None" = field(default=None, repr=False, compare=False)
     _lock: threading.RLock = field(default_factory=threading.RLock, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -132,6 +134,16 @@ class ExecutionContext:
         """Get the HTTP client from this execution context (thread-safe)."""
         with self._lock:
             return self.http_client
+
+    def set_idempotency_manager(self, manager: "IdempotencyManager") -> None:
+        """Set the idempotency manager for this execution context (thread-safe)."""
+        with self._lock:
+            self.idempotency_manager = manager
+
+    def get_idempotency_manager(self) -> "IdempotencyManager | None":
+        """Get the idempotency manager from this execution context (thread-safe)."""
+        with self._lock:
+            return self.idempotency_manager
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize context to dictionary for persistence (thread-safe)."""
