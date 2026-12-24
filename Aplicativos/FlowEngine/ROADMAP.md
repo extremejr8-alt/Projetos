@@ -17,8 +17,9 @@ Critérios, escopo e ordem poderão ser ajustados com evidências e decisões fu
 - `flowengine/config/__init__.py`: `WahaEventsSettings` e `EventsSettings` com validação estrita de `events.waha.associations` (sem wildcards/catch-all).
 - `flowengine/storage/migrations/_006_pending_operations_nullable_execution_id.py`: schema v6 com `pending_operations.execution_id` anulável para operações `dispatch_event`.
 - `flowengine/events/dispatcher.py` e `flowengine/events/repositories.py`: match exato `(source, event_type)`, handlers sync/async com isolamento, consultas/transições por `(event_id, session)` e `reset_processing()`.
-- `flowengine/core/__init__.py`, `flowengine/api/__init__.py`, `flowengine/worker/consumer.py`: lifecycle de `Application.event_dispatcher`, webhook enfileirando `dispatch_event`, `WorkflowWorker` processando `dispatch_event` com trava `execution.enabled: false` e idempotência por `(evento, workflow)`.
-- 21 novos testes em `tests/test_waha_event_dispatch.py`; suite total **724 passed, 2 skipped** no host.
+- `flowengine/storage/repositories/__init__.py`: `persist_event_with_operation()` (transação única `BEGIN IMMEDIATE` para evento + dedup + `idempotency_keys` + `pending_operations` + `event_log`) e `reconcile_orphan_events()` (reconciliação em lotes no startup).
+- `flowengine/core/__init__.py`, `flowengine/api/__init__.py`, `flowengine/worker/consumer.py`: lifecycle de `Application.event_dispatcher`, validação estrita de associações no startup (sem registro parcial), webhook atômico enfileirando `dispatch_event`, `WorkflowWorker` processando `dispatch_event` com trava `execution.enabled: false` e idempotência por `(evento, workflow)`.
+- 32 testes em `tests/test_waha_event_dispatch.py`; suite total **735 passed, 2 skipped** no host.
 - Pendente: validação real no J4 ARMv7.
 
 ## Fase 1.8.4 — Gerenciamento Operacional de Plugins (concluída no host)

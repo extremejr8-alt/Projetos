@@ -114,6 +114,36 @@ def _create_workflow(app: Application, wf_id: str, yaml_text: str, *, enabled: b
     )
 
 
+def _seed_workflows(
+    base_dir: Path,
+    cfg_path: Path,
+    workflows: list[tuple[str, str, bool]],
+    *,
+    validate: bool = True,
+) -> None:
+    from flowengine.storage import DatabaseManager
+
+    settings = Settings.load(cfg_path, base_dir=base_dir)
+    db = DatabaseManager(
+        settings.database_path,
+        wal_enabled=settings.storage.wal_enabled,
+        timeout_seconds=settings.storage.timeout_seconds,
+    )
+    db.initialize()
+    try:
+        assert db.repositories is not None
+        for wf_id, yaml_text, enabled in workflows:
+            db.repositories.create_workflow(
+                name=wf_id,
+                definition_yaml=yaml_text,
+                workflow_id=wf_id,
+                enabled=enabled,
+                validate=validate,
+            )
+    finally:
+        db.close()
+
+
 # ---------------------------------------------------------------------------
 # 1. YAML Config & Startup Validation
 # ---------------------------------------------------------------------------
@@ -150,6 +180,11 @@ def test_waha_associations_rejects_implicit_catchall_and_invalid(tmp_path: Path,
 
 def test_waha_associations_require_restart_for_yaml_changes(tmp_path: Path):
     cfg_path = _write_config(tmp_path, associations={"message.received": ["wf-alpha"]})
+    _seed_workflows(
+        tmp_path,
+        cfg_path,
+        [("wf-alpha", SIMPLE_WORKFLOW_YAML, True), ("wf-beta", SIMPLE_WORKFLOW_YAML, True)],
+    )
     app = Application(cfg_path, base_dir=tmp_path)
     app.start()
     try:
@@ -260,13 +295,16 @@ def test_waha_webhook_enqueues_only_and_worker_executes_multiple_workflows(tmp_p
         execution_enabled=True,
         associations={"message.received": ["wf-alpha", "wf-beta"]},
     )
+    _seed_workflows(
+        tmp_path,
+        cfg_path,
+        [("wf-alpha", SIMPLE_WORKFLOW_YAML, True), ("wf-beta", SECOND_WORKFLOW_YAML, True)],
+    )
     app = Application(cfg_path, base_dir=tmp_path)
     api = create_app(app)
 
     with TestClient(api) as client:
         _store_waha_secret(app)
-        _create_workflow(app, "wf-alpha", SIMPLE_WORKFLOW_YAML)
-        _create_workflow(app, "wf-beta", SECOND_WORKFLOW_YAML)
 
         body = json.dumps({
             "event": "message",
@@ -324,12 +362,12 @@ def test_unmapped_waha_event_executes_zero_workflows(tmp_path: Path):
         execution_enabled=True,
         associations={"message.received": ["wf-alpha"]},
     )
+    _seed_workflows(tmp_path, cfg_path, [("wf-alpha", SIMPLE_WORKFLOW_YAML, True)])
     app = Application(cfg_path, base_dir=tmp_path)
     api = create_app(app)
 
     with TestClient(api) as client:
         _store_waha_secret(app)
-        _create_workflow(app, "wf-alpha", SIMPLE_WORKFLOW_YAML)
 
         body = json.dumps({
             "event": "session.status",
@@ -370,13 +408,16 @@ def test_duplicate_webhook_and_per_workflow_idempotency(tmp_path: Path):
         execution_enabled=True,
         associations={"message.received": ["wf-alpha", "wf-beta"]},
     )
+    _seed_workflows(
+        tmp_path,
+        cfg_path,
+        [("wf-alpha", SIMPLE_WORKFLOW_YAML, True), ("wf-beta", SECOND_WORKFLOW_YAML, True)],
+    )
     app = Application(cfg_path, base_dir=tmp_path)
     api = create_app(app)
 
     with TestClient(api) as client:
         _store_waha_secret(app)
-        _create_workflow(app, "wf-alpha", SIMPLE_WORKFLOW_YAML)
-        _create_workflow(app, "wf-beta", SECOND_WORKFLOW_YAML)
 
         body = json.dumps({
             "event": "message",
@@ -413,12 +454,12 @@ def test_same_event_id_different_sessions_execute_independently(tmp_path: Path):
         execution_enabled=True,
         associations={"message.received": ["wf-alpha"]},
     )
+    _seed_workflows(tmp_path, cfg_path, [("wf-alpha", SIMPLE_WORKFLOW_YAML, True)])
     app = Application(cfg_path, base_dir=tmp_path)
     api = create_app(app)
 
     with TestClient(api) as client:
         _store_waha_secret(app)
-        _create_workflow(app, "wf-alpha", SIMPLE_WORKFLOW_YAML)
 
         for sess in ("sess-A", "sess-B"):
             body = json.dumps({
@@ -459,12 +500,12 @@ def test_execution_disabled_global_lock_blocks_workflow_execution(tmp_path: Path
         execution_enabled=False,
         associations={"message.received": ["wf-alpha"]},
     )
+    _seed_workflows(tmp_path, cfg_path, [("wf-alpha", SIMPLE_WORKFLOW_YAML, True)])
     app = Application(cfg_path, base_dir=tmp_path)
     api = create_app(app)
 
     with TestClient(api) as client:
         _store_waha_secret(app)
-        _create_workflow(app, "wf-alpha", SIMPLE_WORKFLOW_YAML)
 
         assert app.settings is not None
         assert app.settings.api.host == "127.0.0.1"
@@ -521,12 +562,12 @@ def test_crash_recovery_expired_lease_and_stale_processing_event(tmp_path: Path)
         execution_enabled=True,
         associations={"message.received": ["wf-alpha"]},
     )
+    _seed_workflows(tmp_path, cfg_path, [("wf-alpha", SIMPLE_WORKFLOW_YAML, True)])
     app = Application(cfg_path, base_dir=tmp_path)
     api = create_app(app)
 
     with TestClient(api) as client:
         _store_waha_secret(app)
-        _create_workflow(app, "wf-alpha", SIMPLE_WORKFLOW_YAML)
 
         body = json.dumps({
             "event": "message",
@@ -581,13 +622,16 @@ def test_concurrent_workers_no_duplicate_execution(tmp_path: Path):
         execution_enabled=True,
         associations={"message.received": ["wf-alpha", "wf-beta"]},
     )
+    _seed_workflows(
+        tmp_path,
+        cfg_path,
+        [("wf-alpha", SIMPLE_WORKFLOW_YAML, True), ("wf-beta", SECOND_WORKFLOW_YAML, True)],
+    )
     app = Application(cfg_path, base_dir=tmp_path)
     api = create_app(app)
 
     with TestClient(api) as client:
         _store_waha_secret(app)
-        _create_workflow(app, "wf-alpha", SIMPLE_WORKFLOW_YAML)
-        _create_workflow(app, "wf-beta", SECOND_WORKFLOW_YAML)
 
         for idx in range(5):
             body = json.dumps({
@@ -672,18 +716,17 @@ connections:
         execution_enabled=False,
         associations={"message.received": ["wf-plugin-fail", "wf-alpha"]},
     )
+    _seed_workflows(
+        locked_dir,
+        cfg_locked,
+        [("wf-plugin-fail", failing_wf_yaml, True), ("wf-alpha", SIMPLE_WORKFLOW_YAML, True)],
+        validate=False,
+    )
     app_locked = Application(cfg_locked, base_dir=locked_dir)
     api_locked = create_app(app_locked)
 
     with TestClient(api_locked) as client:
         _store_waha_secret(app_locked)
-        app_locked.database.repositories.create_workflow(
-            "wf-plugin-fail",
-            failing_wf_yaml,
-            workflow_id="wf-plugin-fail",
-            validate=False,
-        )
-        _create_workflow(app_locked, "wf-alpha", SIMPLE_WORKFLOW_YAML)
 
         body = json.dumps({
             "event": "message",
@@ -714,18 +757,17 @@ connections:
         execution_enabled=True,
         associations={"message.received": ["wf-plugin-fail", "wf-alpha"]},
     )
+    _seed_workflows(
+        active_dir,
+        cfg_active,
+        [("wf-plugin-fail", failing_wf_yaml, True), ("wf-alpha", SIMPLE_WORKFLOW_YAML, True)],
+        validate=False,
+    )
     app = Application(cfg_active, base_dir=active_dir)
     api = create_app(app)
 
     with TestClient(api) as client:
         _store_waha_secret(app)
-        app.database.repositories.create_workflow(
-            "wf-plugin-fail",
-            failing_wf_yaml,
-            workflow_id="wf-plugin-fail",
-            validate=False,
-        )
-        _create_workflow(app, "wf-alpha", SIMPLE_WORKFLOW_YAML)
 
         body = json.dumps({
             "event": "message",
@@ -752,3 +794,436 @@ connections:
         execs = {e["workflow_id"]: e["status"] for e in app.database.repositories.list_executions()}
         assert execs["wf-alpha"] == "completed"
         assert execs["wf-plugin-fail"] != "completed"
+
+
+# ---------------------------------------------------------------------------
+# 7. Atomicity, Startup Validation & Orphan Event Reconciliation (1.9.4.2 Fix)
+# ---------------------------------------------------------------------------
+
+
+def _db_counts(conn) -> dict[str, int]:
+    return {
+        "events": conn.execute("SELECT COUNT(*) FROM events").fetchone()[0],
+        "events_dedup": conn.execute("SELECT COUNT(*) FROM events_dedup").fetchone()[0],
+        "idempotency_keys": conn.execute("SELECT COUNT(*) FROM idempotency_keys").fetchone()[0],
+        "pending_operations": conn.execute("SELECT COUNT(*) FROM pending_operations").fetchone()[0],
+    }
+
+
+def _assert_sqlite_integrity(conn) -> None:
+    row = conn.execute("PRAGMA integrity_check").fetchone()
+    assert row is not None and row[0] == "ok"
+
+
+def test_atomic_persist_event_with_operation_success_and_integrity(tmp_path: Path):
+    cfg_path = _write_config(tmp_path, execution_enabled=False, associations={})
+    app = Application(cfg_path, base_dir=tmp_path)
+    app.start()
+    try:
+        assert app.database is not None and app.database.repositories is not None
+        repo = app.database.repositories
+        ev = NormalizedEvent(
+            event_id="msg-atomic-1",
+            source="waha",
+            event_type="message.received",
+            received_at="2026-12-24T12:00:00.000Z",
+            payload={"id": "msg-atomic-1", "body": "ok"},
+            metadata={"waha_session": "s1"},
+            correlation_id="s1",
+        )
+        res = repo.persist_event_with_operation(ev, session="s1", deduplicate=True, max_attempts=3)
+        assert res["deduplicated"] is False
+        assert res["event"]["event_id"] == "msg-atomic-1"
+        assert res["operation"]["operation_type"] == "dispatch_event"
+        assert res["operation"]["status"] == "pending"
+
+        conn = app.database.connection
+        assert _db_counts(conn) == {
+            "events": 1,
+            "events_dedup": 1,
+            "idempotency_keys": 1,
+            "pending_operations": 1,
+        }
+        audit = conn.execute(
+            "SELECT event_type FROM event_log WHERE entity_type='operation' AND entity_id=?",
+            (res["operation"]["id"],),
+        ).fetchone()
+        assert audit is not None and audit[0] == "operation.queued"
+        _assert_sqlite_integrity(conn)
+    finally:
+        app.stop()
+
+
+@pytest.mark.parametrize("fail_stage", ["events", "idempotency_keys", "pending_operations"])
+def test_atomic_persist_event_with_operation_rollback_on_failures(tmp_path: Path, fail_stage: str):
+    cfg_path = _write_config(tmp_path, execution_enabled=False, associations={})
+    app = Application(cfg_path, base_dir=tmp_path)
+    app.start()
+    try:
+        assert app.database is not None and app.database.repositories is not None
+        conn = app.database.connection
+        repo = app.database.repositories
+
+        with app.database.lock:
+            conn.execute(
+                f"CREATE TRIGGER fail_{fail_stage} BEFORE INSERT ON {fail_stage} "
+                f"BEGIN SELECT RAISE(ABORT, 'simulated failure in {fail_stage}'); END;"
+            )
+            conn.commit()
+
+        ev = NormalizedEvent(
+            event_id=f"msg-fail-{fail_stage}",
+            source="waha",
+            event_type="message.received",
+            received_at="2026-12-24T12:00:00.000Z",
+            payload={"id": f"msg-fail-{fail_stage}"},
+            metadata={"waha_session": "s-fail"},
+            correlation_id="s-fail",
+        )
+        with pytest.raises(Exception, match="simulated failure"):
+            repo.persist_event_with_operation(ev, session="s-fail", deduplicate=True)
+
+        # Complete rollback: zero partial records in any table
+        assert _db_counts(conn) == {
+            "events": 0,
+            "events_dedup": 0,
+            "idempotency_keys": 0,
+            "pending_operations": 0,
+        }
+        _assert_sqlite_integrity(conn)
+    finally:
+        app.stop()
+
+
+def test_atomic_duplicate_webhook_preserves_processing_and_completed_operations(tmp_path: Path):
+    cfg_path = _write_config(
+        tmp_path,
+        execution_enabled=True,
+        associations={"message.received": ["wf-alpha"]},
+    )
+    _seed_workflows(tmp_path, cfg_path, [("wf-alpha", SIMPLE_WORKFLOW_YAML, True)])
+    app = Application(cfg_path, base_dir=tmp_path)
+    api = create_app(app)
+
+    with TestClient(api) as client:
+        _store_waha_secret(app)
+        body = json.dumps({
+            "event": "message",
+            "session": "sess-dup",
+            "payload": {"id": "msg-dup-preserve-1", "body": "hi"},
+        }).encode("utf-8")
+        headers = {"Content-Type": "application/json", "X-Waha-Signature": _sign_waha(body)}
+
+        r1 = client.post("/api/v1/webhooks/waha", content=body, headers=headers)
+        assert r1.status_code == 202
+        conn = app.database.connection
+        op_id = conn.execute("SELECT id FROM pending_operations").fetchone()[0]
+
+        # Move operation to processing and resend webhook -> preserved
+        with app.database.lock:
+            conn.execute("UPDATE pending_operations SET status='processing' WHERE id=?", (op_id,))
+            conn.commit()
+        r2 = client.post("/api/v1/webhooks/waha", content=body, headers=headers)
+        assert r2.status_code == 202
+        assert r2.json()["event_id"] == "msg-dup-preserve-1"
+        assert conn.execute("SELECT status FROM pending_operations WHERE id=?", (op_id,)).fetchone()[0] == "processing"
+
+        # Move operation to completed and resend webhook -> preserved, NOT reopened
+        with app.database.lock:
+            conn.execute("UPDATE pending_operations SET status='completed' WHERE id=?", (op_id,))
+            conn.execute("UPDATE idempotency_keys SET status='completed'")
+            conn.commit()
+        r3 = client.post("/api/v1/webhooks/waha", content=body, headers=headers)
+        assert r3.status_code == 202
+        assert r3.json()["event_id"] == "msg-dup-preserve-1"
+        assert _db_counts(conn) == {
+            "events": 1,
+            "events_dedup": 1,
+            "idempotency_keys": 1,
+            "pending_operations": 1,
+        }
+        assert conn.execute("SELECT status FROM pending_operations WHERE id=?", (op_id,)).fetchone()[0] == "completed"
+        _assert_sqlite_integrity(conn)
+
+
+def test_concurrent_duplicate_webhooks_atomic(tmp_path: Path):
+    cfg_path = _write_config(
+        tmp_path,
+        execution_enabled=False,
+        associations={"message.received": ["wf-alpha"]},
+    )
+    _seed_workflows(tmp_path, cfg_path, [("wf-alpha", SIMPLE_WORKFLOW_YAML, True)])
+    app = Application(cfg_path, base_dir=tmp_path)
+    api = create_app(app)
+
+    with TestClient(api) as client:
+        _store_waha_secret(app)
+        body = json.dumps({
+            "event": "message",
+            "session": "sess-race",
+            "payload": {"id": "msg-race-1", "body": "race"},
+        }).encode("utf-8")
+        headers = {"Content-Type": "application/json", "X-Waha-Signature": _sign_waha(body)}
+
+        barrier = threading.Barrier(2)
+        responses: list[tuple[int, str]] = []
+        lock = threading.Lock()
+
+        def _send():
+            barrier.wait(timeout=5)
+            resp = client.post("/api/v1/webhooks/waha", content=body, headers=headers)
+            with lock:
+                responses.append((resp.status_code, resp.json()["event_id"]))
+
+        t1 = threading.Thread(target=_send)
+        t2 = threading.Thread(target=_send)
+        t1.start()
+        t2.start()
+        t1.join(timeout=10)
+        t2.join(timeout=10)
+
+        assert responses == [(202, "msg-race-1"), (202, "msg-race-1")]
+        assert _db_counts(app.database.connection) == {
+            "events": 1,
+            "events_dedup": 1,
+            "idempotency_keys": 1,
+            "pending_operations": 1,
+        }
+        _assert_sqlite_integrity(app.database.connection)
+
+
+def test_startup_rejects_nonexistent_workflow_in_association(tmp_path: Path):
+    cfg_path = _write_config(
+        tmp_path,
+        associations={"message.received": ["wf-missing"]},
+    )
+    app = Application(cfg_path, base_dir=tmp_path)
+    with pytest.raises(ValueError) as exc_info:
+        app.start()
+    msg = str(exc_info.value)
+    assert "message.received" in msg
+    assert "wf-missing" in msg
+    assert "inexistente" in msg
+    assert app.event_dispatcher is None
+
+
+def test_startup_rejects_disabled_workflow_in_association(tmp_path: Path):
+    cfg_path = _write_config(
+        tmp_path,
+        associations={"message.received": ["wf-disabled"]},
+    )
+    _seed_workflows(tmp_path, cfg_path, [("wf-disabled", SIMPLE_WORKFLOW_YAML, False)])
+    app = Application(cfg_path, base_dir=tmp_path)
+    with pytest.raises(ValueError) as exc_info:
+        app.start()
+    msg = str(exc_info.value)
+    assert "message.received" in msg
+    assert "wf-disabled" in msg
+    assert "desabilitado" in msg
+    assert app.event_dispatcher is None
+
+
+def test_startup_no_partial_handler_registration_when_one_association_invalid(tmp_path: Path):
+    cfg_path = _write_config(
+        tmp_path,
+        associations={
+            "message.received": ["wf-alpha"],
+            "message.ack": ["wf-beta"],
+            "session.status": ["wf-alpha", "wf-missing"],
+        },
+    )
+    _seed_workflows(
+        tmp_path,
+        cfg_path,
+        [("wf-alpha", SIMPLE_WORKFLOW_YAML, True), ("wf-beta", SECOND_WORKFLOW_YAML, True)],
+    )
+    app = Application(cfg_path, base_dir=tmp_path)
+    with pytest.raises(ValueError) as exc_info:
+        app.start()
+    assert "session.status" in str(exc_info.value)
+    assert "wf-missing" in str(exc_info.value)
+    assert app.event_dispatcher is None
+
+
+def test_reconcile_orphan_events_covers_all_states(tmp_path: Path):
+    cfg_path = _write_config(tmp_path, execution_enabled=False, associations={})
+    app = Application(cfg_path, base_dir=tmp_path)
+    app.start()
+    try:
+        assert app.database is not None and app.database.repositories is not None
+        conn = app.database.connection
+        repo = app.database.repositories
+
+        from flowengine.events.repositories import EventRepositories
+
+        with app.database.lock:
+            ev_repo = EventRepositories(conn)
+            ev_repo.initialize()
+            # 1) Orphan 'received' without op -> must recover
+            ev_repo.persist(
+                NormalizedEvent(
+                    event_id="ev-orphan-rec",
+                    source="waha",
+                    event_type="message.received",
+                    received_at="2026-12-24T12:00:00.000Z",
+                    payload={"id": "ev-orphan-rec"},
+                    metadata={"waha_session": "s1"},
+                ),
+                session="s1",
+            )
+            # 2) Orphan 'processing' without op -> must recover
+            ev_repo.persist(
+                NormalizedEvent(
+                    event_id="ev-orphan-proc",
+                    source="waha",
+                    event_type="message.received",
+                    received_at="2026-12-24T12:00:00.000Z",
+                    payload={"id": "ev-orphan-proc"},
+                    metadata={"waha_session": "s1"},
+                ),
+                session="s1",
+            )
+            conn.execute("UPDATE events SET status='processing' WHERE event_id='ev-orphan-proc'")
+            # 3) Processed without op -> untouched
+            ev_repo.persist(
+                NormalizedEvent(
+                    event_id="ev-processed",
+                    source="waha",
+                    event_type="message.received",
+                    received_at="2026-12-24T12:00:00.000Z",
+                    payload={"id": "ev-processed"},
+                    metadata={"waha_session": "s1"},
+                ),
+                session="s1",
+            )
+            conn.execute("UPDATE events SET status='processed' WHERE event_id='ev-processed'")
+            conn.commit()
+
+        # 4) Event with pending op -> skipped
+        repo.persist_event_with_operation(
+            NormalizedEvent(
+                event_id="ev-has-pending",
+                source="waha",
+                event_type="message.received",
+                received_at="2026-12-24T12:00:00.000Z",
+                payload={"id": "ev-has-pending"},
+                metadata={"waha_session": "s1"},
+            ),
+            session="s1",
+        )
+        # 5) Event with retry op -> skipped
+        res_retry = repo.persist_event_with_operation(
+            NormalizedEvent(
+                event_id="ev-has-retry",
+                source="waha",
+                event_type="message.received",
+                received_at="2026-12-24T12:00:00.000Z",
+                payload={"id": "ev-has-retry"},
+                metadata={"waha_session": "s1"},
+            ),
+            session="s1",
+        )
+        # 6) Event with processing op -> skipped
+        res_proc = repo.persist_event_with_operation(
+            NormalizedEvent(
+                event_id="ev-has-proc",
+                source="waha",
+                event_type="message.received",
+                received_at="2026-12-24T12:00:00.000Z",
+                payload={"id": "ev-has-proc"},
+                metadata={"waha_session": "s1"},
+            ),
+            session="s1",
+        )
+        # 7) Event with completed op -> not reopened (inconsistency logged)
+        res_done = repo.persist_event_with_operation(
+            NormalizedEvent(
+                event_id="ev-has-done",
+                source="waha",
+                event_type="message.received",
+                received_at="2026-12-24T12:00:00.000Z",
+                payload={"id": "ev-has-done"},
+                metadata={"waha_session": "s1"},
+            ),
+            session="s1",
+        )
+        with app.database.lock:
+            conn.execute("UPDATE pending_operations SET status='retry' WHERE id=?", (res_retry["operation"]["id"],))
+            conn.execute("UPDATE pending_operations SET status='processing' WHERE id=?", (res_proc["operation"]["id"],))
+            conn.execute("UPDATE pending_operations SET status='completed' WHERE id=?", (res_done["operation"]["id"],))
+            conn.commit()
+
+        summary1 = repo.reconcile_orphan_events(source="waha", batch_size=2)
+        assert summary1 == {"recovered": 2, "skipped": 3, "inconsistencies": 1}
+
+        # Idempotent on second run
+        summary2 = repo.reconcile_orphan_events(source="waha", batch_size=2)
+        assert summary2 == {"recovered": 0, "skipped": 5, "inconsistencies": 1}
+
+        # Completed operation was NOT reopened; processed event has no op
+        assert conn.execute("SELECT status FROM pending_operations WHERE id=?", (res_done["operation"]["id"],)).fetchone()[0] == "completed"
+        done_key = repo.event_dispatch_idempotency_key("waha", "s1", "ev-processed")
+        assert repo.get_idempotency_key(done_key) is None
+        _assert_sqlite_integrity(conn)
+    finally:
+        app.stop()
+
+
+def test_reconcile_multiple_orphan_events_batched_and_session_scoped(tmp_path: Path):
+    cfg_path = _write_config(
+        tmp_path,
+        execution_enabled=False,
+        associations={"message.received": ["wf-alpha"]},
+    )
+    _seed_workflows(tmp_path, cfg_path, [("wf-alpha", SIMPLE_WORKFLOW_YAML, True)])
+
+    # Seed 5 orphan events (including identical event_id across 2 sessions) before startup
+    from flowengine.events.repositories import EventRepositories
+    from flowengine.storage import DatabaseManager
+
+    settings = Settings.load(cfg_path, base_dir=tmp_path)
+    db = DatabaseManager(
+        settings.database_path,
+        wal_enabled=settings.storage.wal_enabled,
+        timeout_seconds=settings.storage.timeout_seconds,
+    )
+    db.initialize()
+    try:
+        ev_repo = EventRepositories(db.connection)
+        ev_repo.initialize()
+        pairs = [
+            ("ev-multi-1", "sess-a"),
+            ("ev-multi-1", "sess-b"),
+            ("ev-multi-2", "sess-a"),
+            ("ev-multi-3", "sess-b"),
+            ("ev-multi-4", "sess-a"),
+        ]
+        for eid, sess in pairs:
+            ev_repo.persist(
+                NormalizedEvent(
+                    event_id=eid,
+                    source="waha",
+                    event_type="message.received",
+                    received_at="2026-12-24T12:00:00.000Z",
+                    payload={"id": eid},
+                    metadata={"waha_session": sess},
+                ),
+                session=sess,
+            )
+    finally:
+        db.close()
+
+    # Startup triggers automatic orphan reconciliation
+    app = Application(cfg_path, base_dir=tmp_path)
+    app.start()
+    try:
+        conn = app.database.connection
+        assert _db_counts(conn) == {
+            "events": 5,
+            "events_dedup": 5,
+            "idempotency_keys": 5,
+            "pending_operations": 5,
+        }
+        _assert_sqlite_integrity(conn)
+    finally:
+        app.stop()

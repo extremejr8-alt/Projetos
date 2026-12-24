@@ -90,6 +90,12 @@ class Application:
                         reset_events = event_repo.reset_processing()
                         if reset_events:
                             self.logger.warning("Recovered %d stale processing events", reset_events)
+                reconcile = self.database.repositories.reconcile_orphan_events(
+                    source="waha",
+                    max_attempts=self.settings.execution.retry.max_attempts,
+                )
+                if reconcile["recovered"] or reconcile["inconsistencies"]:
+                    self.logger.warning("WAHA orphan event reconciliation: %s", reconcile)
 
             # Initialize credential provider
             self._init_credentials()
@@ -257,30 +263,40 @@ class Application:
             return
 
         repo = self.database.repositories if self.database is not None else None
+        validated_associations: list[tuple[str, tuple[str, ...]]] = []
+        validation_errors: list[str] = []
+
         for event_type, workflow_ids in waha_cfg.associations.items():
             if not workflow_ids:
                 continue
-            if repo is not None:
-                for wf_id in workflow_ids:
-                    wf = repo.get_workflow(wf_id)
-                    if wf is None:
-                        self.logger.warning(
-                            "Associação WAHA '%s' referencia workflow inexistente no banco: %s",
-                            event_type,
-                            wf_id,
-                        )
-                    elif not wf.get("enabled", True):
-                        self.logger.warning(
-                            "Associação WAHA '%s' referencia workflow desabilitado: %s",
-                            event_type,
-                            wf_id,
-                        )
-            handler = self._build_waha_association_handler(event_type, tuple(workflow_ids))
+            if repo is None:
+                raise RuntimeError(
+                    f"Database repositories unavailable to validate WAHA association '{event_type}'"
+                )
+            for wf_id in workflow_ids:
+                wf = repo.get_workflow(wf_id)
+                if wf is None:
+                    validation_errors.append(
+                        f"Associação WAHA '{event_type}' referencia workflow inexistente: '{wf_id}'"
+                    )
+                elif not wf.get("enabled", True):
+                    validation_errors.append(
+                        f"Associação WAHA '{event_type}' referencia workflow desabilitado: '{wf_id}'"
+                    )
+            validated_associations.append((event_type, tuple(workflow_ids)))
+
+        if validation_errors:
+            msg = "; ".join(validation_errors)
+            self.logger.error("Falha na validação de associações WAHA: %s", msg)
+            raise ValueError(msg)
+
+        for event_type, wf_tuple in validated_associations:
+            handler = self._build_waha_association_handler(event_type, wf_tuple)
             self.event_dispatcher.register(event_type, "waha", handler)
             self.logger.info(
                 "Associação WAHA registrada: %s -> %s",
                 event_type,
-                ", ".join(workflow_ids),
+                ", ".join(wf_tuple),
             )
 
     def _build_waha_association_handler(self, event_type: str, workflow_ids: tuple[str, ...]):

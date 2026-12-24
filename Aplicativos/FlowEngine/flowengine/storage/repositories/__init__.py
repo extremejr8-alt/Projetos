@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import hashlib
 import json
+import logging
 import sqlite3
 import threading
 from datetime import datetime, timedelta, timezone
@@ -480,6 +482,306 @@ class Repositories:
                 (idempotency_key,),
             ).fetchone()
             return dict(row) if row is not None else None
+
+    @staticmethod
+    def event_dispatch_idempotency_key(source: str, session: str, event_id: str) -> str:
+        """Compute deterministic evtdsp-<sha256> idempotency key for event dispatch."""
+        raw = f"{source}:{session}:{event_id}"
+        return "evtdsp-" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:48]
+
+    def persist_event_with_operation(
+        self,
+        event: Any,
+        *,
+        session: str = "",
+        deduplicate: bool = True,
+        max_attempts: int = 5,
+    ) -> dict[str, Any]:
+        """Atomically persist an event, its dedup record, idempotency key, and dispatch_event operation.
+
+        Uses a single BEGIN IMMEDIATE transaction under the shared DatabaseManager lock.
+        On duplicate (source, session, event_id), returns the existing event and operation
+        without creating duplicates or reopening finalized operations.
+        """
+        if max_attempts < 1:
+            raise ValueError("max_attempts must be >= 1")
+
+        # Ensure event tables exist before entering BEGIN IMMEDIATE (no DDL/commit inside tx)
+        from flowengine.events.repositories import EventRepositories
+
+        with self.lock:
+            EventRepositories(self.db).initialize()
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                if deduplicate:
+                    existing_dedup = self.db.execute(
+                        "SELECT event_id FROM events_dedup WHERE source=? AND session=? AND event_id=?",
+                        (event.source, session, event.event_id),
+                    ).fetchone()
+                    if existing_dedup is not None:
+                        persisted_id = existing_dedup["event_id"]
+                        idem_key = self.event_dispatch_idempotency_key(event.source, session, persisted_id)
+                        existing_event = self.db.execute(
+                            "SELECT * FROM events WHERE event_id=? AND session=?",
+                            (persisted_id, session),
+                        ).fetchone()
+                        existing_op = self.db.execute(
+                            "SELECT * FROM pending_operations WHERE idempotency_key=?",
+                            (idem_key,),
+                        ).fetchone()
+                        self.db.commit()
+                        return {
+                            "event": dict(existing_event) if existing_event is not None else {"event_id": persisted_id, "session": session},
+                            "operation": dict(existing_op) if existing_op is not None else None,
+                            "deduplicated": True,
+                        }
+
+                timestamp = now()
+                payload_json = (
+                    json.dumps(event.payload, ensure_ascii=False, sort_keys=True)
+                    if event.payload is not None
+                    else None
+                )
+                metadata_json = (
+                    json.dumps(event.metadata, ensure_ascii=False, sort_keys=True)
+                    if event.metadata is not None
+                    else None
+                )
+
+                self.db.execute(
+                    "INSERT INTO events "
+                    "(event_id, source, event_type, received_at, payload, metadata, correlation_id, status, created_at, session) "
+                    "VALUES (?,?,?,?,?,?,?,'received',?,?)",
+                    (
+                        event.event_id,
+                        event.source,
+                        event.event_type,
+                        event.received_at,
+                        payload_json,
+                        metadata_json,
+                        event.correlation_id,
+                        timestamp,
+                        session,
+                    ),
+                )
+
+                if deduplicate:
+                    self.db.execute(
+                        "INSERT INTO events_dedup (source, session, event_id, received_at) VALUES (?,?,?,?)",
+                        (event.source, session, event.event_id, event.received_at),
+                    )
+
+                idem_key = self.event_dispatch_idempotency_key(event.source, session, event.event_id)
+                existing_key = self.db.execute(
+                    "SELECT operation_type, execution_id, step_id FROM idempotency_keys WHERE idempotency_key=?",
+                    (idem_key,),
+                ).fetchone()
+                if existing_key is not None:
+                    raise ValueError("idempotency key already exists for event dispatch")
+
+                existing_op = self.db.execute(
+                    "SELECT id FROM pending_operations WHERE idempotency_key=?",
+                    (idem_key,),
+                ).fetchone()
+                if existing_op is not None:
+                    raise ValueError("pending operation already exists for event dispatch")
+
+                self.db.execute(
+                    "INSERT INTO idempotency_keys "
+                    "(idempotency_key, operation_type, execution_id, step_id, status, created_at, updated_at) "
+                    "VALUES (?, 'dispatch_event', NULL, NULL, 'pending', ?, ?)",
+                    (idem_key, timestamp, timestamp),
+                )
+
+                op_id = str(uuid4())
+                op_payload = {
+                    "event_id": event.event_id,
+                    "source": event.source,
+                    "session": session,
+                    "event_type": event.event_type,
+                }
+                self.db.execute(
+                    "INSERT INTO pending_operations "
+                    "(id, execution_id, step_id, operation_type, payload, status, max_attempts, next_retry_at, idempotency_key, created_at, updated_at) "
+                    "VALUES (?, NULL, NULL, 'dispatch_event', ?, 'pending', ?, ?, ?, ?, ?)",
+                    (op_id, dump(op_payload), max_attempts, timestamp, idem_key, timestamp, timestamp),
+                )
+
+                self.event(
+                    "operation",
+                    op_id,
+                    "operation.queued",
+                    {
+                        "type": "dispatch_event",
+                        "event_id": event.event_id,
+                        "source": event.source,
+                        "session": session,
+                    },
+                )
+
+                persisted_event = self.db.execute(
+                    "SELECT * FROM events WHERE event_id=? AND session=?",
+                    (event.event_id, session),
+                ).fetchone()
+                created_op = self.db.execute(
+                    "SELECT * FROM pending_operations WHERE id=?",
+                    (op_id,),
+                ).fetchone()
+
+                self.db.commit()
+                return {
+                    "event": dict(persisted_event),
+                    "operation": dict(created_op),
+                    "deduplicated": False,
+                }
+            except Exception:
+                self.db.rollback()
+                raise
+
+    def reconcile_orphan_events(
+        self,
+        *,
+        source: str = "waha",
+        batch_size: int = 100,
+        max_attempts: int = 5,
+    ) -> dict[str, int]:
+        """Reconcile events in 'received' or 'processing' that lack a dispatch_event operation.
+
+        Runs in bounded batches under the shared DatabaseManager lock using BEGIN IMMEDIATE.
+        Never reopens completed or permanently failed operations or processed events.
+        """
+        if batch_size < 1:
+            raise ValueError("batch_size must be >= 1")
+        if max_attempts < 1:
+            raise ValueError("max_attempts must be >= 1")
+
+        log = logging.getLogger("flowengine.recovery")
+        recovered = 0
+        skipped = 0
+        inconsistencies = 0
+
+        from flowengine.events.repositories import EventRepositories
+
+        with self.lock:
+            EventRepositories(self.db).initialize()
+            last_rowid = 0
+            while True:
+                self.db.execute("BEGIN IMMEDIATE")
+                try:
+                    rows = self.db.execute(
+                        "SELECT rowid, event_id, source, event_type, session, status "
+                        "FROM events "
+                        "WHERE source=? AND status IN ('received', 'processing') AND rowid > ? "
+                        "ORDER BY rowid ASC LIMIT ?",
+                        (source, last_rowid, batch_size),
+                    ).fetchall()
+                    if not rows:
+                        self.db.commit()
+                        break
+
+                    for row in rows:
+                        last_rowid = row["rowid"]
+                        event_id = row["event_id"]
+                        ev_source = row["source"]
+                        ev_session = row["session"] or ""
+                        ev_type = row["event_type"]
+                        idem_key = self.event_dispatch_idempotency_key(ev_source, ev_session, event_id)
+
+                        op_row = self.db.execute(
+                            "SELECT id, status, operation_type FROM pending_operations WHERE idempotency_key=?",
+                            (idem_key,),
+                        ).fetchone()
+                        key_row = self.db.execute(
+                            "SELECT operation_type, execution_id, step_id, status FROM idempotency_keys WHERE idempotency_key=?",
+                            (idem_key,),
+                        ).fetchone()
+
+                        if op_row is not None:
+                            if op_row["operation_type"] != "dispatch_event":
+                                inconsistencies += 1
+                                log.error(
+                                    "Inconsistência na reconciliação de evento '%s' (session=%s): "
+                                    "operação '%s' tem tipo inesperado '%s'",
+                                    event_id,
+                                    ev_session,
+                                    op_row["id"],
+                                    op_row["operation_type"],
+                                )
+                            elif op_row["status"] in {"pending", "retry", "processing"}:
+                                skipped += 1
+                            else:
+                                # Operação já finalizada ('completed' ou 'failed'): não reabrir
+                                inconsistencies += 1
+                                log.warning(
+                                    "Evento '%s' (session=%s, status=%s) possui operação '%s' já finalizada (%s); "
+                                    "não será reaberta",
+                                    event_id,
+                                    ev_session,
+                                    row["status"],
+                                    op_row["id"],
+                                    op_row["status"],
+                                )
+                            continue
+
+                        if key_row is not None:
+                            inconsistencies += 1
+                            log.error(
+                                "Inconsistência na reconciliação de evento '%s' (session=%s): "
+                                "idempotency_key '%s' (status=%s) existe sem operação correspondente",
+                                event_id,
+                                ev_session,
+                                idem_key,
+                                key_row["status"],
+                            )
+                            continue
+
+                        timestamp = now()
+                        op_id = str(uuid4())
+                        op_payload = {
+                            "event_id": event_id,
+                            "source": ev_source,
+                            "session": ev_session,
+                            "event_type": ev_type,
+                        }
+                        self.db.execute(
+                            "INSERT INTO idempotency_keys "
+                            "(idempotency_key, operation_type, execution_id, step_id, status, created_at, updated_at) "
+                            "VALUES (?, 'dispatch_event', NULL, NULL, 'pending', ?, ?)",
+                            (idem_key, timestamp, timestamp),
+                        )
+                        self.db.execute(
+                            "INSERT INTO pending_operations "
+                            "(id, execution_id, step_id, operation_type, payload, status, max_attempts, next_retry_at, idempotency_key, created_at, updated_at) "
+                            "VALUES (?, NULL, NULL, 'dispatch_event', ?, 'pending', ?, ?, ?, ?, ?)",
+                            (op_id, dump(op_payload), max_attempts, timestamp, idem_key, timestamp, timestamp),
+                        )
+                        self.event(
+                            "operation",
+                            op_id,
+                            "operation.recovered",
+                            {
+                                "type": "dispatch_event",
+                                "event_id": event_id,
+                                "source": ev_source,
+                                "session": ev_session,
+                            },
+                        )
+                        recovered += 1
+
+                    self.db.commit()
+                except Exception:
+                    self.db.rollback()
+                    raise
+
+        if recovered or inconsistencies:
+            log.info(
+                "Reconciliação de eventos órfãos (%s): recovered=%d, skipped=%d, inconsistencies=%d",
+                source,
+                recovered,
+                skipped,
+                inconsistencies,
+            )
+        return {"recovered": recovered, "skipped": skipped, "inconsistencies": inconsistencies}
 
     def claim_operation(self, worker_id: str, *, lease_seconds: int = 60) -> dict[str, Any] | None:
         timestamp = datetime.now(timezone.utc)

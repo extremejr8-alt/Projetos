@@ -800,38 +800,19 @@ def create_app(application: Application | None = None) -> FastAPI:
             correlation_id=waha_session,  # Use session as correlation ID
         )
 
-        # Persist with deduplication (atomic via EventRepositories) - include session for per-session dedup
+        # Persist event + dedup + idempotency_key + dispatch_event operation atomically
         if app_state.database is None or app_state.database.connection is None:
             raise HTTPException(status_code=503, detail="Persistence unavailable")
 
-        from flowengine.events.repositories import EventRepositories
-        with app_state.database.lock:
-            repos = EventRepositories(app_state.database.connection)
-            repos.initialize()
-            persisted_id = repos.persist(event, deduplicate=True, session=waha_session)
-
-        # Enqueue durable async dispatch_event job in pending_operations (no execution in HTTP cycle)
         repo = repositories()
-        dispatch_raw = f"waha:{waha_session}:{persisted_id}"
-        dispatch_idem_key = "evtdsp-" + hashlib.sha256(dispatch_raw.encode("utf-8")).hexdigest()[:48]
         max_attempts = app_state.settings.execution.retry.max_attempts if app_state.settings else 5
-        if repo.get_idempotency_key(dispatch_idem_key) is None:
-            try:
-                repo.enqueue(
-                    None,
-                    "dispatch_event",
-                    {
-                        "event_id": persisted_id,
-                        "source": "waha",
-                        "session": waha_session,
-                        "event_type": event_type,
-                    },
-                    idempotency_key=dispatch_idem_key,
-                    max_attempts=max_attempts,
-                )
-            except ValueError as exc:
-                if "already finalized" not in str(exc).lower():
-                    raise
+        result = repo.persist_event_with_operation(
+            event,
+            session=waha_session,
+            deduplicate=True,
+            max_attempts=max_attempts,
+        )
+        persisted_id = result["event"]["event_id"]
 
         return {
             "event_id": persisted_id,
