@@ -446,9 +446,11 @@ class Repositories:
         with self.lock:
             return [row_dict(row) for row in self.db.execute("SELECT * FROM execution_steps WHERE execution_id=? ORDER BY rowid", (execution_id,)).fetchall()]  # type: ignore[misc]
 
-    def enqueue(self, execution_id: str, operation_type: str, payload: Any, *, step_id: str | None = None, idempotency_key: str | None = None, max_attempts: int = 5) -> dict[str, Any]:
+    def enqueue(self, execution_id: str | None, operation_type: str, payload: Any, *, step_id: str | None = None, idempotency_key: str | None = None, max_attempts: int = 5) -> dict[str, Any]:
         if max_attempts < 1:
             raise ValueError("max_attempts must be >= 1")
+        if step_id is not None and execution_id is None:
+            raise ValueError("step_id requires execution_id")
         timestamp, op_id = now(), str(uuid4())
         with self.lock, self.db:
             self.db.execute("BEGIN IMMEDIATE")
@@ -469,6 +471,15 @@ class Repositories:
             self.db.execute("INSERT INTO pending_operations(id,execution_id,step_id,operation_type,payload,status,max_attempts,next_retry_at,idempotency_key,created_at,updated_at) VALUES(?,?,?,?,?,'pending',?,?,?,?,?)", (op_id, execution_id, step_id, operation_type, dump(payload), max_attempts, timestamp, idempotency_key, timestamp, timestamp))
             self.event("operation", op_id, "operation.queued", {"type": operation_type})
             return dict(self.db.execute("SELECT * FROM pending_operations WHERE id=?", (op_id,)).fetchone())
+
+    def get_idempotency_key(self, idempotency_key: str) -> dict[str, Any] | None:
+        """Return idempotency key record if present."""
+        with self.lock:
+            row = self.db.execute(
+                "SELECT * FROM idempotency_keys WHERE idempotency_key=?",
+                (idempotency_key,),
+            ).fetchone()
+            return dict(row) if row is not None else None
 
     def claim_operation(self, worker_id: str, *, lease_seconds: int = 60) -> dict[str, Any] | None:
         timestamp = datetime.now(timezone.utc)
@@ -558,7 +569,7 @@ class Repositories:
             # Synchronize execution status: operations set to "failed" during recovery
             # should also set corresponding executions to "failed"
             if failed > 0:
-                exec_ids = [row[0] for row in self.db.execute("SELECT DISTINCT execution_id FROM pending_operations WHERE status='failed' AND attempts >= max_attempts").fetchall()]
+                exec_ids = [row[0] for row in self.db.execute("SELECT DISTINCT execution_id FROM pending_operations WHERE execution_id IS NOT NULL AND status='failed' AND attempts >= max_attempts").fetchall()]
                 for eid in exec_ids:
                     try:
                         self.set_execution_status(eid, "failed", error="Attempt limit reached during recovery")

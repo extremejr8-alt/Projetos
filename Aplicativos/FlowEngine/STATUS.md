@@ -1,5 +1,14 @@
 # Status
 
+## Fase 1.9.4.2 — Integração de Eventos WAHA com EventDispatcher e Execução Durável ✅ CONCLUÍDA NO HOST (2026-12-24)
+
+- **Webhook apenas persiste e enfileira** (`flowengine/api/__init__.py`): `POST /api/v1/webhooks/waha` valida assinatura HMAC-SHA512, normaliza e persiste o evento em `events` + `event_dedup`, enfileira operação `dispatch_event` em `pending_operations` (com `idempotency_key` `evtdsp-<sha256>`) e responde `202` sem despachar nem executar workflows no ciclo HTTP.
+- **EventDispatcher único e lifecycle** (`flowengine/events/dispatcher.py`, `flowengine/core/__init__.py`): uma única instância `Application.event_dispatcher` por `Application`, iniciada em `start()`, limpa em `stop()`/`astop()`, thread-safe com `RLock`, suporte a handlers sync e async (`dispatch()` / `adispatch()`), match exato por `(source, event_type)` e isolamento de falhas por handler.
+- **Associações explícitas em YAML (Opção A)** (`flowengine/config/__init__.py`): `events.waha.enabled` e `events.waha.associations` com validação estrita no startup proibindo wildcards (`*`), catch-alls vazios e duplicidades; alteração de YAML requer restart; eventos sem associação não executam workflows.
+- **Execução durável e idempotente** (`flowengine/storage/migrations/_006_pending_operations_nullable_execution_id.py`, `flowengine/storage/repositories/__init__.py`, `flowengine/events/repositories.py`, `flowengine/worker/consumer.py`): Migration v6 torna `pending_operations.execution_id` anulável; `WorkflowWorker` processa `dispatch_event`, respeita trava global `execution.enabled: false`, isola idempotência por `(source, session, event_id, workflow_id)` (`evtwf-<sha256>`), recupera leases expirados e reseta eventos `processing` órfãos no startup (`reset_processing()`).
+- **Testes e verificações**: 21 novos testes em `tests/test_waha_event_dispatch.py`; suite completa **724 passed, 2 skipped**; `python -m compileall`, `pip check` e `git diff --check` limpos; `execution.enabled: false` e bind `127.0.0.1` preservados.
+- **Validação J4 ARMv7**: pendente execução no dispositivo real.
+
 ## Fase 1.8.4 — Gerenciamento Operacional de Plugins ✅ CONCLUÍDA NO HOST (2026-12-21)
 
 - **Consulta e diagnóstico** (`flowengine/plugins/manager.py`): `list_plugins_query()`, `list_by_status()`, `get_plugin_query()`, `get_metadata()`, `get_nodes()`, `get_dependencies()`, `get_errors()`, `is_enabled_in_config()` retornando respostas imutáveis (`PluginQueryResponse` frozen dataclass e tuplas), sem mutar estado nem expor `PluginRecord`.

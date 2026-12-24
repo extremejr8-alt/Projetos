@@ -136,12 +136,29 @@ class EventRepositories:
 
     # -- Retrieve / query --
 
-    def get_by_id(self, event_id: str) -> Optional[NormalizedEvent]:
-        """Retrieve a single event by its primary key."""
-        row = self.db.execute("SELECT * FROM events WHERE event_id=?", (event_id,)).fetchone()
+    def get_by_id(self, event_id: str, *, session: str | None = None) -> Optional[NormalizedEvent]:
+        """Retrieve a single event by its primary key (optionally scoped by session)."""
+        if session is not None:
+            row = self.db.execute(
+                "SELECT * FROM events WHERE event_id=? AND session=?",
+                (event_id, session),
+            ).fetchone()
+        else:
+            row = self.db.execute("SELECT * FROM events WHERE event_id=?", (event_id,)).fetchone()
         if row is None:
             return None
         return self._row_to_event(row)
+
+    def get_status(self, event_id: str, *, session: str | None = None) -> Optional[str]:
+        """Retrieve the current status of an event."""
+        if session is not None:
+            row = self.db.execute(
+                "SELECT status FROM events WHERE event_id=? AND session=?",
+                (event_id, session),
+            ).fetchone()
+        else:
+            row = self.db.execute("SELECT status FROM events WHERE event_id=?", (event_id,)).fetchone()
+        return str(row["status"]) if row is not None else None
 
     def list_by_status(self, status: str, limit: int = 100, offset: int = 0) -> list[NormalizedEvent]:
         """List events with a given status, ordered by created_at desc."""
@@ -171,32 +188,61 @@ class EventRepositories:
         ).fetchall()
         return [self._row_to_event(r) for r in rows]
 
-    def mark_processing(self, event_id: str) -> bool:
+    def mark_processing(self, event_id: str, *, session: str | None = None) -> bool:
         """Transition event status from 'received' to 'processing'. Returns True if updated."""
         now_utc = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
-        result = self.db.execute(
-            "UPDATE events SET status='processing', processed_at=? WHERE event_id=? AND status='received'",
-            (now_utc, event_id),
-        )
+        with self.db:
+            if session is not None:
+                result = self.db.execute(
+                    "UPDATE events SET status='processing', processed_at=? WHERE event_id=? AND session=? AND status='received'",
+                    (now_utc, event_id, session),
+                )
+            else:
+                result = self.db.execute(
+                    "UPDATE events SET status='processing', processed_at=? WHERE event_id=? AND status='received'",
+                    (now_utc, event_id),
+                )
         return result.rowcount > 0
 
-    def mark_processed(self, event_id: str) -> bool:
+    def mark_processed(self, event_id: str, *, session: str | None = None) -> bool:
         """Transition event status from 'processing' to 'processed'. Returns True if updated."""
         now_utc = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
-        result = self.db.execute(
-            "UPDATE events SET status='processed', processed_at=? WHERE event_id=? AND status='processing'",
-            (now_utc, event_id),
-        )
+        with self.db:
+            if session is not None:
+                result = self.db.execute(
+                    "UPDATE events SET status='processed', processed_at=? WHERE event_id=? AND session=? AND status='processing'",
+                    (now_utc, event_id, session),
+                )
+            else:
+                result = self.db.execute(
+                    "UPDATE events SET status='processed', processed_at=? WHERE event_id=? AND status='processing'",
+                    (now_utc, event_id),
+                )
         return result.rowcount > 0
 
-    def mark_failed(self, event_id: str, error: str) -> bool:
+    def mark_failed(self, event_id: str, error: str, *, session: str | None = None) -> bool:
         """Transition event status to 'failed'. Returns True if updated."""
         now_utc = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
-        result = self.db.execute(
-            "UPDATE events SET status='failed', error=? WHERE event_id=? AND status IN ('received','processing')",
-            (error, event_id),
-        )
+        with self.db:
+            if session is not None:
+                result = self.db.execute(
+                    "UPDATE events SET status='failed', processed_at=? WHERE event_id=? AND session=? AND status IN ('received','processing')",
+                    (now_utc, event_id, session),
+                )
+            else:
+                result = self.db.execute(
+                    "UPDATE events SET status='failed', processed_at=? WHERE event_id=? AND status IN ('received','processing')",
+                    (now_utc, event_id),
+                )
         return result.rowcount > 0
+
+    def reset_processing(self) -> int:
+        """Reset stale 'processing' events back to 'received' on startup recovery."""
+        with self.db:
+            result = self.db.execute(
+                "UPDATE events SET status='received', processed_at=NULL WHERE status='processing'"
+            )
+        return int(result.rowcount)
 
     # -- Row -> NormalizedEvent --
 

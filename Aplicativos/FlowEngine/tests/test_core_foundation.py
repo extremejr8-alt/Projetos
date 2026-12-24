@@ -174,7 +174,7 @@ def test_health_and_system_info_endpoints_use_application(tmp_path):
         assert health.json() == {"status": "ok", "state": "RUNNING"}
         info = client.get("/api/v1/system/info")
         assert info.status_code == 200
-        assert info.json() == {"name": "TestFlow", "version": "0.1.0", "state": "RUNNING", "schema_version": 5}
+        assert info.json() == {"name": "TestFlow", "version": "0.1.0", "state": "RUNNING", "schema_version": 6}
     assert app.state is LifecycleState.STOPPED
     assert app.database is None
 

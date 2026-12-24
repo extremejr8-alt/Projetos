@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import hashlib
 import logging
 import threading
 from enum import Enum
 from pathlib import Path
 
 from flowengine.config import Settings
+from flowengine.events.dispatcher import EventDispatcher
+from flowengine.events.models import NormalizedEvent
+from flowengine.events.repositories import EventRepositories
 from flowengine.integrations.credentials import get_credential_provider
 from flowengine.integrations.http import HTTPClient, HTTPClientConfig
 from flowengine.integrations.idempotency import IdempotencyManager, IdempotencyStore, HTTPIdempotencyPolicy
@@ -38,6 +42,7 @@ class Application:
         self.credential_provider: "CredentialProvider | None" = None
         self.http_client: HTTPClient | None = None
         self.idempotency_manager: IdempotencyManager | None = None
+        self.event_dispatcher: EventDispatcher | None = None
 
     @property
     def plugins(self) -> PluginManager | None:
@@ -78,6 +83,13 @@ class Application:
                 recovery = self.database.repositories.recover()
                 if any(recovery.values()):
                     self.logger.warning("Recovery applied: %s", recovery)
+                if self.database.connection is not None:
+                    with self.database.lock:
+                        event_repo = EventRepositories(self.database.connection)
+                        event_repo.initialize()
+                        reset_events = event_repo.reset_processing()
+                        if reset_events:
+                            self.logger.warning("Recovered %d stale processing events", reset_events)
 
             # Initialize credential provider
             self._init_credentials()
@@ -94,10 +106,19 @@ class Application:
             # Phase 1.8.3: Plugin Manager integration
             self._init_plugins(registry)
 
+            # Phase 1.9.4.2: EventDispatcher singleton & explicit WAHA associations
+            self._init_event_dispatcher()
+
             self.state = LifecycleState.RUNNING
             self.logger.info("FlowEngine iniciado")
         except Exception:
             self.state = LifecycleState.ERROR
+            if self.event_dispatcher is not None:
+                try:
+                    self.event_dispatcher.clear()
+                except Exception:
+                    self.logger.exception("Erro ao limpar EventDispatcher após falha no startup")
+                self.event_dispatcher = None
             if self.plugin_manager is not None:
                 try:
                     self.plugin_manager.shutdown_all()
@@ -226,6 +247,106 @@ class Application:
         if plugin_cfg.auto_load:
             self.plugin_manager.load_all()
 
+    def _init_event_dispatcher(self) -> None:
+        """Initialize the single EventDispatcher instance and register explicit YAML associations."""
+        assert self.settings is not None
+        self.event_dispatcher = EventDispatcher()
+        waha_cfg = self.settings.events.waha
+        if not waha_cfg.enabled:
+            self.logger.info("Associações de eventos WAHA desabilitadas (events.waha.enabled=false)")
+            return
+
+        repo = self.database.repositories if self.database is not None else None
+        for event_type, workflow_ids in waha_cfg.associations.items():
+            if not workflow_ids:
+                continue
+            if repo is not None:
+                for wf_id in workflow_ids:
+                    wf = repo.get_workflow(wf_id)
+                    if wf is None:
+                        self.logger.warning(
+                            "Associação WAHA '%s' referencia workflow inexistente no banco: %s",
+                            event_type,
+                            wf_id,
+                        )
+                    elif not wf.get("enabled", True):
+                        self.logger.warning(
+                            "Associação WAHA '%s' referencia workflow desabilitado: %s",
+                            event_type,
+                            wf_id,
+                        )
+            handler = self._build_waha_association_handler(event_type, tuple(workflow_ids))
+            self.event_dispatcher.register(event_type, "waha", handler)
+            self.logger.info(
+                "Associação WAHA registrada: %s -> %s",
+                event_type,
+                ", ".join(workflow_ids),
+            )
+
+    def _build_waha_association_handler(self, event_type: str, workflow_ids: tuple[str, ...]):
+        """Create an explicit handler that enqueues destination workflows with per-(event, workflow) idempotency."""
+
+        def _handle_waha_event(event: NormalizedEvent) -> None:
+            if self.settings is None or not self.settings.execution.enabled:
+                raise RuntimeError("Execution is disabled (execution.enabled=false)")
+            if self.database is None or self.database.repositories is None:
+                raise RuntimeError("Database repositories unavailable")
+
+            repo = self.database.repositories
+            session = ""
+            if isinstance(event.metadata, dict) and event.metadata.get("waha_session"):
+                session = str(event.metadata["waha_session"])
+            elif event.correlation_id:
+                session = str(event.correlation_id)
+
+            trigger_data = {
+                "event_id": event.event_id,
+                "source": event.source,
+                "event_type": event.event_type,
+                "session": session,
+                "received_at": event.received_at,
+            }
+            input_data = {
+                "event_id": event.event_id,
+                "source": event.source,
+                "event_type": event.event_type,
+                "session": session,
+                "payload": event.payload if event.payload is not None else {},
+                "metadata": event.metadata if event.metadata is not None else {},
+            }
+
+            permanent_errors: list[str] = []
+            transient_errors: list[str] = []
+            max_attempts = self.settings.execution.retry.max_attempts
+
+            for wf_id in workflow_ids:
+                raw_key = f"event-wf:{event.source}:{session}:{event.event_id}:{wf_id}"
+                idem_key = "evtwf-" + hashlib.sha256(raw_key.encode("utf-8")).hexdigest()[:48]
+                try:
+                    if repo.get_idempotency_key(idem_key) is not None:
+                        continue
+                    repo.create_execution_with_operation(
+                        wf_id,
+                        trigger_type="event",
+                        trigger_data=trigger_data,
+                        input_data=input_data,
+                        idempotency_key=idem_key,
+                        max_attempts=max_attempts,
+                    )
+                except (KeyError, ValueError) as exc:
+                    if "already finalized" in str(exc).lower():
+                        continue
+                    permanent_errors.append(f"{wf_id}: {exc}")
+                except Exception as exc:
+                    transient_errors.append(f"{wf_id}: {exc}")
+
+            if transient_errors:
+                raise RuntimeError("; ".join(transient_errors + permanent_errors))
+            if permanent_errors:
+                raise ValueError("; ".join(permanent_errors))
+
+        return _handle_waha_event
+
     def stop(self) -> None:
         """Synchronous stop - for CLI and non-async contexts."""
         if self._stopped:
@@ -234,10 +355,17 @@ class Application:
         database = self.database
         plugin_manager = self.plugin_manager
         http_client = self.http_client
+        event_dispatcher = self.event_dispatcher
         self.database = None
         self.plugin_manager = None
         self.http_client = None
+        self.event_dispatcher = None
         try:
+            if event_dispatcher is not None:
+                try:
+                    event_dispatcher.clear()
+                except Exception:
+                    self.logger.exception("Erro ao limpar EventDispatcher")
             if http_client is not None and not http_client.is_closed:
                 try:
                     import asyncio
@@ -275,10 +403,17 @@ class Application:
         database = self.database
         plugin_manager = self.plugin_manager
         http_client = self.http_client
+        event_dispatcher = self.event_dispatcher
         self.database = None
         self.plugin_manager = None
         self.http_client = None
+        self.event_dispatcher = None
         try:
+            if event_dispatcher is not None:
+                try:
+                    event_dispatcher.clear()
+                except Exception:
+                    self.logger.exception("Erro ao limpar EventDispatcher")
             if http_client is not None and not http_client.is_closed:
                 try:
                     await http_client.aclose()

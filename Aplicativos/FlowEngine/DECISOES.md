@@ -1,5 +1,13 @@
 # Decisões
 
+## 2026-12-24 — Integração de Eventos WAHA com EventDispatcher e Execução Durável (Fase 1.9.4.2)
+
+- **Associações explícitas em YAML (Opção A)**: `events.waha.associations` mapeia `event_type -> list[workflow_id]` com validação estrita no startup (proibindo `*`, `?`, `all`, strings vazias e duplicatas) e exigência de restart para aplicar mudanças, evitando roteamento implícito/catch-all ou API/UI administrativa prematura.
+- **Reuso de `pending_operations` com Migration v6 (`execution_id` nullable)**: Em vez de criar uma segunda fila para eventos ou linhas sintéticas em `executions`, `pending_operations.execution_id` tornou-se anulável no schema v6 para suportar `operation_type="dispatch_event"`, reaproveitando leases, backoff, recovery e `WorkflowWorker`.
+- **Idempotência independente em dois níveis**: Webhook enfileira `dispatch_event` com chave `evtdsp-<sha256(source, session, event_id)>` e cada associação enfileira `execute_workflow` via `create_execution_with_operation` com chave `evtwf-<sha256(source, session, event_id, workflow_id)>`, garantindo isolamento por destino e segurança sob concorrência/reentrega.
+- **Respeito estrito a `execution.enabled: false`**: Quando `execution.enabled` é `false`, webhooks continuam validando, persistindo e enfileirando `dispatch_event`, porém `WorkflowWorker` e `_handle_waha_event` recusam iniciar/completar execuções de workflows.
+- **Escopo por `(event_id, session)` e recovery no startup**: `EventRepositories` filtra/atualiza por `(event_id, session)` e `Application.start()` chama `reset_processing()` para destravar eventos que ficaram em `processing` após queda abrupta.
+
 ## 2026-12-21 — Gerenciamento Operacional de Plugins e Proteção de Execuções (Fase 1.8.4)
 
 - **Respostas imutáveis (`frozen=True` dataclass) nas consultas**: `list_plugins_query()` e `get_plugin_query()` retornam `PluginQueryResponse` com tuplas em vez de `PluginRecord`, garantindo que consultas nunca alterem estado nem exponham listas mutáveis internas.

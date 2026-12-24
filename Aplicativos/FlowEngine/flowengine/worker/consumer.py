@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
+from flowengine.events.dispatcher import EventDispatcher
+from flowengine.events.repositories import EventRepositories
 from flowengine.nodes import register_core_nodes
 from flowengine.runtime import WorkflowEngine, create_execution_context
 from flowengine.storage import DatabaseManager
@@ -90,10 +92,15 @@ class WorkflowWorker:
         db: DatabaseManager,
         engine: WorkflowEngine | None = None,
         settings: WorkerSettings | None = None,
+        *,
+        event_dispatcher: EventDispatcher | None = None,
+        execution_enabled: bool = True,
     ) -> None:
         self._db = db
         self._engine = engine or WorkflowEngine()
         self._settings = settings or WorkerSettings()
+        self._event_dispatcher = event_dispatcher
+        self._execution_enabled = execution_enabled
         self._running = threading.Event()
         self._stop_requested = threading.Event()  # Worker shutdown (graceful stop)
         self._cancel_requested = threading.Event()  # Explicit workflow cancellation
@@ -238,6 +245,7 @@ class WorkflowWorker:
         execution_id = operation["execution_id"]
         operation_type = operation["operation_type"]
         is_workflow_op = operation_type == "execute_workflow"
+        is_dispatch_op = operation_type == "dispatch_event"
 
         logger.info(
             "Worker %s executing operation %s (execution=%s, type=%s, attempt=%s)",
@@ -253,12 +261,25 @@ class WorkflowWorker:
             logger.error("No repository available for operation %s", op_id)
             return
 
+        if not self._execution_enabled:
+            logger.info(
+                "Execution disabled (execution.enabled=false); releasing lease for operation %s (%s)",
+                op_id,
+                operation_type,
+            )
+            repo.release_lease(op_id, worker_id=self.worker_id)
+            with self._metrics_lock:
+                self._update_metrics_locked()
+            return
+
         with self._metrics_lock:
             self._metrics.operations_processed += 1
 
         try:
             if is_workflow_op:
                 outputs = self._execute_workflow(operation, repo)
+            elif is_dispatch_op:
+                outputs = self._execute_dispatch_event(operation, repo)
             else:
                 raise NonRetryableOperationError(f"Unknown operation type: {operation_type}")
 
@@ -294,6 +315,8 @@ class WorkflowWorker:
                 )
                 if is_workflow_op:
                     self._sync_execution_status(repo, execution_id, op_status, error=error_msg)
+                elif is_dispatch_op and op_status == "failed":
+                    self._mark_event_failed_safely(operation, repo, error_msg)
 
                 attempts = int(operation.get("attempts") or 1)
                 max_attempts = int(operation.get("max_attempts") or 5)
@@ -390,6 +413,51 @@ class WorkflowWorker:
         repo.set_execution_status(execution_id, "completed", output=result.outputs)
         return result.outputs
 
+    def _execute_dispatch_event(self, operation: dict[str, Any], repo: Any) -> dict[str, Any]:
+        """Load persisted NormalizedEvent, dispatch via EventDispatcher, and update event status."""
+        payload = json.loads(operation["payload"])
+        event_id = payload.get("event_id")
+        if not event_id or not isinstance(event_id, str):
+            raise NonRetryableOperationError("dispatch_event payload missing valid 'event_id'")
+        session = str(payload.get("session") or "")
+
+        with self._db.lock:
+            event_repo = EventRepositories(repo.db)
+            event_repo.initialize()
+            event = event_repo.get_by_id(event_id, session=session)
+            if event is None:
+                raise NonRetryableOperationError(f"Event '{event_id}' (session='{session}') not found")
+            event_repo.mark_processing(event_id, session=session)
+
+        if self._event_dispatcher is None:
+            with self._db.lock:
+                event_repo = EventRepositories(repo.db)
+                event_repo.mark_processed(event_id, session=session)
+            return {"delivered": 0, "failed": 0, "event_id": event_id}
+
+        dispatch_result = self._event_dispatcher.dispatch(event)
+        if dispatch_result.get("failed", 0) > 0:
+            errors = "; ".join(dispatch_result.get("errors") or [])
+            raise RuntimeError(f"Event dispatch had {dispatch_result['failed']} handler failure(s): {errors}")
+
+        with self._db.lock:
+            event_repo = EventRepositories(repo.db)
+            event_repo.mark_processed(event_id, session=session)
+        return dispatch_result
+
+    def _mark_event_failed_safely(self, operation: dict[str, Any], repo: Any, error_msg: str) -> None:
+        """Best-effort transition of event status to 'failed' when operation retries are exhausted."""
+        try:
+            payload = json.loads(operation["payload"])
+            event_id = payload.get("event_id")
+            session = str(payload.get("session") or "")
+            if event_id:
+                with self._db.lock:
+                    event_repo = EventRepositories(repo.db)
+                    event_repo.mark_failed(event_id, error_msg, session=session)
+        except Exception:
+            logger.exception("Failed to mark event as failed for operation %s", operation.get("id"))
+
     def _update_metrics_locked(self) -> None:
         self._metrics.last_operation_at = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
@@ -446,6 +514,8 @@ class WorkerProcess:
                 idempotency_manager=self._app.idempotency_manager,
             ),
             settings=worker_settings,
+            event_dispatcher=self._app.event_dispatcher,
+            execution_enabled=settings.execution.enabled,
         )
 
         signal.signal(signal.SIGTERM, self._signal_handler)

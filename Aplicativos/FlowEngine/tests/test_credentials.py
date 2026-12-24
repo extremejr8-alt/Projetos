@@ -989,7 +989,7 @@ class TestMigrationV2Schema:
 
             from flowengine.storage.migrations import apply
             version = apply(conn)
-            assert version == 5
+            assert version == 6
 
             # Check tables exist
             tables = {r["name"] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}

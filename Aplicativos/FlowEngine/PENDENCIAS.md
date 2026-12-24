@@ -1,5 +1,12 @@
 # Pendências
 
+## Fase 1.9.4.2 — Integração de Eventos WAHA com EventDispatcher e Execução Durável ✅ CONCLUÍDA NO HOST (2026-12-24)
+
+- **Implementado**: `events.waha` em YAML (`WahaEventsSettings`/`EventsSettings`), `EventDispatcher` único na `Application` com sync/async e isolamento de falhas, Migration v6 (`pending_operations.execution_id` nullable), `POST /api/v1/webhooks/waha` enfileirando `dispatch_event`, `WorkflowWorker` processando `dispatch_event` com trava `execution.enabled: false`, idempotência por `(evento, workflow)` e recovery no startup.
+- **Testes**: 21 testes em `tests/test_waha_event_dispatch.py`; suite total **724 passed, 2 skipped** no host.
+- **Validação J4 ARMv7**: pendente (requer execução no dispositivo real).
+- **Próxima evolução**: nós WAHA de saída (envio controlado) e observabilidade de eventos em fases futuras, fora do escopo atual.
+
 ## Fase 1.8.4 — Gerenciamento Operacional de Plugins ✅ CONCLUÍDA NO HOST (2026-12-21)
 
 - **Implementado**: consultas imutáveis, `activate_plugin`, `deactivate_plugin` (com recusa por dependentes ativos e opção `cascade=True`), proteção de workflows em execução (em memória e SQLite) e proteção contra concorrência com `RLock`.

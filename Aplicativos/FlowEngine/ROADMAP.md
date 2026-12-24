@@ -12,6 +12,15 @@ Etapas planejadas; nenhuma funcionalidade posterior à estrutura inicial é cons
 
 Critérios, escopo e ordem poderão ser ajustados com evidências e decisões futuras.
 
+## Fase 1.9.4.2 — Integração de Eventos WAHA com EventDispatcher e Execução Durável (concluída no host)
+
+- `flowengine/config/__init__.py`: `WahaEventsSettings` e `EventsSettings` com validação estrita de `events.waha.associations` (sem wildcards/catch-all).
+- `flowengine/storage/migrations/_006_pending_operations_nullable_execution_id.py`: schema v6 com `pending_operations.execution_id` anulável para operações `dispatch_event`.
+- `flowengine/events/dispatcher.py` e `flowengine/events/repositories.py`: match exato `(source, event_type)`, handlers sync/async com isolamento, consultas/transições por `(event_id, session)` e `reset_processing()`.
+- `flowengine/core/__init__.py`, `flowengine/api/__init__.py`, `flowengine/worker/consumer.py`: lifecycle de `Application.event_dispatcher`, webhook enfileirando `dispatch_event`, `WorkflowWorker` processando `dispatch_event` com trava `execution.enabled: false` e idempotência por `(evento, workflow)`.
+- 21 novos testes em `tests/test_waha_event_dispatch.py`; suite total **724 passed, 2 skipped** no host.
+- Pendente: validação real no J4 ARMv7.
+
 ## Fase 1.8.4 — Gerenciamento Operacional de Plugins (concluída no host)
 
 - Consultas tipadas imutáveis, `activate_plugin()`, `deactivate_plugin(cascade=False)`, proteção de execuções em andamento e segurança concorrente com `RLock`.

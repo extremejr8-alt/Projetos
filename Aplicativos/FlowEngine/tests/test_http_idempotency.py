@@ -1021,7 +1021,7 @@ class TestIdempotencyMigration:
 
         from flowengine.storage.migrations import apply
         version = apply(conn)
-        assert version == 5
+        assert version == 6
 
         # Check table exists
         tables = {r["name"] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
@@ -1051,8 +1051,8 @@ class TestIdempotencyMigration:
         from flowengine.storage.migrations import apply
         version1 = apply(conn)
         version2 = apply(conn)
-        assert version1 == 5
-        assert version2 == 5
+        assert version1 == 6
+        assert version2 == 6
 
 
 # =============================================================================

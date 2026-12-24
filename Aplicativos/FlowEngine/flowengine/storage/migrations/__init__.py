@@ -7,6 +7,9 @@ from flowengine.storage.migrations._002_credentials import _credentials_schema
 from flowengine.storage.migrations._003_http_idempotency import _http_idempotency_schema
 from flowengine.storage.migrations._004_events_dedup_session import _events_dedup_session_schema
 from flowengine.storage.migrations._005_events_session_pk import _events_session_pk_schema
+from flowengine.storage.migrations._006_pending_operations_nullable_execution_id import (
+    _pending_operations_nullable_execution_id_schema,
+)
 
 Migration = Callable[[sqlite3.Connection], None]
 
@@ -73,6 +76,7 @@ MIGRATIONS: tuple[tuple[int, str, Migration], ...] = (
     (3, "http idempotency schema", _http_idempotency_schema),
     (4, "events dedup session column", _events_dedup_session_schema),
     (5, "events session composite pk", _events_session_pk_schema),
+    (6, "pending_operations nullable execution_id", _pending_operations_nullable_execution_id_schema),
 )
 
 

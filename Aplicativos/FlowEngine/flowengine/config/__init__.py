@@ -102,6 +102,57 @@ class CredentialsSettings(BaseModel):
     admin_token: str | None = Field(default=None, exclude=True)  # Not loaded from YAML, only env
 
 
+_FORBIDDEN_EVENT_WILDCARDS = frozenset({"*", "all", "any", "default", "catch-all", "catchall"})
+
+
+class WahaEventsSettings(BaseModel):
+    """Explicit YAML mapping from WAHA event types to destination workflow IDs."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+    associations: dict[str, list[str]] = Field(default_factory=dict)
+
+    @field_validator("associations")
+    @classmethod
+    def _validate_associations(cls, value: dict[str, list[str]]) -> dict[str, list[str]]:
+        validated: dict[str, list[str]] = {}
+        for raw_event_type, workflow_ids in value.items():
+            event_type = raw_event_type.strip()
+            if not event_type:
+                raise ValueError("WAHA event_type key cannot be empty")
+            if "*" in event_type or "?" in event_type or event_type.lower() in _FORBIDDEN_EVENT_WILDCARDS:
+                raise ValueError(
+                    f"Implicit or catch-all WAHA event_type '{event_type}' is forbidden; declare explicit event types"
+                )
+            seen: set[str] = set()
+            cleaned_workflows: list[str] = []
+            for raw_wf_id in workflow_ids:
+                wf_id = raw_wf_id.strip()
+                if not wf_id:
+                    raise ValueError(f"Workflow ID in WAHA association '{event_type}' cannot be empty")
+                if "*" in wf_id or "?" in wf_id or wf_id.lower() in _FORBIDDEN_EVENT_WILDCARDS:
+                    raise ValueError(
+                        f"Implicit or catch-all workflow ID '{wf_id}' in WAHA association '{event_type}' is forbidden"
+                    )
+                if wf_id in seen:
+                    raise ValueError(
+                        f"Duplicate workflow ID '{wf_id}' in WAHA association '{event_type}'"
+                    )
+                seen.add(wf_id)
+                cleaned_workflows.append(wf_id)
+            validated[event_type] = cleaned_workflows
+        return validated
+
+
+class EventsSettings(BaseModel):
+    """Event routing and integration settings."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    waha: WahaEventsSettings = Field(default_factory=WahaEventsSettings)
+
+
 class Settings(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -113,6 +164,7 @@ class Settings(BaseModel):
     monitoring: MonitoringSettings = Field(default_factory=MonitoringSettings)
     plugins: PluginSettings = Field(default_factory=PluginSettings)
     credentials: CredentialsSettings = Field(default_factory=CredentialsSettings)
+    events: EventsSettings = Field(default_factory=EventsSettings)
     base_dir: Path = Field(default_factory=Path.cwd, exclude=True)
 
     def resolve_path(self, value: Path) -> Path:
