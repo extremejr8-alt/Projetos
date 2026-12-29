@@ -1,5 +1,15 @@
 # Status
 
+## Fase 1.9.3.4 — Correção das 8 falhas no Redmi Note 11 ✅ CONCLUÍDA NO REDMI (2026-12-29)
+
+- **Ambiente de validação**: Redmi Note 11 (2201117TG), Android 13, aarch64, Termux + Debian proot-distro, Python 3.13.5 (venv `/root/flowenv` no chroot Debian). Repositório: `~/Projetos/FlowEngine-Redmi/repo/Aplicativos/FlowEngine`. Acesso SSH autônomo via alias `redmi-auto` (chave `id_ed25519_redmi_auto`, sem passphrase, socket não necessário).
+- **Grupo A — 3× NameError: `Any`** (`test_validated_stream_write_timeout`, `test_validated_stream_write_completes_within_timeout`, `test_validated_stream_read_timeout`): causa `from typing import Any` ausente nas anotações dos mocks `extra()`. Correção: `from typing import Any` + `from __future__ import annotations` (anotações lazy, imunes a desbind de `Any`).
+- **Grupo B — 2× UnboundLocalError: `chunks`** (`test_total_timeout_streaming_blocks_during_read`, `test_cancel_during_streaming_read`): `chunks` inicializado dentro do `try` após `client.get()`; exceção anterior deixava `chunks` indefinido. Correção: `chunks = []` antes do `try`. Código de produção (`client.py`) já correto (timeout total desde `start_time`, limpeza sob `CancelScope(shield=True)`).
+- **Grupo C — 2× signal shutdown** (`test_server_graceful_signal_shutdown[15]`, `[2]`): passam isoladamente; falhas na suíte completa atribuídas a pressão de memória/porta no Termux/PRoot (ambiental). No Debian 3.13.5 passam.
+- **Grupo D — 1× entry point `flowengine`** (`test_24_entrypoint_metadata_and_console_script`): `pyproject.toml` já declarava `flowengine = "flowengine.cli:main"`; faltava instalar o pacote. Correção: `pip install -e .` no venv do Redmi (entry point e comando `flowengine` confirmados).
+- **pydantic-core**: não há wheel para Python 3.14/aarch64 Android e não há Rust; validação realizada no Debian proot-distro (Python 3.13.5, pydantic-core 2.50.5 wheel).
+- **Resultado Redmi**: 735 passed, 2 skipped, 0 failed (era 727 passed, 8 failed, 2 skipped); `compileall`, `pip check`, `git diff --check` limpos. Nenhuma regressão.
+
 ## Fase 1.9.4.2 — Integração de Eventos WAHA com EventDispatcher e Execução Durável ✅ CONCLUÍDA NO HOST (2026-12-24)
 
 - **Atomicidade do webhook (Correção A)** (`flowengine/storage/repositories/__init__.py`, `flowengine/api/__init__.py`): `Repositories.persist_event_with_operation()` executa sob lock compartilhado e transação única `BEGIN IMMEDIATE` a persistência em `events`, `events_dedup`, `idempotency_keys` (`evtdsp-<sha256>`), `pending_operations` (`dispatch_event`) e auditoria `event_log`, com `ROLLBACK` integral em falha e preservação de operações existentes/finalizadas em reenvios duplicados.

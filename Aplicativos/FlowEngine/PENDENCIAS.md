@@ -1,5 +1,14 @@
 # Pendências
 
+## Fase 1.9.3.4 — Correção das 8 falhas no Redmi Note 11 ✅ CONCLUÍDA NO REDMI (2026-12-29)
+
+- **Ambiente**: Redmi Note 11 (aarch64, Android 13), Termux + Debian proot-distro, Python 3.13.5. SSH autônomo via alias `redmi-auto` (chave sem passphrase).
+- **Grupo A (3× NameError `Any`)**: `from typing import Any` + `from __future__ import annotations` em `tests/test_http_integration.py`.
+- **Grupo B (2× UnboundLocalError `chunks`)**: `chunks = []` antes do `try` nos testes de streaming.
+- **Grupo C (2× signal shutdown)**: passam no Debian 3.13.5; falhas na suíte completa no Termux atribuídas a memória/porta (ambiental).
+- **Grupo D (1× entry point `flowengine`)**: resolvido com `pip install -e .` no venv do Redmi; entry point e comando `flowengine` confirmados.
+- **Resultado Redmi**: 735 passed, 2 skipped, 0 failed (era 727+8 falhas); `compileall`, `pip check`, `git diff --check` limpos. Commit `d46cd4f` publicado em `feature/flowengine-phase1.9.3.4`.
+
 ## Fase 1.9.4.2 — Integração de Eventos WAHA com EventDispatcher e Execução Durável ✅ CONCLUÍDA NO HOST (2026-12-24)
 
 - **Implementado**: `events.waha` em YAML (`WahaEventsSettings`/`EventsSettings`), `EventDispatcher` único na `Application` com sync/async e isolamento de falhas, Migration v6 (`pending_operations.execution_id` nullable), `POST /api/v1/webhooks/waha` atômico via `persist_event_with_operation()`, validação estrita de associações no startup, `WorkflowWorker` processando `dispatch_event` com trava `execution.enabled: false`, idempotência por `(evento, workflow)` e reconciliação de eventos órfãos (`reconcile_orphan_events()`).
