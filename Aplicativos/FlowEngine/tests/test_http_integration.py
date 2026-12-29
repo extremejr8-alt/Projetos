@@ -11,6 +11,7 @@ Tests cover:
 7. Application lifecycle (sync and async)
 8. Behavioral tests with local test server
 """
+from __future__ import annotations
 
 import asyncio
 import ssl
