@@ -14,6 +14,8 @@ Tests cover:
 
 import asyncio
 import ssl
+from typing import Any
+
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -1586,6 +1588,8 @@ class TestBehavioralWithTestServer:
             result = await original_aread(self)
             return result
 
+        # Get first chunk - should succeed immediately
+        chunks = []
         try:
             response = await client.get(test_server.url("/blocking-stream"), stream=True)
 
@@ -1600,8 +1604,6 @@ class TestBehavioralWithTestServer:
 
             response.body._response.aclose = tracked_aclose
 
-            # Get first chunk - should succeed immediately
-            chunks = []
             async for chunk in response.body:
                 chunks.append(chunk)
                 # After first chunk, wait for the server to be ready to block
@@ -2191,10 +2193,9 @@ class TestCancellationBehavioral:
         client = HTTPClient(config=config)
         
         try:
-            response = await client.get(test_server.url("/blocking-stream"), stream=True)
-            
             # Get first chunk - should succeed
             chunks = []
+            response = await client.get(test_server.url("/blocking-stream"), stream=True)
             async for chunk in response.body:
                 chunks.append(chunk)
                 # After first chunk, signal server to block
