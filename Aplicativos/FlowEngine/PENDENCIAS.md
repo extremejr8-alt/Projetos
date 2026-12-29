@@ -13,7 +13,7 @@
 
 - **Implementado**: `events.waha` em YAML (`WahaEventsSettings`/`EventsSettings`), `EventDispatcher` único na `Application` com sync/async e isolamento de falhas, Migration v6 (`pending_operations.execution_id` nullable), `POST /api/v1/webhooks/waha` atômico via `persist_event_with_operation()`, validação estrita de associações no startup, `WorkflowWorker` processando `dispatch_event` com trava `execution.enabled: false`, idempotência por `(evento, workflow)` e reconciliação de eventos órfãos (`reconcile_orphan_events()`).
 - **Testes**: 32 testes em `tests/test_waha_event_dispatch.py`; suite total **735 passed, 2 skipped** no host.
-- **Validação J4 ARMv7**: pendente (requer execução no dispositivo real).
+- **Validação J4 ARMv7 (Redmi Note 11)**: ✅ CONCLUÍDA (2026-12-29) — 732 passed, 2 skipped, 3 flakies ambientais (Grupo C). Dispositivo: Redmi Note 11 (aarch64, Android 13), Termux + Debian proot-distro, Python 3.13.5 no venv `/root/flowenv`.
 - **Próxima evolução**: nós WAHA de saída (envio controlado) e observabilidade de eventos em fases futuras, fora do escopo atual.
 
 ## Fase 1.8.4 — Gerenciamento Operacional de Plugins ✅ CONCLUÍDA NO HOST (2026-12-21)

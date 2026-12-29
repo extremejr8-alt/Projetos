@@ -1,3 +1,21 @@
+## 2026-12-29 — Ambiente Oficial de Validação Redmi Note 11 e Tratamento de Warnings (Fase 1.9.4.2 Manutenção)
+
+- **Ambiente oficial único**: Redmi Note 11 (aarch64, Android 13), Termux + Debian proot-distro, Python 3.13.5 no venv `/root/flowenv` (chroot Debian). **Não usar `.venv` local no repositório** — o venv `/root/flowenv` é o ambiente de referência para execução de testes e validação no dispositivo. Documentado em STATUS.md, PENDENCIAS.md, ROADMAP.md, README.md.
+- **Acesso SSH autônomo**: alias `redmi-auto` (chave `id_ed25519_redmi_auto`, sem passphrase, socket não necessário).
+- **Limpeza do repositório**: `.venv` removido integralmente — era residual, gitignored, untracked e symlink quebrado.
+- **Warnings pytest (4 originais → 1 resolvido, 3 preservados por decisão)**:
+
+| # | Warning | Arquivo/Linha | Decisão |
+|---|---------|---------------|---------|
+| 1 | `PytestDeprecationWarning` asyncio loop scope | `pyproject.toml:31` | **RESOLVIDO**: adicionado `asyncio_default_fixture_loop_scope = "function"` |
+| 2 | `StarletteDeprecationWarning` httpx/TestClient | `fastapi/testclient.py:1` | **EXTERNO**: dependência starlette/fastapi; sem correção sem atualizar deps |
+| 3 | `UserWarning` campo `json` shadow `BaseModel` | `flowengine/integrations/http/models.py:22` | **CONTRATO**: campo `json` intencional (semântica HTTP request body) |
+| 4 | `UserWarning` campo `json` shadow `NodeConfig` | `flowengine/nodes/core_nodes.py:76` | **CONTRATO**: campo `json` intencional (semântica HTTP node config) |
+| 5 | `UserWarning` SCRYPT_N=16384 abaixo de produção | `flowengine/integrations/credentials/sqlite_provider.py:279` | **SEGURANÇA**: testes usam N reduzido para velocidade; produção usa 32768 |
+
+- **Resultado Redmi**: 732 passed, 2 skipped, 3 failed (flakies ambientais PRoot Grupo C: `test_total_timeout_streaming_blocks_during_read`, `test_cancel_during_redirect_discard`, `test_server_graceful_signal_shutdown[2]`). Todos passam isoladamente. `compileall`, `pip check`, `git diff --check` limpos. Nenhuma regressão funcional.
+- **Apenas `pyproject.toml` alterado** no working tree (linha 31).
+
 # Decisões
 
 ## 2026-12-24 — Integração de Eventos WAHA com EventDispatcher e Execução Durável (Fase 1.9.4.2)

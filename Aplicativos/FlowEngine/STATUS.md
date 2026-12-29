@@ -10,6 +10,42 @@
 - **pydantic-core**: não há wheel para Python 3.14/aarch64 Android e não há Rust; validação realizada no Debian proot-distro (Python 3.13.5, pydantic-core 2.50.5 wheel).
 - **Resultado Redmi**: 735 passed, 2 skipped, 0 failed (era 727 passed, 8 failed, 2 skipped); `compileall`, `pip check`, `git diff --check` limpos. Nenhuma regressão.
 
+## Fase 1.9.4.2 — Validação de Manutenção no Redmi Note 11 ✅ CONCLUÍDA NO REDMI (2026-12-29)
+
+- **Ambiente oficial**: Redmi Note 11 (aarch64, Android 13), Termux + Debian proot-distro, Python 3.13.5 no venv `/root/flowenv` (chroot Debian). **Não usar `.venv` local** — o venv `/root/flowenv` é o ambiente de referência para execução de testes e validação no dispositivo.
+- **Acesso SSH autônomo**: alias `redmi-auto` (chave `id_ed25519_redmi_auto`, sem passphrase, socket não necessário).
+- **Repositório**: `~/Projetos/FlowEngine-Redmi/repo/Aplicativos/FlowEngine`.
+
+### Limpeza do repositório
+- **`.venv` removido integralmente**: era residual, gitignored, untracked e symlink quebrado. Não pertence ao repositório.
+
+### Correção de warnings pytest (4 originais → 1 resolvido, 3 preservados por decisão)
+
+| # | Warning | Arquivo/Linha | Decisão |
+|---|---------|---------------|---------|
+| 1 | `PytestDeprecationWarning` asyncio loop scope | `pyproject.toml:31` | **RESOLVIDO**: adicionado `asyncio_default_fixture_loop_scope = "function"` |
+| 2 | `StarletteDeprecationWarning` httpx/TestClient | `fastapi/testclient.py:1` | **EXTERNO**: dependência starlette/fastapi; sem correção sem atualizar deps |
+| 3 | `UserWarning` campo `json` shadow `BaseModel` | `flowengine/integrations/http/models.py:22` | **CONTRATO**: campo `json` intencional (semântica HTTP request body) |
+| 4 | `UserWarning` campo `json` shadow `NodeConfig` | `flowengine/nodes/core_nodes.py:76` | **CONTRATO**: campo `json` intencional (semântica HTTP node config) |
+| 5 | `UserWarning` SCRYPT_N=16384 abaixo de produção | `flowengine/integrations/credentials/sqlite_provider.py:279` | **SEGURANÇA**: testes usam N reduzido para velocidade; produção usa 32768 |
+
+### Testes direcionados WAHA
+- `tests/test_waha_event_dispatch.py` + `tests/test_waha_webhook.py`: **76 passed, 0 failed**.
+- PytestDeprecationWarning asyncio **eliminado** (não aparece mais).
+
+### Suíte completa (2ª execução)
+- **732 passed, 2 skipped, 3 failed** (flakies ambientais PRoot: `test_total_timeout_streaming_blocks_during_read`, `test_cancel_during_redirect_discard`, `test_server_graceful_signal_shutdown[2]`).
+- **Todos passam isoladamente** — confirmados flakies Grupo C (pressão memória/porta no Termux/PRoot, documentado no STATUS.md Fase 1.9.3.4).
+- `compileall`, `pip check`, `git diff --check` limpos.
+- Nenhuma regressão funcional.
+
+### Verificações finais
+- `python -m compileall -q .`: OK
+- `pip check`: No broken requirements found
+- `git diff --check`: limpo
+- `git status --short`: apenas `M pyproject.toml`
+
+
 ## Fase 1.9.4.2 — Integração de Eventos WAHA com EventDispatcher e Execução Durável ✅ CONCLUÍDA NO HOST (2026-12-24)
 
 - **Atomicidade do webhook (Correção A)** (`flowengine/storage/repositories/__init__.py`, `flowengine/api/__init__.py`): `Repositories.persist_event_with_operation()` executa sob lock compartilhado e transação única `BEGIN IMMEDIATE` a persistência em `events`, `events_dedup`, `idempotency_keys` (`evtdsp-<sha256>`), `pending_operations` (`dispatch_event`) e auditoria `event_log`, com `ROLLBACK` integral em falha e preservação de operações existentes/finalizadas em reenvios duplicados.

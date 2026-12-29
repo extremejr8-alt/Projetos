@@ -6,6 +6,14 @@ Foundation for a lightweight, modular Python automation engine. The persistence 
 
 Python 3.11+ and pip. From the project root (Linux, Termux/Debian):
 
+**Ambiente oficial de validação (Redmi Note 11)**: O venv de referência é `/root/flowenv` (chroot Debian PRoot). Não usar `.venv` local no repositório.
+
+```sh
+# No dispositivo de validação (Redmi Note 11, Debian proot-distro):
+/root/flowenv/bin/python -m pip install -r requirements.txt
+```
+
+Para desenvolvimento local em outros ambientes:
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
@@ -46,12 +54,24 @@ Settings load from `config/settings.yaml`; missing files use validated defaults.
 
 SQLite and log files are created on startup. Versioned migrations add persistence tables without deleting the existing DB. The API stores YAML-validated workflow definitions and immutable versions, records executions and steps, supports persistent operation queue claims with leases/retries/idempotency, and reports basic counters. Execution remains disabled; creating an execution records it only and runs no workflow code. `/health` reports readiness; `/api/v1/system/info` exposes project identity and schema version. Do not put secrets in workflow payloads or logs; event records contain only operation metadata.
 
-## Samsung Galaxy J4 Plus deployment (Termux + Debian)
+## Samsung Galaxy J4 Plus / Redmi Note 11 deployment (Termux + Debian)
+
+**Ambiente oficial de validação**: Redmi Note 11 (aarch64, Android 13), Termux + Debian proot-distro, Python 3.13.5 no venv `/root/flowenv` (chroot Debian). O venv `/root/flowenv` é o ambiente de referência para execução de testes e validação no dispositivo.
 
 Hardware deployment is not verified by the host audit. Use Termux packages and a Debian userspace matching the phone's ARM64 environment; do not copy `.venv` from this workspace across architectures/OS images. Keep the checkout and SQLite DB in Termux's private `$HOME` filesystem, not shared `/sdcard` storage (SQLite WAL/locking semantics and Android shared-storage behavior are unsuitable assumptions). Back up `data/` before upgrades.
 
-Initial install in Debian:
+Initial install in Debian (dispositivo de validação):
 
+```sh
+apt update
+apt install -y python3 python3-venv python3-pip git
+cd ~/Projetos/FlowEngine-Redmi/repo/Aplicativos/FlowEngine
+/root/flowenv/bin/python -m pip install -r requirements.txt
+/root/flowenv/bin/python manage.py check
+/root/flowenv/bin/python manage.py start
+```
+
+Para desenvolvimento local em outros ambientes Debian:
 ```sh
 apt update
 apt install -y python3 python3-venv python3-pip git
@@ -64,6 +84,6 @@ python manage.py check
 python manage.py start
 ```
 
-For an existing checkout, update safely after stopping the service: back up `data/`, fetch/pull the reviewed release, recreate `.venv` if the Python ABI changed, install pinned requirements, run `manage.py check`, then start. Do not run two instances against the same DB.
+For an existing checkout, update safely after stopping the service: back up `data/`, fetch/pull the reviewed release, recreate venv (`.venv` local ou `/root/flowenv` no dispositivo de validação) if the Python ABI changed, install pinned requirements, run `manage.py check`, then start. Do not run two instances against the same DB.
 
 Android may suspend/kill background processes under battery optimization. For boot launch, use the Termux:Boot mechanism only after explicit user setup; on Termux use its service/runit facilities if installed. Under Debian/Linux use systemd where available; Windows needs the Service Control Manager or a service wrapper. These OS-managed options are preferable to an app-managed cross-platform PID file. Current `status` performs a one-shot initialization; it does not inspect a running service. Configure restart-on-failure and shutdown timeout in the chosen external process manager. Android may require battery-optimization exemption, and this is not guaranteed to override vendor process management.

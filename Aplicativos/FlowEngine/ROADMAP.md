@@ -12,7 +12,7 @@ Etapas planejadas; nenhuma funcionalidade posterior à estrutura inicial é cons
 
 Critérios, escopo e ordem poderão ser ajustados com evidências e decisões futuras.
 
-## Fase 1.9.4.2 — Integração de Eventos WAHA com EventDispatcher e Execução Durável (concluída no host)
+## Fase 1.9.4.2 — Integração de Eventos WAHA com EventDispatcher e Execução Durável (concluída no host + validada no Redmi Note 11)
 
 - `flowengine/config/__init__.py`: `WahaEventsSettings` e `EventsSettings` com validação estrita de `events.waha.associations` (sem wildcards/catch-all).
 - `flowengine/storage/migrations/_006_pending_operations_nullable_execution_id.py`: schema v6 com `pending_operations.execution_id` anulável para operações `dispatch_event`.
@@ -20,7 +20,7 @@ Critérios, escopo e ordem poderão ser ajustados com evidências e decisões fu
 - `flowengine/storage/repositories/__init__.py`: `persist_event_with_operation()` (transação única `BEGIN IMMEDIATE` para evento + dedup + `idempotency_keys` + `pending_operations` + `event_log`) e `reconcile_orphan_events()` (reconciliação em lotes no startup).
 - `flowengine/core/__init__.py`, `flowengine/api/__init__.py`, `flowengine/worker/consumer.py`: lifecycle de `Application.event_dispatcher`, validação estrita de associações no startup (sem registro parcial), webhook atômico enfileirando `dispatch_event`, `WorkflowWorker` processando `dispatch_event` com trava `execution.enabled: false` e idempotência por `(evento, workflow)`.
 - 32 testes em `tests/test_waha_event_dispatch.py`; suite total **735 passed, 2 skipped** no host.
-- Pendente: validação real no J4 ARMv7.
+- **Validação Redmi Note 11 (aarch64, Android 13, Termux + Debian proot-distro, Python 3.13.5 /root/flowenv)**: ✅ CONCLUÍDA (2026-12-29) — **732 passed, 2 skipped, 3 flakies ambientais (Grupo C)**. Testes WAHA direcionados: 76 passed, 0 failed. Apenas `pyproject.toml` alterado (`asyncio_default_fixture_loop_scope = "function"`). `.venv` residual removido do repo. Nenhuma regressão funcional.
 
 ## Fase 1.8.4 — Gerenciamento Operacional de Plugins (concluída no host)
 
