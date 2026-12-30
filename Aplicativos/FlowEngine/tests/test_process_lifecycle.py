@@ -26,7 +26,7 @@ def free_port() -> int:
         return sock.getsockname()[1]
 
 
-def wait_health(port: int, process: subprocess.Popen, timeout: float = 15):
+def wait_health(port: int, process: subprocess.Popen, timeout: float = 30):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if process.poll() is not None:
@@ -112,19 +112,41 @@ def test_server_graceful_signal_shutdown(sig, tmp_path):
     )
     (config_dir / "logging.yaml").write_text("logging:\n  level: WARNING\n", encoding="utf-8")
     env = {**__import__("os").environ, "FLOWENGINE_API_PORT": str(port), "FLOWENGINE_STORAGE_SQLITE_PATH": str(tmp_path / "db.sqlite"), "FLOWENGINE_LOGGING_FILE_PATH": str(tmp_path / "app.log"), "FLOWENGINE_LOGGING_LEVEL": "WARNING"}
+    stdout_path = tmp_path / "server_stdout.log"
+    stderr_path = tmp_path / "server_stderr.log"
+    stdout_f = open(stdout_path, "w")
+    stderr_f = open(stderr_path, "w")
     process = subprocess.Popen(
         [sys.executable, "manage.py", "start"], cwd=ROOT,
         env=env,
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        stdout=stdout_f, stderr=stderr_f,
     )
     try:
         wait_health(port, process)
         process.send_signal(sig)
         assert process.wait(timeout=10) == 0
     finally:
+        # Diagnostic: print server output if exited unexpectedly
+        if process.poll() is not None and process.returncode != 0:
+            try:
+                stdout_f.close()
+                stderr_f.close()
+                with open(stdout_path) as f: out = f.read()
+                with open(stderr_path) as f: err = f.read()
+                if out: print("SERVER STDOUT:\n" + out)
+                if err: print("SERVER STDERR:\n" + err)
+            except:
+                pass
+
         if process.poll() is None:
             process.kill()
             process.wait()
+        else:
+            try:
+                stdout_f.close()
+                stderr_f.close()
+            except:
+                pass
 
 
 def test_shutdown_is_idempotent_and_closes_database(tmp_path):

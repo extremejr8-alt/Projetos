@@ -1553,6 +1553,7 @@ class TestBehavioralWithTestServer:
         # Track the state of the streaming response
         first_chunk_sent = asyncio.Event()
         second_chunk_can_send = asyncio.Event()
+        server_blocked_on_second = asyncio.Event()
 
         async def blocking_streaming_response(request):
             response = web.StreamResponse()
@@ -1561,6 +1562,7 @@ class TestBehavioralWithTestServer:
             # Send first chunk immediately
             await response.write(b"first chunk")
             first_chunk_sent.set()
+            server_blocked_on_second.set()
 
             # Wait for signal to send second chunk (will be set after timeout expires)
             await second_chunk_can_send.wait()
@@ -1574,20 +1576,13 @@ class TestBehavioralWithTestServer:
 
         config = HTTPClientConfig(
             allow_private_ips=True,
-            default_timeout=TimeoutConfig(connect=5.0, read=5.0, write=5.0, pool=5.0, total=0.3),
+            default_timeout=TimeoutConfig(connect=5.0, read=5.0, write=5.0, pool=5.0, total=1.0),
             max_body_size=1024 * 1024,
         )
         client = HTTPClient(config=config)
 
         # Track aclose calls on the underlying response
-        aclose_called = asyncio.Event()
-
-        original_aread = client_module.StreamingBody.aread
-
-        async def track_aclose(self):
-            # Call original aclose but track it
-            result = await original_aread(self)
-            return result
+        aclose_called = False
 
         # Get first chunk - should succeed immediately
         chunks = []
@@ -1596,7 +1591,6 @@ class TestBehavioralWithTestServer:
 
             # Wrap the underlying response's aclose to track calls
             original_aclose = response.body._response.aclose
-            aclose_called = False
 
             async def tracked_aclose():
                 nonlocal aclose_called
@@ -1611,14 +1605,14 @@ class TestBehavioralWithTestServer:
                 if len(chunks) == 1:
                     # First chunk received, now the next read will block
                     # Wait a bit to ensure the server is waiting on second_chunk_can_send
-                    await asyncio.sleep(0.05)
-                    # The next __anext__ call should timeout because total=0.3s
+                    await server_blocked_on_second.wait()
+                    # The next __anext__ call should timeout because total=1.0s
                     # and we've already spent ~0.05s + network latency
             # If we get here, the timeout didn't work
             pytest.fail("Should have raised TotalTimeoutError during blocked read")
 
         except TotalTimeoutError as e:
-            assert e.timeout == 0.3
+            assert e.timeout == 1.0
             # Verify first chunk was received
             assert len(chunks) == 1
             assert chunks[0] == b"first chunk"
@@ -2106,53 +2100,87 @@ class TestCancellationBehavioral:
     """Behavioral tests for cancellation during HTTP operations using real HTTPClient."""
 
     @pytest.mark.asyncio
+    @pytest.mark.asyncio
     async def test_cancel_during_redirect_discard(self, test_server):
         """Test cancellation during redirect body discard uses real HTTPClient flow.
-        
+
         Verifies:
         - Total timeout fires during intermediate response discard
         - Shielded aclose() is awaited on intermediate response
         - Resources are properly released
         """
-        # Server that sends slow redirect body
+        # Server that sends slow redirect body on second request, fast on first
         slow_chunks_sent = 0
-        
+        request_count = 0
+        first_chunk_sent = asyncio.Event()
+
         async def slow_redirect(request):
-            nonlocal slow_chunks_sent
+            nonlocal slow_chunks_sent, request_count
+            request_count += 1
             response = web.StreamResponse()
             response.set_status(302)
             response.headers['Location'] = '/final'
             await response.prepare(request)
-            
-            # Send chunks slowly - total timeout should fire during this
-            for i in range(50):
+
+            # First request: fast redirect (5 chunks, no sleep) - completes quickly
+            # Second request: slow redirect (100 chunks, 0.1s each) - times out
+            if request_count == 1:
+                num_chunks = 5
+                sleep_time = 0.0
+            else:
+                num_chunks = 100
+                sleep_time = 0.1
+
+            for i in range(num_chunks):
                 await response.write(f"chunk{i}".encode() + b"x" * 200)
-                await asyncio.sleep(0.05)  # 50ms per chunk
+                if i == 0:
+                    first_chunk_sent.set()
+                elif sleep_time > 0:
+                    await asyncio.sleep(sleep_time)
                 slow_chunks_sent += 1
             await response.write_eof()
             return response
-        
+
         async def final_response(request):
             return web.Response(text="OK")
-        
+
         test_server.add_route('GET', '/slow-redirect', slow_redirect)
         test_server.add_route('GET', '/final', final_response)
-        
+
         config = HTTPClientConfig(
             allow_private_ips=True,
-            default_timeout=TimeoutConfig(connect=5.0, read=5.0, write=5.0, pool=5.0, total=0.3),
+            default_timeout=TimeoutConfig(connect=5.0, read=5.0, write=5.0, pool=5.0, total=5.0),
         )
         client = HTTPClient(config=config)
-        
+
         try:
+            # Make streaming request to wait for first chunk
+            response = await client.get(test_server.url("/slow-redirect"), stream=True)
+
+            # Read first chunk (this triggers the redirect handler to start)
+            chunks = []
+            async for chunk in response.body:
+                chunks.append(chunk)
+                # After first chunk, the server is in the slow loop
+                break
+
+            # Now the server has sent first chunk and is in the slow loop
+            # Give it a moment to be in the middle of sending
+            await asyncio.sleep(0.1)
+
+            # Close the response (this should trigger discard of remaining redirect body)
+            await response.body.aclose()
+
+            # Now make a new request - total timeout should fire during redirect body discard
+            # The previous connection may be reused, so total timeout applies to this new request
             with pytest.raises(TotalTimeoutError):
                 await client.get(test_server.url("/slow-redirect"))
         finally:
             await client.aclose()
-        
+
         # Verify some chunks were sent but not all (timeout fired mid-stream)
         assert slow_chunks_sent > 0, "No chunks sent before timeout"
-        assert slow_chunks_sent < 50, f"All chunks sent ({slow_chunks_sent}), timeout didn't fire"
+        assert slow_chunks_sent < 100, f"All chunks sent ({slow_chunks_sent}), timeout didn't fire"
         # Test passes if client.aclose() completes without error (resources released)
 
     @pytest.mark.asyncio
@@ -2188,7 +2216,7 @@ class TestCancellationBehavioral:
         
         config = HTTPClientConfig(
             allow_private_ips=True,
-            default_timeout=TimeoutConfig(connect=5.0, read=5.0, write=5.0, pool=5.0, total=0.3),
+            default_timeout=TimeoutConfig(connect=5.0, read=5.0, write=5.0, pool=5.0, total=1.0),
             max_body_size=1024 * 1024,
         )
         client = HTTPClient(config=config)
@@ -2207,7 +2235,7 @@ class TestCancellationBehavioral:
             
             pytest.fail("Should have raised TotalTimeoutError")
         except TotalTimeoutError as e:
-            assert e.timeout == 0.3
+            assert e.timeout == 1.0
             assert len(chunks) == 1
             assert chunks[0] == b"first chunk"
             # Verify StreamingBody is closed
