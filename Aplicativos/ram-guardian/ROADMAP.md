@@ -6,10 +6,10 @@
 - [x] Fase 1.1.1: RSS em bytes com page size real.
 - [x] Fase 1.1.1: testes de timeout, concorrência, RSS e fallback CPU.
 - [x] Fase 1.1.1: fallback para `/proc/stat` bloqueado usando resumo do `top` do Termux.
-- [x] Validação final do CLI no Redmi.
-- [x] Documentação operacional inicial.
+- [x] Fase 1.2 / Etapa 1: contratos arquiteturais de CPU e SQLite.
+- [x] Fase 1.2 / Etapa 1: instalação editável e contrato de caminhos.
+- [ ] Fase 1.2 / Etapa 2: análise somente leitura e camada inteligente.
 
-## Próxima fase
+## Limites da Etapa 1
 
-- [ ] Definir instalação oficial do pacote (`pip install -e .` ou `PYTHONPATH=src`).
-- [ ] Confirmar se o caminho SQLite relativo a `config/` permanece como contrato operacional.
+Não implementar classificação de processos, detecção de anomalias, recomendações ou gerenciamento ativo.

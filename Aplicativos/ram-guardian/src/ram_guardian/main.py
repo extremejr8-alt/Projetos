@@ -171,6 +171,8 @@ def cmd_collect(args) -> int:
             "cpu_global": {
                 "usage_percent": cpu_global.usage_percent,
                 "num_cpus": cpu_global.num_cpus,
+                "source": cpu_global.source,
+                "error": cpu_global.error,
             },
             "processes": [
                 {
@@ -192,7 +194,11 @@ def cmd_collect(args) -> int:
             print(f"Swap: {memory.swap_used_percent:.1f}% usado ({memory.swap_free_kb:,} kB livre de {memory.swap_total_kb:,} kB)")
         else:
             print("Swap: não configurado")
-        print(f"CPU Global: {cpu_global.usage_percent:.1f}% ({cpu_global.num_cpus} CPUs)")
+        if cpu_global.usage_percent is None:
+            reason = f" — {cpu_global.error}" if cpu_global.error else ""
+            print(f"CPU Global: indisponível (fonte: {cpu_global.source}){reason}")
+        else:
+            print(f"CPU Global: {cpu_global.usage_percent:.1f}% ({cpu_global.num_cpus} CPUs; fonte: {cpu_global.source})")
         if processes:
             print(f"\nTop {min(len(processes), 10)} processos por CPU:")
             print(f"{'PID':>6}  {'%CPU':>6}  {'Threads':>7}  {'RSS(kB)':>10}  Nome")

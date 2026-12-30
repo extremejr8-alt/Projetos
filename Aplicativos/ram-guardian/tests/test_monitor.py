@@ -11,7 +11,7 @@ from unittest.mock import MagicMock, patch, call
 import pytest
 
 from ram_guardian.config import Config
-from ram_guardian.monitor import CollectionTimeoutError, Monitor, MonitorStats
+from ram_guardian.monitor import CollectionTimeoutError, Monitor, MonitorStats, _collection_deadline
 from ram_guardian.memory import MemorySample
 from ram_guardian.cpu import CPUSample, ProcessCPUSample
 
@@ -383,3 +383,39 @@ def test_monitor_rejects_concurrent_run(temp_config):
             monitor.run()
     finally:
         monitor._run_lock.release()
+
+
+def test_collection_deadline_restores_signal_state():
+    """Timeout restaura handler e timer anteriores no processo."""
+    previous_handler = signal.getsignal(signal.SIGALRM)
+    previous_timer = signal.getitimer(signal.ITIMER_REAL)
+    signal.setitimer(signal.ITIMER_REAL, 0)
+    signal.signal(signal.SIGALRM, signal.SIG_IGN)
+    try:
+        with _collection_deadline(1):
+            assert signal.getsignal(signal.SIGALRM) is not signal.SIG_IGN
+        assert signal.getsignal(signal.SIGALRM) is signal.SIG_IGN
+        assert signal.getitimer(signal.ITIMER_REAL) == (0.0, 0.0)
+    finally:
+        signal.signal(signal.SIGALRM, previous_handler)
+        if previous_timer[0] > 0:
+            signal.setitimer(signal.ITIMER_REAL, *previous_timer)
+
+
+def test_collection_deadline_requires_main_thread(temp_config):
+    """SIGALRM não pode ser instalado por thread secundária."""
+    import threading
+    errors = []
+
+    def run():
+        try:
+            with _collection_deadline(1):
+                pass
+        except Exception as exc:
+            errors.append(exc)
+
+    thread = threading.Thread(target=run)
+    thread.start()
+    thread.join()
+    assert errors
+    assert isinstance(errors[0], (ValueError, RuntimeError))

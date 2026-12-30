@@ -14,7 +14,7 @@ monitoring:
   include_threads: false
 
 storage:
-  # Caminho do banco SQLite (relativo ao diretório do projeto ou absoluto)
+  # Caminho do banco SQLite (relativo ao diretório deste arquivo ou absoluto)
   path: "data/ram_guardian.db"
   # Idade máxima dos registros em dias (0 = não expirar automaticamente)
   max_age_days: 30
@@ -26,7 +26,7 @@ storage:
 logging:
   # Nível: DEBUG, INFO, WARNING, ERROR, CRITICAL
   level: "INFO"
-  # Caminho do arquivo de log (relativo ao diretório do projeto ou absoluto)
+  # Caminho do arquivo de log (relativo ao diretório deste arquivo ou absoluto)
   path: "logs/ram_guardian.log"
   # Tamanho máximo do arquivo antes de rotacionar (MB)
   max_size_mb: 10

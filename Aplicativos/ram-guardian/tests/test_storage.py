@@ -13,7 +13,7 @@ import pytest
 
 from ram_guardian.storage import Storage, StorageError, SCHEMA_VERSION
 from ram_guardian.memory import MemorySample
-from ram_guardian.cpu import CPUSample, ProcessCPUSample
+from ram_guardian.cpu import CPUSample, ProcessCPUSample, CPU_SOURCE_TOP, CPU_SOURCE_UNAVAILABLE
 
 
 class TestStorage:
@@ -87,6 +87,7 @@ class TestStorage:
             assert row[2] == 1000  # user
             assert row[12] == 20.0  # usage_percent
             assert row[13] == 4  # num_cpus
+            assert row[14] == "unknown"
     
     def test_save_processes_batch(self, temp_config):
         """Salva processos em lote."""
@@ -336,3 +337,48 @@ advanced:
     yaml_path.write_text(yaml_content)
     
     return Config(yaml_path)
+
+
+
+def test_save_top_cpu_with_nullable_counters(temp_config):
+    storage = Storage(temp_config)
+    sample = CPUSample(None, None, None, None, None, None, None, None, None, None,
+                       12.5, time.time(), 4, CPU_SOURCE_TOP)
+    rowid = storage.save_cpu_global(sample)
+    assert rowid == 1
+    assert storage.get_cpu_global_history(hours=1)[0]["source"] == CPU_SOURCE_TOP
+
+
+def test_unavailable_cpu_is_not_persisted(temp_config):
+    storage = Storage(temp_config)
+    sample = CPUSample(None, None, None, None, None, None, None, None, None, None,
+                       None, time.time(), 4, CPU_SOURCE_UNAVAILABLE, "top failed")
+    assert storage.save_cpu_global(sample) is None
+    assert storage.get_cpu_global_history(hours=1) == []
+
+
+def test_v1_cpu_rows_are_preserved_and_marked_unknown(temp_config):
+    conn = sqlite3.connect(temp_config.storage_path)
+    conn.executescript("""
+        CREATE TABLE schema_info (version INTEGER PRIMARY KEY, applied_at REAL NOT NULL);
+        INSERT INTO schema_info VALUES (1, 1.0);
+        CREATE TABLE cpu_global_samples (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp REAL NOT NULL,
+            user_jiffies INTEGER NOT NULL, nice_jiffies INTEGER NOT NULL,
+            system_jiffies INTEGER NOT NULL, idle_jiffies INTEGER NOT NULL,
+            iowait_jiffies INTEGER NOT NULL, irq_jiffies INTEGER NOT NULL,
+            softirq_jiffies INTEGER NOT NULL, steal_jiffies INTEGER NOT NULL,
+            guest_jiffies INTEGER NOT NULL, guest_nice_jiffies INTEGER NOT NULL,
+            usage_percent REAL, num_cpus INTEGER NOT NULL
+        );
+        INSERT INTO cpu_global_samples VALUES (7, strftime('%s', 'now'), 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11.5, 4);
+    """)
+    conn.commit()
+    conn.close()
+
+    storage = Storage(temp_config)
+    rows = storage.get_cpu_global_history(hours=1)
+    assert len(rows) == 1
+    assert rows[0]["id"] == 7
+    assert rows[0]["usage_percent"] == 11.5
+    assert rows[0]["source"] == "unknown"

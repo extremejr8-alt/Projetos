@@ -12,10 +12,10 @@ from typing import Generator, Optional
 
 from .config import get_config
 from .memory import MemorySample
-from .cpu import CPUSample, ProcessCPUSample
+from .cpu import CPUSample, ProcessCPUSample, CPU_SOURCE_UNAVAILABLE
 
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 SCHEMA_SQL = f"""
 -- Tabela de metadados do schema
@@ -43,18 +43,19 @@ CREATE TABLE IF NOT EXISTS memory_samples (
 CREATE TABLE IF NOT EXISTS cpu_global_samples (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     timestamp REAL NOT NULL,
-    user_jiffies INTEGER NOT NULL,
-    nice_jiffies INTEGER NOT NULL,
-    system_jiffies INTEGER NOT NULL,
-    idle_jiffies INTEGER NOT NULL,
-    iowait_jiffies INTEGER NOT NULL,
-    irq_jiffies INTEGER NOT NULL,
-    softirq_jiffies INTEGER NOT NULL,
-    steal_jiffies INTEGER NOT NULL,
-    guest_jiffies INTEGER NOT NULL,
-    guest_nice_jiffies INTEGER NOT NULL,
+    user_jiffies INTEGER,
+    nice_jiffies INTEGER,
+    system_jiffies INTEGER,
+    idle_jiffies INTEGER,
+    iowait_jiffies INTEGER,
+    irq_jiffies INTEGER,
+    softirq_jiffies INTEGER,
+    steal_jiffies INTEGER,
+    guest_jiffies INTEGER,
+    guest_nice_jiffies INTEGER,
     usage_percent REAL,                -- NULL na primeira amostra
-    num_cpus INTEGER NOT NULL
+    num_cpus INTEGER NOT NULL,
+    source TEXT NOT NULL DEFAULT 'unknown'
 );
 
 -- Amostras de CPU por processo
@@ -92,8 +93,8 @@ INSERT_CPU_GLOBAL = """
 INSERT INTO cpu_global_samples (
     timestamp, user_jiffies, nice_jiffies, system_jiffies, idle_jiffies,
     iowait_jiffies, irq_jiffies, softirq_jiffies, steal_jiffies,
-    guest_jiffies, guest_nice_jiffies, usage_percent, num_cpus
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    guest_jiffies, guest_nice_jiffies, usage_percent, num_cpus, source
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 """
 
 INSERT_PROCESS = """
@@ -159,6 +160,47 @@ class Storage:
                     if stmt:
                         cur.execute(stmt)
                 
+                columns = {row[1]: row for row in cur.execute("PRAGMA table_info(cpu_global_samples)")}
+                counter_columns = (
+                    "user_jiffies", "nice_jiffies", "system_jiffies", "idle_jiffies",
+                    "iowait_jiffies", "irq_jiffies", "softirq_jiffies", "steal_jiffies",
+                    "guest_jiffies", "guest_nice_jiffies",
+                )
+                needs_rebuild = (
+                    "source" not in columns
+                    or any(columns.get(name, (None, None, None, 1))[3] for name in counter_columns)
+                )
+                if needs_rebuild:
+                    cur.execute("""
+                        CREATE TABLE cpu_global_samples_v2 (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT,
+                            timestamp REAL NOT NULL,
+                            user_jiffies INTEGER, nice_jiffies INTEGER,
+                            system_jiffies INTEGER, idle_jiffies INTEGER,
+                            iowait_jiffies INTEGER, irq_jiffies INTEGER,
+                            softirq_jiffies INTEGER, steal_jiffies INTEGER,
+                            guest_jiffies INTEGER, guest_nice_jiffies INTEGER,
+                            usage_percent REAL, num_cpus INTEGER NOT NULL,
+                            source TEXT NOT NULL DEFAULT 'unknown'
+                        )
+                    """)
+                    source_expr = "source" if "source" in columns else "'unknown'"
+                    cur.execute(f"""
+                        INSERT INTO cpu_global_samples_v2 (
+                            id, timestamp, user_jiffies, nice_jiffies, system_jiffies,
+                            idle_jiffies, iowait_jiffies, irq_jiffies, softirq_jiffies,
+                            steal_jiffies, guest_jiffies, guest_nice_jiffies,
+                            usage_percent, num_cpus, source
+                        ) SELECT id, timestamp, user_jiffies, nice_jiffies, system_jiffies,
+                            idle_jiffies, iowait_jiffies, irq_jiffies, softirq_jiffies,
+                            steal_jiffies, guest_jiffies, guest_nice_jiffies,
+                            usage_percent, num_cpus, {source_expr}
+                        FROM cpu_global_samples
+                    """)
+                    cur.execute("DROP TABLE cpu_global_samples")
+                    cur.execute("ALTER TABLE cpu_global_samples_v2 RENAME TO cpu_global_samples")
+                    cur.execute("CREATE INDEX IF NOT EXISTS idx_cpu_global_timestamp ON cpu_global_samples(timestamp)")
+
                 # Registra versão
                 cur.execute(
                     "INSERT OR REPLACE INTO schema_info (version, applied_at) VALUES (?, ?)",
@@ -204,8 +246,10 @@ class Storage:
             ))
             return cur.lastrowid
     
-    def save_cpu_global(self, sample: CPUSample) -> int:
-        """Salva amostra de CPU global. Retorna rowid."""
+    def save_cpu_global(self, sample: CPUSample) -> int | None:
+        """Salva CPU disponível; ausência explícita não gera linha falsa."""
+        if sample.source == CPU_SOURCE_UNAVAILABLE:
+            return None
         with self._transaction() as cur:
             cur.execute(INSERT_CPU_GLOBAL, (
                 sample.timestamp,
@@ -221,6 +265,7 @@ class Storage:
                 sample.guest_nice,
                 sample.usage_percent,
                 sample.num_cpus,
+                sample.source,
             ))
             return cur.lastrowid
     
@@ -239,7 +284,7 @@ class Storage:
             return cur.rowcount
     
     def save_all(self, memory: MemorySample, cpu_global: CPUSample, 
-                 processes: list[ProcessCPUSample]) -> tuple[int, int, int]:
+                 processes: list[ProcessCPUSample]) -> tuple[int, int | None, int]:
         """Salva tudo em uma transação atômica."""
         with self._transaction() as cur:
             # Memória
@@ -251,16 +296,19 @@ class Storage:
             ))
             mem_id = cur.lastrowid
             
-            # CPU Global
-            cur.execute(INSERT_CPU_GLOBAL, (
-                cpu_global.timestamp, cpu_global.user, cpu_global.nice,
-                cpu_global.system, cpu_global.idle, cpu_global.iowait,
-                cpu_global.irq, cpu_global.softirq, cpu_global.steal,
-                cpu_global.guest, cpu_global.guest_nice,
-                cpu_global.usage_percent, cpu_global.num_cpus
-            ))
-            cpu_id = cur.lastrowid
-            
+            # CPU Global; ausência não vira linha preenchida com zeros
+            cpu_id = None
+            if cpu_global.source != CPU_SOURCE_UNAVAILABLE:
+                cur.execute(INSERT_CPU_GLOBAL, (
+                    cpu_global.timestamp, cpu_global.user, cpu_global.nice,
+                    cpu_global.system, cpu_global.idle, cpu_global.iowait,
+                    cpu_global.irq, cpu_global.softirq, cpu_global.steal,
+                    cpu_global.guest, cpu_global.guest_nice,
+                    cpu_global.usage_percent, cpu_global.num_cpus,
+                    cpu_global.source,
+                ))
+                cpu_id = cur.lastrowid
+
             # Processos
             proc_count = 0
             if processes:

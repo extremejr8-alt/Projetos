@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 import time
+import subprocess
 from unittest.mock import patch, MagicMock, mock_open
 from io import StringIO
 
@@ -15,6 +16,7 @@ from ram_guardian.cpu import (
     CPUCollector, CPUSample, ProcessCPUSample,
     _CPUState, _ProcessCPUState,
     collect_cpu_global, collect_cpu_processes,
+    CPU_SOURCE_PROC_STAT, CPU_SOURCE_TOP, CPU_SOURCE_UNAVAILABLE, CPU_SOURCE_UNKNOWN,
 )
 
 
@@ -33,6 +35,7 @@ class TestCPUCollectorGlobal:
         assert sample.num_cpus == 4
         assert sample.user == 12345
         assert sample.nice == 678
+        assert sample.source == CPU_SOURCE_PROC_STAT
     
     def test_collect_second_sample_calculates_percent(self, test_config):
         """Segunda amostra calcula percentual (100% busy)."""
@@ -126,6 +129,8 @@ class TestCPUCollectorGlobal:
 
         assert sample.usage_percent == 12.5
         assert sample.num_cpus == 8
+        assert sample.source == CPU_SOURCE_TOP
+        assert sample.user is None
 
     def test_collect_invalid_format(self, test_config):
         """Formato inválido em /proc/stat."""
@@ -377,3 +382,44 @@ def sample_stat():
 @pytest.fixture
 def sample_pid_stat():
     return "1234 (test_process) S 1 1234 1234 0 -1 4202496 0 0 0 0 1000 500 0 0 20 0 1 0 1234567 1000000 1000 0\n"
+
+
+@pytest.mark.parametrize("side_effect", [
+    FileNotFoundError("top"),
+    subprocess.TimeoutExpired(["top"], 1),
+])
+def test_top_failure_is_explicitly_unavailable(test_config, side_effect):
+    with patch("builtins.open", side_effect=PermissionError("denied")):
+        with patch("subprocess.run", side_effect=side_effect):
+            sample = CPUCollector(test_config).collect_global()
+    assert sample.source == CPU_SOURCE_UNAVAILABLE
+    assert sample.usage_percent is None
+    assert all(value is None for value in (
+        sample.user, sample.nice, sample.system, sample.idle, sample.iowait,
+        sample.irq, sample.softirq, sample.steal, sample.guest, sample.guest_nice,
+    ))
+
+
+@pytest.mark.parametrize("output", ["", "not top output", "800%cpu bad"])
+def test_invalid_top_output_is_unavailable(test_config, output):
+    with patch("builtins.open", side_effect=PermissionError("denied")):
+        with patch("subprocess.run", return_value=MagicMock(stdout=output)):
+            sample = CPUCollector(test_config).collect_global()
+    assert sample.source == CPU_SOURCE_UNAVAILABLE
+    assert sample.usage_percent is None
+
+
+def test_top_sample_never_uses_jiffy_delta():
+    state = _CPUState()
+    top1 = CPUSample(None, None, None, None, None, None, None, None, None, None,
+                     10.0, 1.0, 4, CPU_SOURCE_TOP)
+    top2 = CPUSample(None, None, None, None, None, None, None, None, None, None,
+                     20.0, 2.0, 4, CPU_SOURCE_TOP)
+    assert state.update(top1).usage_percent == 10.0
+    assert state.update(top2).usage_percent == 20.0
+    assert state.last is None
+
+
+def test_default_cpu_source_is_unknown():
+    sample = CPUSample(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, None, 1.0, 1)
+    assert sample.source == CPU_SOURCE_UNKNOWN

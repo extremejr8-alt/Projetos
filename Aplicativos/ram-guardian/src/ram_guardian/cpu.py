@@ -12,6 +12,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
+CPU_SOURCE_PROC_STAT = "proc_stat"
+CPU_SOURCE_TOP = "top"
+CPU_SOURCE_UNAVAILABLE = "unavailable"
+CPU_SOURCE_UNKNOWN = "unknown"
+CPU_SOURCES = frozenset({
+    CPU_SOURCE_PROC_STAT, CPU_SOURCE_TOP, CPU_SOURCE_UNAVAILABLE, CPU_SOURCE_UNKNOWN,
+})
+
 from .config import get_config, Config
 
 
@@ -19,16 +27,16 @@ from .config import get_config, Config
 class CPUSample:
     """Amostra de CPU global."""
     # Tempos acumulados (jiffies/USER_HZ)
-    user: int
-    nice: int
-    system: int
-    idle: int
-    iowait: int
-    irq: int
-    softirq: int
-    steal: int
-    guest: int
-    guest_nice: int
+    user: Optional[int]
+    nice: Optional[int]
+    system: Optional[int]
+    idle: Optional[int]
+    iowait: Optional[int]
+    irq: Optional[int]
+    softirq: Optional[int]
+    steal: Optional[int]
+    guest: Optional[int]
+    guest_nice: Optional[int]
     
     # Percentual calculado (0-100+)
     usage_percent: Optional[float]
@@ -38,6 +46,14 @@ class CPUSample:
     
     # Número de CPUs online
     num_cpus: int
+
+    # Origem explicita da medicao
+    source: str = CPU_SOURCE_UNKNOWN
+    error: Optional[str] = None
+
+    def __post_init__(self) -> None:
+        if self.source not in CPU_SOURCES:
+            raise ValueError(f"Origem de CPU invalida: {self.source}")
 
 
 @dataclass(frozen=True)
@@ -79,6 +95,10 @@ class _CPUState:
         self.last: Optional[CPUSample] = None
     
     def update(self, sample: CPUSample) -> CPUSample:
+        if sample.source != CPU_SOURCE_PROC_STAT:
+            self.reset()
+            return sample
+
         if self.last is None:
             # Primeira amostra: sem delta, usage_percent = None
             self.last = sample
@@ -87,7 +107,8 @@ class _CPUState:
                 idle=sample.idle, iowait=sample.iowait, irq=sample.irq,
                 softirq=sample.softirq, steal=sample.steal, guest=sample.guest,
                 guest_nice=sample.guest_nice, usage_percent=None,
-                timestamp=sample.timestamp, num_cpus=sample.num_cpus
+                timestamp=sample.timestamp, num_cpus=sample.num_cpus,
+                source=sample.source, error=sample.error
             )
         
         # Calcula deltas
@@ -129,7 +150,8 @@ class _CPUState:
             idle=sample.idle, iowait=sample.iowait, irq=sample.irq,
             softirq=sample.softirq, steal=sample.steal, guest=sample.guest,
             guest_nice=sample.guest_nice, usage_percent=usage_percent,
-            timestamp=sample.timestamp, num_cpus=sample.num_cpus
+            timestamp=sample.timestamp, num_cpus=sample.num_cpus,
+            source=sample.source, error=sample.error
         )
     
     def reset(self) -> None:
@@ -249,19 +271,42 @@ class CPUCollector:
             idle=raw["idle"], iowait=raw["iowait"], irq=raw["irq"],
             softirq=raw["softirq"], steal=raw["steal"], guest=raw["guest"],
             guest_nice=raw["guest_nice"], usage_percent=None,
-            timestamp=time.time(), num_cpus=self._num_cpus
+            timestamp=time.time(), num_cpus=self._num_cpus,
+            source=CPU_SOURCE_PROC_STAT
         )
         return self._global_state.update(sample)
     
-    def _collect_global_from_top(self) -> CPUSample:
-        """Usa o resumo do Toybox top quando /proc/stat está bloqueado."""
-        result = subprocess.run(
-            ["top", "-b", "-n", "1"],
-            capture_output=True,
-            text=True,
-            check=True,
-            timeout=self.config.collection_timeout,
+    def _unavailable_global(self, reason: str) -> CPUSample:
+        self._global_state.reset()
+        return CPUSample(
+            user=None, nice=None, system=None, idle=None, iowait=None,
+            irq=None, softirq=None, steal=None, guest=None, guest_nice=None,
+            usage_percent=None, timestamp=time.time(), num_cpus=self._num_cpus,
+            source=CPU_SOURCE_UNAVAILABLE, error=reason,
         )
+
+    def _collect_global_from_top(self) -> CPUSample:
+        try:
+            result = subprocess.run(
+                ["top", "-b", "-n", "1"],
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=self.config.collection_timeout,
+            )
+        except FileNotFoundError:
+            return self._unavailable_global("comando top nao encontrado")
+        except subprocess.TimeoutExpired:
+            return self._unavailable_global("comando top excedeu o timeout")
+        except subprocess.CalledProcessError as exc:
+            return self._unavailable_global(f"comando top falhou com codigo {exc.returncode}")
+        except OSError as exc:
+            return self._unavailable_global(f"falha ao executar top: {exc}")
+
+        output = result.stdout or ""
+        if not output.strip():
+            return self._unavailable_global("top retornou saida vazia")
+
         match = re.search(
             r"(?P<total>[0-9]+(?:\.[0-9]+)?)%cpu\s+"
             r"(?P<user>[0-9]+(?:\.[0-9]+)?)%user\s+"
@@ -272,24 +317,28 @@ class CPUCollector:
             r"(?P<irq>[0-9]+(?:\.[0-9]+)?)%irq\s+"
             r"(?P<softirq>[0-9]+(?:\.[0-9]+)?)%sirq\s+"
             r"(?P<host>[0-9]+(?:\.[0-9]+)?)%host",
-            result.stdout,
-            re.IGNORECASE,
+            output, re.IGNORECASE,
         )
         if not match:
-            raise PermissionError("/proc/stat inacessível e saída de top inválida")
+            return self._unavailable_global("top retornou formato inesperado")
 
-        values = {key: float(value) for key, value in match.groupdict().items()}
+        try:
+            values = {key: float(value) for key, value in match.groupdict().items()}
+        except (TypeError, ValueError):
+            return self._unavailable_global("top retornou valores invalidos")
+
         total = values["total"]
-        if total <= 0:
-            raise ValueError("Total de CPU inválido na saída de top")
-        busy = sum(values[key] for key in ("user", "nice", "system", "iowait", "irq", "softirq", "host"))
-        usage_percent = max(0.0, min(100.0, busy / total * 100.0))
-        self._global_state.reset()
+        busy = sum(values[key] for key in (
+            "user", "nice", "system", "iowait", "irq", "softirq", "host"
+        ))
+        if total <= 0 or busy < 0 or busy > total:
+            return self._unavailable_global("top retornou totais de CPU invalidos")
+
         return CPUSample(
-            user=0, nice=0, system=0, idle=0, iowait=0,
-            irq=0, softirq=0, steal=0, guest=0, guest_nice=0,
-            usage_percent=usage_percent, timestamp=time.time(),
-            num_cpus=self._num_cpus,
+            user=None, nice=None, system=None, idle=None, iowait=None,
+            irq=None, softirq=None, steal=None, guest=None, guest_nice=None,
+            usage_percent=(busy / total) * 100.0, timestamp=time.time(),
+            num_cpus=self._num_cpus, source=CPU_SOURCE_TOP,
         )
 
     def _parse_stat(self) -> dict[str, int]:
