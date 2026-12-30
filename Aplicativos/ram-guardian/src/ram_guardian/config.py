@@ -58,6 +58,30 @@ class Config:
             "persistence_ratio": 0.75,
             "page_size_bytes": 4096,
         },
+        "anomaly_detection": {
+            "min_samples": 3,
+            "high_ram_used_percent": 90.0,
+            "high_ram_available_percent": 10.0,
+            "pressure_available_percent": 8.0,
+            "pressure_ram_used_percent": 90.0,
+            "pressure_swap_used_percent": 50.0,
+            "growth_absolute_kb": 262144,
+            "growth_percent": 15.0,
+            "growth_persistence_ratio": 0.75,
+            "growth_current_used_percent": 80.0,
+            "high_swap_used_percent": 70.0,
+            "high_swap_absolute_kb": 262144,
+            "swap_growth_absolute_kb": 131072,
+            "swap_growth_percent": 20.0,
+            "swap_growth_persistence_ratio": 0.75,
+            "swap_growth_current_used_percent": 25.0,
+            "degradation_available_drop_kb": 131072,
+            "degradation_available_drop_percent": 20.0,
+            "degradation_persistence_ratio": 0.75,
+            "degradation_current_available_percent": 20.0,
+            "process_rss_share_percent": 5.0,
+            "process_min_rss_kb": 65536,
+        },
     }
     
     # Validações de tipo e range
@@ -81,6 +105,28 @@ class Config:
         "classification.min_samples": (int, lambda v: v >= 2, "deve ser >= 2"),
         "classification.persistence_ratio": (float, lambda v: 0 < v <= 1, "deve estar entre 0 e 1"),
         "classification.page_size_bytes": (int, lambda v: v > 0, "deve ser > 0"),
+        "anomaly_detection.min_samples": (int, lambda v: v >= 2, "deve ser >= 2"),
+        "anomaly_detection.high_ram_used_percent": (float, lambda v: 0 < v <= 100, "deve estar entre 0 e 100"),
+        "anomaly_detection.high_ram_available_percent": (float, lambda v: 0 <= v <= 100, "deve estar entre 0 e 100"),
+        "anomaly_detection.pressure_available_percent": (float, lambda v: 0 <= v <= 100, "deve estar entre 0 e 100"),
+        "anomaly_detection.pressure_ram_used_percent": (float, lambda v: 0 < v <= 100, "deve estar entre 0 e 100"),
+        "anomaly_detection.pressure_swap_used_percent": (float, lambda v: 0 <= v <= 100, "deve estar entre 0 e 100"),
+        "anomaly_detection.growth_absolute_kb": (int, lambda v: v > 0, "deve ser > 0"),
+        "anomaly_detection.growth_percent": (float, lambda v: v > 0, "deve ser > 0"),
+        "anomaly_detection.growth_persistence_ratio": (float, lambda v: 0 < v <= 1, "deve estar entre 0 e 1"),
+        "anomaly_detection.growth_current_used_percent": (float, lambda v: 0 <= v <= 100, "deve estar entre 0 e 100"),
+        "anomaly_detection.high_swap_used_percent": (float, lambda v: 0 <= v <= 100, "deve estar entre 0 e 100"),
+        "anomaly_detection.high_swap_absolute_kb": (int, lambda v: v > 0, "deve ser > 0"),
+        "anomaly_detection.swap_growth_absolute_kb": (int, lambda v: v > 0, "deve ser > 0"),
+        "anomaly_detection.swap_growth_percent": (float, lambda v: v > 0, "deve ser > 0"),
+        "anomaly_detection.swap_growth_persistence_ratio": (float, lambda v: 0 < v <= 1, "deve estar entre 0 e 1"),
+        "anomaly_detection.swap_growth_current_used_percent": (float, lambda v: 0 <= v <= 100, "deve estar entre 0 e 100"),
+        "anomaly_detection.degradation_available_drop_kb": (int, lambda v: v > 0, "deve ser > 0"),
+        "anomaly_detection.degradation_available_drop_percent": (float, lambda v: v > 0, "deve ser > 0"),
+        "anomaly_detection.degradation_persistence_ratio": (float, lambda v: 0 < v <= 1, "deve estar entre 0 e 1"),
+        "anomaly_detection.degradation_current_available_percent": (float, lambda v: 0 <= v <= 100, "deve estar entre 0 e 100"),
+        "anomaly_detection.process_rss_share_percent": (float, lambda v: 0 < v <= 100, "deve estar entre 0 e 100"),
+        "anomaly_detection.process_min_rss_kb": (int, lambda v: v > 0, "deve ser > 0"),
     }
     
     def __init__(self, config_path: str | Path | None = None):
@@ -281,6 +327,10 @@ class Config:
     @property
     def classification_page_size_bytes(self) -> int:
         return self._validated["classification"]["page_size_bytes"]
+
+    @property
+    def anomaly_detection(self) -> dict[str, Any]:
+        return dict(self._validated["anomaly_detection"])
     
     def to_dict(self) -> dict[str, Any]:
         """Retorna configuração validada (sem chaves internas)."""

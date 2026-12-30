@@ -27,7 +27,14 @@ Data: 2026-12-30
 ## Etapa 3
 - Classificador independente de SQLite implementado com identidade `(pid, starttime_jiffies)`.
 - Métricas, categorias descritivas, evidências, limitações e limiares configuráveis cobertos por testes.
-- Não há detecção de anomalias, recomendações, CLI `analyze`, alertas ou gerenciamento ativo.
+- Detector de anomalias de RAM/Swap implementado com estados atuais, tendências, pressão, degradação e comportamento potencial de processos.
+- Não há recomendações, CLI `analyze`, alertas operacionais ou gerenciamento ativo.
 
 ## Etapa 4
+
+- Detector independente de SQLite, integrado às estruturas tipadas anteriores.
+- Testes simulados cobrem RAM, Swap, tendências, pressão, ausência de histórico, dados inválidos, extremos, capacidades distintas e processos.
+- Suíte completa, compilação e `git diff --check` passaram no Redmi Note 11.
+
+## Etapa 5
 Não iniciada.

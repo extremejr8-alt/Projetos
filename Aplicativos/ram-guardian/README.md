@@ -54,3 +54,14 @@ Categorias disponíveis: `high_memory_usage`, `significant_memory_share`, `growi
 Padrões padrão: RSS alto em `262144 kB` (256 MiB); participação significativa em `20%`; crescimento mínimo de `65536 kB` (64 MiB) e `25%`; estabilidade até `10%` de variação; mínimo de 3 amostras RSS válidas; persistência de crescimento de 75%. Esses limites são configuráveis na seção `classification` de `guardian.yaml` e validados na carga.
 
 A Etapa 3 não infere função pelo nome, não declara vazamento ou anomalia por RSS alto/crescimento isolado, não produz recomendações, scores de confiança, alertas ou gerenciamento ativo.
+
+
+## Detecção de anomalias de RAM e Swap
+
+`ram_guardian.anomaly_detector.AnomalyDetector` é uma API pura, sem SQLite, escrita no sistema ou gerenciamento ativo. Recebe `MemorySample`/`MemoryRecord` (ou `MemoryObservation`) e classificações de processos fornecidas pela aplicação. O resultado é determinístico: `AnomalyDetectionResult` contém anomalias, evidências, janela observada e limitações.
+
+Tipos identificados: `high_memory_usage`, `memory_pressure`, `growing_memory_usage`, `high_swap_usage`, `growing_swap_usage`, `progressive_memory_degradation` e `process_memory_behavior`. RAM alta exige uso percentual alto e disponibilidade percentual baixa. Swap alta exige percentual e quantidade absoluta. Tendências exigem histórico mínimo, crescimento líquido, limiar absoluto, percentual e persistência; crescimento isolado não dispara anomalia.
+
+A capacidade total contextualiza todos os percentuais. Sem histórico, apenas estados atuais são avaliados. Sem Swap, a análise de Swap é omitida explicitamente. Amostras inválidas são ignoradas e registradas em `limitations`. Um processo só é marcado como comportamento potencialmente anormal quando a classificação de crescimento persistente também ultrapassa RSS absoluto e participação configurados da RAM total; RSS alto sozinho não basta.
+
+Exemplo: `AnomalyDetector().detect(memory_rows, process_classifications)`. O detector não infere função pelo nome, não produz recomendação ou score de confiança, não encerra processos e não altera RAM/Swap.

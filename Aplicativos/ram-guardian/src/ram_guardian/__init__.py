@@ -28,6 +28,10 @@ __all__ = [
     "setup_logging", "get_logger", "LoggedOperation",
     "ClassificationConfig", "ProcessClassifier", "ProcessObservation",
     "ProcessClassification", "ProcessMemoryMetrics", "ProcessIdentityKey",
+    "AnomalyConfig", "AnomalyDetector", "Anomaly", "AnomalyDetectionResult",
+    "MemoryObservation",
 ]
 
 from .process_classifier import (ClassificationConfig, ProcessClassifier, ProcessObservation, ProcessClassification, ProcessMemoryMetrics, ProcessIdentityKey)
+
+from .anomaly_detector import AnomalyConfig, AnomalyDetector, Anomaly, AnomalyDetectionResult, MemoryObservation

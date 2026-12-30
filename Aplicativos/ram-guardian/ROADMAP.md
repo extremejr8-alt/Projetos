@@ -11,7 +11,12 @@
 - [x] Fase 1.2 / Etapa 2: repositório SQLite exclusivamente somente leitura.
 - [x] Fase 1.2 / Etapa 3: classificação descritiva de processos, sem gerenciamento ativo.
 - [ ] Fase 1.2 / Etapa 3: apresentação e análises históricas futuras.
-- [ ] Fase 1.2 / Etapa 4: não iniciada.
+- [x] Fase 1.2 / Etapa 4: detecção descritiva de anomalias de RAM, Swap e processos.
+- [ ] Fase 1.2 / Etapa 5: não iniciada.
+
+## Limites da Etapa 4
+
+Detecção é descritiva e sem efeitos colaterais. Não inferir função pelo nome, não gerar recomendações, score de confiança, alertas operacionais ou gerenciamento ativo. Crescimento requer histórico e persistência; dados inválidos são omitidos com limitação explícita.
 
 ## Limites da Etapa 3
 

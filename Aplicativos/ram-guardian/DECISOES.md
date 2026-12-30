@@ -59,3 +59,16 @@ O classificador é independente de SQLite e usa limites configuráveis para RSS 
 ## 2026-12-30 — Limites da Etapa 3
 
 Não inferir função por nome. Não produzir recomendações, scores de confiança, alertas ou gerenciamento ativo nesta etapa.
+
+
+## 2026-12-30 — Detector sem efeitos colaterais
+
+A Etapa 4 usa `AnomalyDetector` independente de SQLite. Recebe amostras e classificações fornecidas pela aplicação, retorna dataclasses imutáveis e não modifica banco, sistema, processos ou configuração de RAM/Swap.
+
+## 2026-12-30 — Critérios de anomalia de memória
+
+Estados atuais combinam percentuais contextualizados pela RAM total com limites absolutos quando aplicável. Tendências exigem histórico mínimo, crescimento líquido, variação absoluta, variação percentual e persistência. Pressão exige disponibilidade baixa e uso elevado ou Swap relevante.
+
+## 2026-12-30 — Dados ausentes e falsos positivos
+
+Sem histórico, somente estados atuais são avaliados. Sem Swap, a análise é omitida. Amostras inválidas são ignoradas com limitação explícita. RSS alto ou uma variação isolada não é suficiente para comportamento de processo potencialmente anormal.

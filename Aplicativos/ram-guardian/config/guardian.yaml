@@ -63,3 +63,36 @@ classification:
   persistence_ratio: 0.75
   # Page size do Android/Termux; validar no coletor se necessário
   page_size_bytes: 4096
+
+
+# Detecção descritiva de anomalias; não executa gerenciamento ativo
+anomaly_detection:
+  # Histórico mínimo para tendências; estados atuais funcionam com uma amostra
+  min_samples: 3
+  # RAM alta exige simultaneamente uso alto e pouca disponibilidade
+  high_ram_used_percent: 90.0
+  high_ram_available_percent: 10.0
+  # Pressão exige pouca disponibilidade e uso alto ou Swap relevante
+  pressure_available_percent: 8.0
+  pressure_ram_used_percent: 90.0
+  pressure_swap_used_percent: 50.0
+  # Crescimento exige limiar absoluto, percentual, persistência e contexto atual
+  growth_absolute_kb: 262144
+  growth_percent: 15.0
+  growth_persistence_ratio: 0.75
+  growth_current_used_percent: 80.0
+  # Swap alta exige percentual e quantidade absoluta
+  high_swap_used_percent: 70.0
+  high_swap_absolute_kb: 262144
+  swap_growth_absolute_kb: 131072
+  swap_growth_percent: 20.0
+  swap_growth_persistence_ratio: 0.75
+  swap_growth_current_used_percent: 25.0
+  # Degradação exige queda líquida, percentual, persistência e disponibilidade final baixa
+  degradation_available_drop_kb: 131072
+  degradation_available_drop_percent: 20.0
+  degradation_persistence_ratio: 0.75
+  degradation_current_available_percent: 20.0
+  # Processo potencialmente anormal: crescimento persistente + contexto da RAM total
+  process_rss_share_percent: 5.0
+  process_min_rss_kb: 65536
