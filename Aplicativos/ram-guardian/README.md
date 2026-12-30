@@ -44,3 +44,13 @@ Caminhos relativos de `storage.path` e `logging.path` sÃ£o resolvidos relativo
 ## LimitaÃ§Ãµes do timeout
 
 O monitor usa `SIGALRM`/`ITIMER_REAL` no processo principal. Portanto, o timeout sÃ³ pode ser instalado na thread principal, Ã© processo-global e pode interferir temporariamente em outro uso de `SIGALRM`/`ITIMER_REAL`. O contexto restaura handler e timer anteriores ao sair. O monitor nÃ£o cria worker para a coleta.
+
+## Classificação descritiva de processos
+
+`ram_guardian.process_classifier.ProcessClassifier` é independente de SQLite: recebe observações tipadas e pode consumir registros fornecidos por `ReadRepository`. A identidade é `(pid, starttime_jiffies)`; reutilização de PID cria outra análise. Amostras de RSS ausentes/inacessíveis permanecem ausentes, nunca viram zero.
+
+Categorias disponíveis: `high_memory_usage`, `significant_memory_share`, `growing_memory_usage`, `stable_memory_usage`, `insufficient_data` e `unclassified`. Uma análise expõe RSS atual, mínimo, máximo, variação absoluta, variação percentual, participação no RSS observado no timestamp atual, quantidade de amostras, janela temporal, persistência do crescimento, evidências e limitações. Amostras de timestamps distintos não são somadas como snapshot simultâneo.
+
+Padrões padrão: RSS alto em `262144 kB` (256 MiB); participação significativa em `20%`; crescimento mínimo de `65536 kB` (64 MiB) e `25%`; estabilidade até `10%` de variação; mínimo de 3 amostras RSS válidas; persistência de crescimento de 75%. Esses limites são configuráveis na seção `classification` de `guardian.yaml` e validados na carga.
+
+A Etapa 3 não infere função pelo nome, não declara vazamento ou anomalia por RSS alto/crescimento isolado, não produz recomendações, scores de confiança, alertas ou gerenciamento ativo.

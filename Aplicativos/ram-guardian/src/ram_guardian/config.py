@@ -48,6 +48,16 @@ class Config:
             "db_retry_attempts": 3,
             "db_retry_backoff": 0.5,
         },
+        "classification": {
+            "high_memory_kb": 262144,
+            "significant_share_percent": 20.0,
+            "growth_absolute_kb": 65536,
+            "growth_percent": 25.0,
+            "stable_variation_percent": 10.0,
+            "min_samples": 3,
+            "persistence_ratio": 0.75,
+            "page_size_bytes": 4096,
+        },
     }
     
     # Validações de tipo e range
@@ -63,6 +73,14 @@ class Config:
         "advanced.collection_timeout": (int, lambda v: v >= 1, "deve ser >= 1"),
         "advanced.db_retry_attempts": (int, lambda v: v >= 0, "deve ser >= 0"),
         "advanced.db_retry_backoff": (float, lambda v: v >= 0, "deve ser >= 0"),
+        "classification.high_memory_kb": (int, lambda v: v > 0, "deve ser > 0"),
+        "classification.significant_share_percent": (float, lambda v: 0 < v <= 100, "deve estar entre 0 e 100"),
+        "classification.growth_absolute_kb": (int, lambda v: v > 0, "deve ser > 0"),
+        "classification.growth_percent": (float, lambda v: v > 0, "deve ser > 0"),
+        "classification.stable_variation_percent": (float, lambda v: v >= 0, "deve ser >= 0"),
+        "classification.min_samples": (int, lambda v: v >= 2, "deve ser >= 2"),
+        "classification.persistence_ratio": (float, lambda v: 0 < v <= 1, "deve estar entre 0 e 1"),
+        "classification.page_size_bytes": (int, lambda v: v > 0, "deve ser > 0"),
     }
     
     def __init__(self, config_path: str | Path | None = None):
@@ -231,6 +249,38 @@ class Config:
     @property
     def db_retry_backoff(self) -> float:
         return self._validated["advanced"]["db_retry_backoff"]
+
+    @property
+    def classification_high_memory_kb(self) -> int:
+        return self._validated["classification"]["high_memory_kb"]
+
+    @property
+    def classification_significant_share_percent(self) -> float:
+        return self._validated["classification"]["significant_share_percent"]
+
+    @property
+    def classification_growth_absolute_kb(self) -> int:
+        return self._validated["classification"]["growth_absolute_kb"]
+
+    @property
+    def classification_growth_percent(self) -> float:
+        return self._validated["classification"]["growth_percent"]
+
+    @property
+    def classification_stable_variation_percent(self) -> float:
+        return self._validated["classification"]["stable_variation_percent"]
+
+    @property
+    def classification_min_samples(self) -> int:
+        return self._validated["classification"]["min_samples"]
+
+    @property
+    def classification_persistence_ratio(self) -> float:
+        return self._validated["classification"]["persistence_ratio"]
+
+    @property
+    def classification_page_size_bytes(self) -> int:
+        return self._validated["classification"]["page_size_bytes"]
     
     def to_dict(self) -> dict[str, Any]:
         """Retorna configuração validada (sem chaves internas)."""

@@ -39,3 +39,23 @@ ApÃ³s verificar dependÃªncias, usar `pip install -e . --no-deps`. `PYTHONPAT
 ## 2026-12-30 â€” RepositÃ³rio histÃ³rico somente leitura
 
 `ReadRepository` resolve exclusivamente `Config.storage_path`, abre o SQLite com URI `mode=ro`, ativa `query_only`, valida schema v2 e nÃ£o importa `Storage`. NÃ£o cria banco/diretÃ³rio, nÃ£o migra nem repara dados. Consultas retornam dataclasses tipadas, com intervalos inclusivos, ordenaÃ§Ã£o `timestamp ASC, id ASC` e limite padrÃ£o de 1000.
+
+## 2026-12-30 — Compatibilidade exata do schema de leitura
+
+`ReadRepository` aceita somente schema v2. Versões antigas, futuras, ausentes ou inválidas falham de forma controlada; o repositório não migra, repara ou cria banco.
+
+## 2026-12-30 — Limite de consultas históricas
+
+Consultas inclusivas selecionam os registros mais recentes por `timestamp DESC, id DESC`, depois retornam o conjunto em `timestamp ASC, id ASC`. Isso evita truncar a janela pelo início e torna empates determinísticos.
+
+## 2026-12-30 — Identidade de processo
+
+A identidade analítica é `(pid, starttime_jiffies)`. PID reutilizado não compartilha histórico com a instância anterior.
+
+## 2026-12-30 — Classificação descritiva de RSS
+
+O classificador é independente de SQLite e usa limites configuráveis para RSS alto, participação relativa, crescimento persistente e estabilidade. Evidências preservam dados ausentes e distinguem observações de timestamps diferentes; RSS alto ou crescimento isolado não é tratado como vazamento/anomalia.
+
+## 2026-12-30 — Limites da Etapa 3
+
+Não inferir função por nome. Não produzir recomendações, scores de confiança, alertas ou gerenciamento ativo nesta etapa.

@@ -263,8 +263,8 @@ class CPUCollector:
         """
         try:
             raw = self._parse_stat()
-        except PermissionError:
-            return self._collect_global_from_top()
+        except (FileNotFoundError, PermissionError, OSError) as exc:
+            return self._collect_global_from_top(exc)
 
         sample = CPUSample(
             user=raw["user"], nice=raw["nice"], system=raw["system"],
@@ -285,7 +285,8 @@ class CPUCollector:
             source=CPU_SOURCE_UNAVAILABLE, error=reason,
         )
 
-    def _collect_global_from_top(self) -> CPUSample:
+    def _collect_global_from_top(self, stat_error: OSError | None = None) -> CPUSample:
+        prefix = f"/proc/stat indisponivel: {stat_error}; " if stat_error else ""
         try:
             result = subprocess.run(
                 ["top", "-b", "-n", "1"],
@@ -295,17 +296,17 @@ class CPUCollector:
                 timeout=self.config.collection_timeout,
             )
         except FileNotFoundError:
-            return self._unavailable_global("comando top nao encontrado")
+            return self._unavailable_global(prefix + "comando top nao encontrado")
         except subprocess.TimeoutExpired:
-            return self._unavailable_global("comando top excedeu o timeout")
+            return self._unavailable_global(prefix + "comando top excedeu o timeout")
         except subprocess.CalledProcessError as exc:
-            return self._unavailable_global(f"comando top falhou com codigo {exc.returncode}")
+            return self._unavailable_global(prefix + f"comando top falhou com codigo {exc.returncode}")
         except OSError as exc:
-            return self._unavailable_global(f"falha ao executar top: {exc}")
+            return self._unavailable_global(prefix + f"falha ao executar top: {exc}")
 
         output = result.stdout or ""
         if not output.strip():
-            return self._unavailable_global("top retornou saida vazia")
+            return self._unavailable_global(prefix + "top retornou saida vazia")
 
         match = re.search(
             r"(?P<total>[0-9]+(?:\.[0-9]+)?)%cpu\s+"
@@ -320,19 +321,19 @@ class CPUCollector:
             output, re.IGNORECASE,
         )
         if not match:
-            return self._unavailable_global("top retornou formato inesperado")
+            return self._unavailable_global(prefix + "top retornou formato inesperado")
 
         try:
             values = {key: float(value) for key, value in match.groupdict().items()}
         except (TypeError, ValueError):
-            return self._unavailable_global("top retornou valores invalidos")
+            return self._unavailable_global(prefix + "top retornou valores invalidos")
 
         total = values["total"]
         busy = sum(values[key] for key in (
             "user", "nice", "system", "iowait", "irq", "softirq", "host"
         ))
         if total <= 0 or busy < 0 or busy > total:
-            return self._unavailable_global("top retornou totais de CPU invalidos")
+            return self._unavailable_global(prefix + "top retornou totais de CPU invalidos")
 
         return CPUSample(
             user=None, nice=None, system=None, idle=None, iowait=None,
@@ -348,7 +349,7 @@ class CPUCollector:
         
         # Formato: "cpu  1234 567 890 123456 78 9 10 11 12 13"
         parts = first_line.strip().split()
-        if parts[0] != "cpu" or len(parts) < 8:
+        if not parts or parts[0] != "cpu" or len(parts) < 8:
             raise ValueError(f"Formato inesperado em /proc/stat: {first_line}")
         
         # Campos: user, nice, system, idle, iowait, irq, softirq, steal, guest, guest_nice
@@ -360,8 +361,8 @@ class CPUCollector:
             if idx < len(parts):
                 try:
                     result[field] = int(parts[idx])
-                except ValueError:
-                    result[field] = 0
+                except ValueError as exc:
+                    raise ValueError(f"Valor inválido em /proc/stat: {parts[idx]}") from exc
             else:
                 result[field] = 0
         

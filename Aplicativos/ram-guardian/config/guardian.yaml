@@ -45,3 +45,21 @@ advanced:
   db_retry_attempts: 3
   # Backoff entre tentativas (segundos)
   db_retry_backoff: 0.5
+
+# Classificação descritiva de RSS; não é detecção de anomalia nem recomendação
+classification:
+  # 256 MiB: sinaliza RSS atual alto sem afirmar vazamento
+  high_memory_kb: 262144
+  # 20% do RSS observado no mesmo timestamp
+  significant_share_percent: 20.0
+  # 64 MiB e 25% de variação, com crescimento persistente
+  growth_absolute_kb: 65536
+  growth_percent: 25.0
+  # Variação de até 10% é descrita como estável
+  stable_variation_percent: 10.0
+  # Menos de três amostras não sustenta classificação forte
+  min_samples: 3
+  # Pelo menos 75% das transições devem crescer
+  persistence_ratio: 0.75
+  # Page size do Android/Termux; validar no coletor se necessário
+  page_size_bytes: 4096

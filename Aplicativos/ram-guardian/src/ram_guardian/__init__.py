@@ -26,4 +26,8 @@ __all__ = [
     "Monitor", "run_monitor", "MonitorStats",
     # Logging
     "setup_logging", "get_logger", "LoggedOperation",
+    "ClassificationConfig", "ProcessClassifier", "ProcessObservation",
+    "ProcessClassification", "ProcessMemoryMetrics", "ProcessIdentityKey",
 ]
+
+from .process_classifier import (ClassificationConfig, ProcessClassifier, ProcessObservation, ProcessClassification, ProcessMemoryMetrics, ProcessIdentityKey)

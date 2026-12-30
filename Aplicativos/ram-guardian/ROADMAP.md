@@ -1,16 +1,18 @@
 # ROADMAP
 
 - [x] Fase 1.0: base do projeto.
-- [x] Fase 1.1: coleta, persistÃªncia, monitor, logging e CLI.
-- [x] Fase 1.1.1: timeout sem threads Ã³rfÃ£s.
+- [x] Fase 1.1: coleta, persistência, monitor, logging e CLI.
+- [x] Fase 1.1.1: timeout sem threads órfãs.
 - [x] Fase 1.1.1: RSS em bytes com page size real.
-- [x] Fase 1.1.1: testes de timeout, concorrÃªncia, RSS e fallback CPU.
+- [x] Fase 1.1.1: testes de timeout, concorrência, RSS e fallback CPU.
 - [x] Fase 1.1.1: fallback para `/proc/stat` bloqueado usando resumo do `top` do Termux.
 - [x] Fase 1.2 / Etapa 1: contratos arquiteturais de CPU e SQLite.
-- [x] Fase 1.2 / Etapa 1: instalaÃ§Ã£o editÃ¡vel e contrato de caminhos.
-- [x] Fase 1.2 / Etapa 2: repositÃ³rio SQLite exclusivamente somente leitura.
-- [ ] Fase 1.2 / Etapa 3: inferÃªncia e funcionalidades inteligentes.
+- [x] Fase 1.2 / Etapa 1: instalação editável e contrato de caminhos.
+- [x] Fase 1.2 / Etapa 2: repositório SQLite exclusivamente somente leitura.
+- [x] Fase 1.2 / Etapa 3: classificação descritiva de processos, sem gerenciamento ativo.
+- [ ] Fase 1.2 / Etapa 3: apresentação e análises históricas futuras.
+- [ ] Fase 1.2 / Etapa 4: não iniciada.
 
-## Limites da Etapa 2
+## Limites da Etapa 3
 
-NÃ£o implementar classificaÃ§Ã£o de processos, detecÃ§Ã£o de anomalias, limiares de alerta, recomendaÃ§Ãµes, CLI `analyze` ou gerenciamento ativo.
+Não inferir função pelo nome. RSS alto e crescimento isolado não são tratados como vazamento ou anomalia. Não produzir recomendações, scores de confiança, alertas, CLI `analyze` ou gerenciamento ativo.

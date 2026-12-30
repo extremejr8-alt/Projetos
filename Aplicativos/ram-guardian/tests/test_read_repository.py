@@ -122,13 +122,13 @@ def test_limits_empty_results_and_process_identity(tmp_path):
     db = tmp_path / "history.db"
     make_db(db)
     with ReadRepository(make_config(tmp_path, db)) as repo:
-        assert [row.id for row in repo.get_memory_samples(0, 100, limit=2)] == [1, 2]
+        assert [row.id for row in repo.get_memory_samples(0, 100, limit=2)] == [2, 3]
+        assert [row.id for row in repo.get_process_samples(0, 100, pid=7, limit=1)] == [3]
+        assert [row.id for row in repo.get_swap_samples(0, 100, limit=2)] == [2, 3]
+        assert [row.id for row in repo.get_cpu_samples(0, 100, limit=1)] == [2]
         assert repo.get_cpu_samples(100, 200) == []
-        identities = repo.get_process_identities(0, 100)
-    assert identities == [
-        ProcessIdentity(7, 100, 10.0, 20.0),
-        ProcessIdentity(7, 200, 30.0, 30.0),
-    ]
+        identities = repo.get_process_identities(0, 100, limit=1)
+    assert identities == [ProcessIdentity(7, 200, 30.0, 30.0)]
 
 
 @pytest.mark.parametrize(('start', 'end', 'limit'), [(20, 10, None), (float('nan'), 1, None), (0, 1, 0)])
@@ -139,6 +139,33 @@ def test_invalid_query_parameters_are_rejected(tmp_path, start, end, limit):
         with pytest.raises(ValueError):
             repo.get_memory_samples(start, end, limit)
 
+
+@pytest.mark.parametrize("version", [1, 3, 999])
+def test_only_exact_schema_v2_is_accepted(tmp_path, version):
+    db = tmp_path / f"schema-{version}.db"
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE schema_info (version INTEGER PRIMARY KEY, applied_at REAL NOT NULL)")
+    conn.execute("INSERT INTO schema_info VALUES (?, 1.0)", (version,))
+    conn.commit()
+    conn.close()
+    with pytest.raises(SchemaCompatibilityError):
+        ReadRepository(make_config(tmp_path, db))
+
+def test_malformed_schema_version_is_controlled(tmp_path):
+    db = tmp_path / "malformed-schema.db"
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE schema_info (version TEXT PRIMARY KEY, applied_at REAL NOT NULL)")
+    conn.execute("INSERT INTO schema_info VALUES ('two', 1.0)")
+    conn.commit()
+    conn.close()
+    with pytest.raises(SchemaCompatibilityError):
+        ReadRepository(make_config(tmp_path, db))
+
+def test_missing_schema_is_controlled(tmp_path):
+    db = tmp_path / "missing-schema.db"
+    sqlite3.connect(db).close()
+    with pytest.raises(SchemaCompatibilityError):
+        ReadRepository(make_config(tmp_path, db))
 
 def test_invalid_or_incompatible_database_is_controlled(tmp_path):
     invalid = tmp_path / "invalid.db"

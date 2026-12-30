@@ -132,12 +132,44 @@ class TestCPUCollectorGlobal:
         assert sample.source == CPU_SOURCE_TOP
         assert sample.user is None
 
+    @pytest.mark.parametrize("stat_error", [
+        FileNotFoundError("missing"),
+        PermissionError("denied"),
+        OSError("io failure"),
+    ])
+    def test_proc_stat_availability_errors_use_top_fallback(self, test_config, stat_error):
+        top_output = "800%cpu   100%user   0%nice   0%sys 700%idle   0%iow   0%irq   0%sirq   0%host\n"
+        with patch("builtins.open", side_effect=stat_error):
+            with patch("subprocess.run", return_value=MagicMock(stdout=top_output)):
+                sample = CPUCollector(test_config).collect_global()
+        assert sample.source == CPU_SOURCE_TOP
+        assert sample.user is None
+        assert sample.usage_percent == 12.5
+
+    def test_top_failure_returns_explicit_unavailable(self, test_config):
+        with patch("builtins.open", side_effect=PermissionError("denied")):
+            with patch("subprocess.run", side_effect=OSError("top io failure")):
+                sample = CPUCollector(test_config).collect_global()
+        assert sample.source == CPU_SOURCE_UNAVAILABLE
+        assert sample.usage_percent is None
+        assert "top io failure" in sample.error
+
+    def test_unexpected_stat_value_error_is_not_availability_fallback(self, test_config):
+        with patch.object(CPUCollector, "_parse_stat", side_effect=ValueError("bad format")):
+            with pytest.raises(ValueError, match="bad format"):
+                CPUCollector(test_config).collect_global()
+
     def test_collect_invalid_format(self, test_config):
         """Formato inválido em /proc/stat."""
         with patch("builtins.open", mock_open(read_data="invalid format\n")):
             collector = CPUCollector(test_config)
             with pytest.raises(ValueError, match="Formato inesperado"):
                 collector.collect_global()
+
+    def test_collect_invalid_counter_is_not_replaced_by_zero(self, test_config):
+        with patch("builtins.open", mock_open(read_data="cpu nope 1 2 3 4 5 6\n")):
+            with pytest.raises(ValueError, match="Valor inválido"):
+                CPUCollector(test_config).collect_global()
 
 
 class TestCPUCollectorProcess:
