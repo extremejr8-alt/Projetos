@@ -1,0 +1,4 @@
+# RAM Guardian - Dependências
+# Apenas PyYAML para configuração; resto usa stdlib
+
+PyYAML>=6.0

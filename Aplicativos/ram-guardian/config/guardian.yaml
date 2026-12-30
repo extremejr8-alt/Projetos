@@ -1,0 +1,47 @@
+# RAM Guardian - Configuração
+# read_only: true impede modificações runtime no arquivo
+
+read_only: true
+
+monitoring:
+  # Intervalo entre coletas em segundos (mínimo: 1)
+  interval_seconds: 30
+  # Coletar métricas de processos individuais
+  collect_processes: true
+  # Limite de processos a monitorar (top N por %CPU)
+  max_processes: 50
+  # Incluir threads de processos
+  include_threads: false
+
+storage:
+  # Caminho do banco SQLite (relativo ao diretório do projeto ou absoluto)
+  path: "data/ram_guardian.db"
+  # Idade máxima dos registros em dias (0 = não expirar automaticamente)
+  max_age_days: 30
+  # Habilitar WAL mode para melhor concorrência
+  wal_mode: true
+  # Timeout de conexão em segundos
+  connection_timeout: 10
+
+logging:
+  # Nível: DEBUG, INFO, WARNING, ERROR, CRITICAL
+  level: "INFO"
+  # Caminho do arquivo de log (relativo ao diretório do projeto ou absoluto)
+  path: "logs/ram_guardian.log"
+  # Tamanho máximo do arquivo antes de rotacionar (MB)
+  max_size_mb: 10
+  # Número de arquivos de backup a manter
+  backup_count: 5
+  # Formato: "simple" ou "json"
+  format: "simple"
+  # Incluir timestamps ISO8601
+  iso_timestamps: true
+
+# Configurações avançadas (não modificar sem entender implicações)
+advanced:
+  # Tempo máximo para coleta completa (segundos)
+  collection_timeout: 5
+  # Tentativas de reconexão SQLite em falha
+  db_retry_attempts: 3
+  # Backoff entre tentativas (segundos)
+  db_retry_backoff: 0.5
