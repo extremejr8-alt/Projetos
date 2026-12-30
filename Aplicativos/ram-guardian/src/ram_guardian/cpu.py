@@ -5,6 +5,8 @@ Coleta de métricas de CPU via /proc/stat (global) e /proc/<pid>/stat (por proce
 from __future__ import annotations
 
 import os
+import re
+import subprocess
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -54,6 +56,14 @@ class ProcessCPUSample:
     num_threads: int
     # Memória RSS (páginas)
     rss_pages: int
+
+    @property
+    def rss_bytes(self) -> int:
+        """RSS em bytes usando o tamanho de página do sistema."""
+        page_size = os.sysconf("SC_PAGE_SIZE")
+        if page_size <= 0:
+            raise OSError(f"Tamanho de página inválido: {page_size}")
+        return self.rss_pages * page_size
     
     # Percentual calculado (relativo a 1 core = 100%)
     cpu_percent: Optional[float]
@@ -229,7 +239,11 @@ class CPUCollector:
         Returns:
             CPUSample com usage_percent calculado via delta (None na primeira chamada).
         """
-        raw = self._parse_stat()
+        try:
+            raw = self._parse_stat()
+        except PermissionError:
+            return self._collect_global_from_top()
+
         sample = CPUSample(
             user=raw["user"], nice=raw["nice"], system=raw["system"],
             idle=raw["idle"], iowait=raw["iowait"], irq=raw["irq"],
@@ -239,6 +253,45 @@ class CPUCollector:
         )
         return self._global_state.update(sample)
     
+    def _collect_global_from_top(self) -> CPUSample:
+        """Usa o resumo do Toybox top quando /proc/stat está bloqueado."""
+        result = subprocess.run(
+            ["top", "-b", "-n", "1"],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=self.config.collection_timeout,
+        )
+        match = re.search(
+            r"(?P<total>[0-9]+(?:\.[0-9]+)?)%cpu\s+"
+            r"(?P<user>[0-9]+(?:\.[0-9]+)?)%user\s+"
+            r"(?P<nice>[0-9]+(?:\.[0-9]+)?)%nice\s+"
+            r"(?P<system>[0-9]+(?:\.[0-9]+)?)%sys\s+"
+            r"(?P<idle>[0-9]+(?:\.[0-9]+)?)%idle\s+"
+            r"(?P<iowait>[0-9]+(?:\.[0-9]+)?)%iow\s+"
+            r"(?P<irq>[0-9]+(?:\.[0-9]+)?)%irq\s+"
+            r"(?P<softirq>[0-9]+(?:\.[0-9]+)?)%sirq\s+"
+            r"(?P<host>[0-9]+(?:\.[0-9]+)?)%host",
+            result.stdout,
+            re.IGNORECASE,
+        )
+        if not match:
+            raise PermissionError("/proc/stat inacessível e saída de top inválida")
+
+        values = {key: float(value) for key, value in match.groupdict().items()}
+        total = values["total"]
+        if total <= 0:
+            raise ValueError("Total de CPU inválido na saída de top")
+        busy = sum(values[key] for key in ("user", "nice", "system", "iowait", "irq", "softirq", "host"))
+        usage_percent = max(0.0, min(100.0, busy / total * 100.0))
+        self._global_state.reset()
+        return CPUSample(
+            user=0, nice=0, system=0, idle=0, iowait=0,
+            irq=0, softirq=0, steal=0, guest=0, guest_nice=0,
+            usage_percent=usage_percent, timestamp=time.time(),
+            num_cpus=self._num_cpus,
+        )
+
     def _parse_stat(self) -> dict[str, int]:
         """Parseia primeira linha de /proc/stat (cpu agregada)."""
         with open(self.STAT_PATH, "r") as f:

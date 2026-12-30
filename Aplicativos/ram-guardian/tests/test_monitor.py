@@ -11,7 +11,7 @@ from unittest.mock import MagicMock, patch, call
 import pytest
 
 from ram_guardian.config import Config
-from ram_guardian.monitor import Monitor, MonitorStats
+from ram_guardian.monitor import CollectionTimeoutError, Monitor, MonitorStats
 from ram_guardian.memory import MemorySample
 from ram_guardian.cpu import CPUSample, ProcessCPUSample
 
@@ -352,3 +352,34 @@ advanced:
     yaml_path.write_text(yaml_content)
     
     return Config(yaml_path)
+
+
+
+def test_collection_timeout_has_no_worker_thread(temp_config):
+    """Timeout interrompe a coleta no mesmo processo, sem thread órfã."""
+    import threading
+
+    temp_config._validated["advanced"]["collection_timeout"] = 1
+    memory = MagicMock()
+    memory.collect.side_effect = lambda: time.sleep(2)
+    monitor = Monitor(config=temp_config, memory_collector=memory,
+                      cpu_collector=MagicMock(), storage=MagicMock())
+    before = {thread.ident for thread in threading.enumerate()}
+
+    with pytest.raises(CollectionTimeoutError, match="excedeu 1s"):
+        monitor._collect_and_store_with_timeout()
+
+    after = {thread.ident for thread in threading.enumerate()}
+    assert after == before
+
+
+def test_monitor_rejects_concurrent_run(temp_config):
+    """Lock de execução rejeita uma segunda entrada simultânea."""
+    monitor = Monitor(config=temp_config, memory_collector=MagicMock(),
+                      cpu_collector=MagicMock(), storage=MagicMock())
+    assert monitor._run_lock.acquire(blocking=False)
+    try:
+        with pytest.raises(RuntimeError, match="já está em execução"):
+            monitor.run()
+    finally:
+        monitor._run_lock.release()

@@ -6,9 +6,10 @@ from __future__ import annotations
 
 import signal
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
-from threading import Event
-from typing import Callable, Optional
+from threading import Event, Lock
+from typing import Iterator, Optional
 
 from .config import get_config
 from .cpu import CPUCollector
@@ -27,6 +28,33 @@ class MonitorStats:
     start_time: float = 0.0
 
 
+class CollectionTimeoutError(TimeoutError):
+    """Coleta excedeu o prazo configurado."""
+
+
+@contextmanager
+def _collection_deadline(seconds: int) -> Iterator[None]:
+    """Interrompe a coleta no processo atual, sem criar threads."""
+    if not hasattr(signal, "SIGALRM") or not hasattr(signal, "setitimer"):
+        raise RuntimeError("Timeout de coleta requer SIGALRM/ITIMER_REAL")
+
+    previous_handler = signal.getsignal(signal.SIGALRM)
+    previous_timer = signal.getitimer(signal.ITIMER_REAL)
+
+    def handle_timeout(signum, frame):
+        raise CollectionTimeoutError(f"Coleta excedeu {seconds}s")
+
+    signal.signal(signal.SIGALRM, handle_timeout)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous_handler)
+        if previous_timer[0] > 0:
+            signal.setitimer(signal.ITIMER_REAL, *previous_timer)
+
+
 class Monitor:
     """Monitor periódico de recursos do sistema."""
     
@@ -40,6 +68,7 @@ class Monitor:
         self.logger = get_logger("monitor")
         
         self._stop_event = Event()
+        self._run_lock = Lock()
         self._running = False
         self._stats = MonitorStats()
         self._signal_handlers_installed = False
@@ -67,45 +96,49 @@ class Monitor:
     def run(self) -> MonitorStats:
         """
         Executa loop de monitoramento até stop() ser chamado.
-        
+
         Returns:
             MonitorStats com estatísticas da execução.
         """
-        if self._running:
+        if not self._run_lock.acquire(blocking=False):
             raise RuntimeError("Monitor já está em execução")
-        
-        self._running = True
-        self._stop_event.clear()
-        self._stats = MonitorStats(start_time=time.time())
-        
-        self._install_signal_handlers()
-        
-        self.logger.info("Monitor iniciado", extra={
-            "interval_seconds": self.config.monitoring_interval,
-            "collect_processes": self.config.collect_processes,
-            "max_processes": self.config.max_processes,
-        })
-        
+
         try:
-            self._run_loop()
+            if self._running:
+                raise RuntimeError("Monitor já está em execução")
+
+            self._running = True
+            self._stop_event.clear()
+            self._stats = MonitorStats(start_time=time.time())
+
+            try:
+                self._install_signal_handlers()
+                self.logger.info("Monitor iniciado", extra={
+                    "interval_seconds": self.config.monitoring_interval,
+                    "collect_processes": self.config.collect_processes,
+                    "max_processes": self.config.max_processes,
+                })
+                self._run_loop()
+            finally:
+                self._running = False
+                if self._signal_handlers_installed:
+                    self._remove_signal_handlers()
+                self.logger.info("Monitor encerrado", extra=self._stats.__dict__)
+
+            return self._stats
         finally:
-            self._running = False
-            self._remove_signal_handlers()
-            self.logger.info("Monitor encerrado", extra=self._stats.__dict__)
-        
-        return self._stats
-    
+            self._run_lock.release()
+
     def _run_loop(self) -> None:
         """Loop principal de coleta."""
         interval = self.config.monitoring_interval
-        collection_timeout = self.config.collection_timeout
         
         while not self._stop_event.is_set():
             cycle_start = time.time()
             
             try:
                 with LoggedOperation(self.logger, "coleta_ciclo", cycle=self._stats.cycles_completed + 1):
-                    self._collect_and_store()
+                    self._collect_and_store_with_timeout()
                 
                 self._stats.cycles_completed += 1
                 self._stats.last_cycle_time = time.time()
@@ -128,6 +161,11 @@ class Monitor:
                     time.sleep(chunk)
                     sleep_time -= chunk
     
+    def _collect_and_store_with_timeout(self) -> None:
+        """Executa uma coleta limitada ao prazo, sem worker concorrente."""
+        with _collection_deadline(self.config.collection_timeout):
+            self._collect_and_store()
+
     def _collect_and_store(self) -> None:
         """Executa uma coleta completa e armazena."""
         # Coleta memória

@@ -115,6 +115,18 @@ class TestCPUCollectorGlobal:
         
         assert sample.usage_percent is None
     
+    def test_collect_global_falls_back_to_top(self, test_config):
+        """Usa Toybox top quando /proc/stat não pode ser lido."""
+        top_output = "800%cpu   100%user   0%nice   0%sys 700%idle   0%iow   0%irq   0%sirq   0%host\n"
+        with patch("builtins.open", side_effect=PermissionError("denied")):
+            with patch("subprocess.run", return_value=MagicMock(stdout=top_output)):
+                with patch("os.sched_getaffinity", return_value=set(range(8))):
+                    collector = CPUCollector(test_config)
+                    sample = collector.collect_global()
+
+        assert sample.usage_percent == 12.5
+        assert sample.num_cpus == 8
+
     def test_collect_invalid_format(self, test_config):
         """Formato inválido em /proc/stat."""
         with patch("builtins.open", mock_open(read_data="invalid format\n")):
@@ -167,6 +179,11 @@ class TestCPUCollectorProcess:
         assert s.num_threads == 1
         assert s.rss_pages == 1000
         assert s.cpu_percent is None
+
+    def test_rss_bytes_uses_system_page_size(self, test_config):
+        sample = ProcessCPUSample(1234, "p", 1, 2, 0, 0, 10, 1, 3, None, 1.0)
+        with patch("os.sysconf", return_value=16384):
+            assert sample.rss_bytes == 49152
     
     def test_collect_process_calculates_percent(self, test_config):
         """Segunda amostra calcula %CPU."""

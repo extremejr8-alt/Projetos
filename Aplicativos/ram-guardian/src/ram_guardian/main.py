@@ -178,7 +178,7 @@ def cmd_collect(args) -> int:
                     "name": p.name,
                     "cpu_percent": p.cpu_percent,
                     "num_threads": p.num_threads,
-                    "rss_kb": p.rss_pages * 4,  # assumindo 4KB/pages
+                    "rss_kb": p.rss_bytes // 1024,
                 }
                 for p in processes
             ],
@@ -197,7 +197,7 @@ def cmd_collect(args) -> int:
             print(f"\nTop {min(len(processes), 10)} processos por CPU:")
             print(f"{'PID':>6}  {'%CPU':>6}  {'Threads':>7}  {'RSS(kB)':>10}  Nome")
             for p in processes[:10]:
-                rss_kb = p.rss_pages * 4
+                rss_kb = p.rss_bytes // 1024
                 cpu_str = f"{p.cpu_percent:.1f}" if p.cpu_percent is not None else "  N/A"
                 print(f"{p.pid:>6}  {cpu_str:>6}  {p.num_threads:>7}  {rss_kb:>10,}  {p.name}")
     
