@@ -6,25 +6,18 @@
 - [x] Fase 1.1.1: RSS em bytes com page size real.
 - [x] Fase 1.1.1: testes de timeout, concorrência, RSS e fallback CPU.
 - [x] Fase 1.1.1: fallback para `/proc/stat` bloqueado usando resumo do `top` do Termux.
-- [x] Fase 1.2 / Etapa 1: contratos arquiteturais de CPU e SQLite.
-- [x] Fase 1.2 / Etapa 1: instalação editável e contrato de caminhos.
+- [x] Fase 1.2 / Etapa 1: contratos arquiteturais de CPU e SQLite e instalação editável.
 - [x] Fase 1.2 / Etapa 2: repositório SQLite exclusivamente somente leitura.
-- [x] Fase 1.2 / Etapa 3: classificação descritiva de processos, sem gerenciamento ativo.
-- [x] Fase 1.2 / Etapa 3: apresentação e análises históricas futuras.
+- [x] Fase 1.2 / Etapa 3: classificação descritiva de processos e consultas históricas.
 - [x] Fase 1.2 / Etapa 4: detecção descritiva de anomalias de RAM, Swap e processos.
 - [x] Fase 1.2 / Etapa 5: análise integrada, apresentação JSON/terminal e CLI `analyze`.
+- [x] Fase 1.2: documentação e pendências revisadas; encerramento registrado.
 
-## Limites da Etapa 4
+## Limites da Fase 1.2
 
-Detecção é descritiva e sem efeitos colaterais. Não inferir função pelo nome, não gerar recomendações, score de confiança, alertas operacionais ou gerenciamento ativo. Crescimento requer histórico e persistência; dados inválidos são omitidos com limitação explícita.
+Análise descritiva, determinística e somente leitura. Não inferir função pelo nome, não declarar vazamento sem evidências, não gerar recomendações, scores de confiança, alertas operacionais ou executar gerenciamento ativo.
 
-## Limites da Etapa 3
+## Fase 1.3 — planejamento iniciado
 
-Não inferir função pelo nome. RSS alto e crescimento isolado não são tratados como vazamento ou anomalia. Não produzir recomendações, scores de confiança, alertas, CLI `analyze` ou gerenciamento ativo.
+O escopo funcional e os critérios de aceite ainda precisam ser definidos. Nenhuma implementação da Fase 1.3 está autorizada até que o planejamento seja aprovado e registrado em `DECISOES.md` e neste roadmap.
 
-## Entregas da Etapa 5
-
-- `AnalysisService` coordena `ReadRepository`, `ProcessClassifier` e `AnomalyDetector` em modo somente leitura.
-- Resultados imutáveis preservam período, contagens, identidades, classificações, anomalias, evidências e limitações.
-- JSON usa chaves e ordenação estáveis; terminal expõe resumo legível.
-- A análise não infere função por nome, não declara vazamento, não inventa score/confiança e não executa gerenciamento ativo.
