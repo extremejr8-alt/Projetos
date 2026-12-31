@@ -1,44 +1,44 @@
 # DECISOES
 
-## 2026-12-30 â€” Timeout sem worker
+## 2026-12-30 — Timeout sem worker
 
-Usar `SIGALRM`/`ITIMER_REAL` no processo principal. Evita threads Ã³rfÃ£s apÃ³s timeout e mantÃ©m o monitor estritamente sequencial.
+Usar `SIGALRM`/`ITIMER_REAL` no processo principal. Evita threads órfãs após timeout e mantém o monitor estritamente sequencial.
 
-Alternativa rejeitada: `ThreadPoolExecutor`, porque `future.result(timeout=...)` nÃ£o encerra o worker bloqueado.
+Alternativa rejeitada: `ThreadPoolExecutor`, porque `future.result(timeout=...)` não encerra o worker bloqueado.
 
-## 2026-12-30 â€” RSS
+## 2026-12-30 — RSS
 
 Manter `rss_pages` no schema SQLite para preservar dados existentes. Expor `rss_bytes` calculado por `os.sysconf("SC_PAGE_SIZE")`; o CLI converte bytes para kB.
 
-## 2026-12-30 â€” CPU global sem `/proc/stat`
+## 2026-12-30 — CPU global sem `/proc/stat`
 
-No Redmi, a montagem `/proc` usa `hidepid=2`; `/proc/stat`, `/proc/loadavg` e `/proc/uptime` estÃ£o bloqueados. `/proc/cpuinfo`, sysfs de CPU e `top` estÃ£o acessÃ­veis.
+No Redmi, a montagem `/proc` usa `hidepid=2`; `/proc/stat`, `/proc/loadavg` e `/proc/uptime` estão bloqueados. `/proc/cpuinfo`, sysfs de CPUs e `top` estão acessíveis.
 
-Usar `top -b -n 1` como fallback. `top -q` foi rejeitado: no Toybox 0.8.6-android ele oculta o cabeÃ§alho, incluindo a linha `%cpu` necessÃ¡ria ao parser. O resumo `N%cpu ...` Ã© convertido em `usage_percent`, limitado a 0â€“100. Fallback nÃ£o possui contadores acumulados; jiffies ficam ausentes (`NULL`) e o estado delta `/proc/stat` Ã© resetado.
+Usar `top -b -n 1` como fallback. `top -q` foi rejeitado: no Toybox 0.8.6-android ele oculta o cabeçalho, incluindo a linha `%cpu` necessária ao parser. O resumo `N%cpu ...` é convertido em `usage_percent`, limitado a 0–100. Fallback não possui contadores acumulados; jiffies ficam ausentes (`NULL`) e o estado delta `/proc/stat` é resetado.
 
-## 2026-12-30 â€” Contrato de origem da CPU
+## 2026-12-30 — Contrato de origem da CPU
 
-`CPUSample.source` usa `proc_stat`, `top`, `unavailable` ou `unknown`. `/proc/stat` Ã© a Ãºnica fonte com contadores acumulados vÃ¡lidos para delta. Falhas de fallback retornam indisponibilidade explÃ­cita.
+`CPUSample.source` usa `proc_stat`, `top`, `unavailable` ou `unknown`. `/proc/stat` é a única fonte com contadores acumulados válidos para delta. Falhas de fallback retornam indisponibilidade explícita.
 
-## 2026-12-30 â€” SQLite schema v2 nÃ£o destrutivo
+## 2026-12-30 — SQLite schema v2 não destrutivo
 
-Adicionar `source` ao histÃ³rico global de CPU. Bancos v1 sÃ£o migrados preservando IDs e valores, marcando linhas histÃ³ricas como `unknown`; contadores aceitam `NULL` para amostras `top`. CPU indisponÃ­vel nÃ£o Ã© persistida como zeros.
+Adicionar `source` ao histórico global de CPU. Bancos v1 são migrados preservando IDs e valores, marcando linhas históricas como `unknown`; contadores aceitam `NULL` para amostras `top`. CPU indisponível não é persistida como zeros.
 
-## 2026-12-30 â€” Contrato de caminho SQLite
+## 2026-12-30 — Contrato de caminho SQLite
 
-Caminhos relativos de storage e logging sÃ£o resolvidos relativos ao diretÃ³rio do arquivo de configuraÃ§Ã£o. NÃ£o criar uma segunda implementaÃ§Ã£o de storage gravÃ¡vel; conexÃ£o somente leitura para anÃ¡lise usa camada independente na Etapa 2.
+Caminhos relativos de storage e logging são resolvidos relativos ao diretório do arquivo de configuração. Não criar uma segunda implementação de storage gravável; conexão somente leitura para análise usa camada independente na Etapa 2.
 
-## 2026-12-30 â€” InstalaÃ§Ã£o
+## 2026-12-30 — Instalação
 
-ApÃ³s verificar dependÃªncias, usar `pip install -e . --no-deps`. `PYTHONPATH=src` continua procedimento de desenvolvimento sem instalaÃ§Ã£o.
+Após verificar dependências, usar `pip install -e . --no-deps`. `PYTHONPATH=src` continua procedimento de desenvolvimento sem instalação.
 
-## 2026-12-30 â€” LimitaÃ§Ã£o de SIGALRM
+## 2026-12-30 — Limitação de SIGALRM
 
-`SIGALRM`/`ITIMER_REAL` permanece no processo principal para evitar worker Ã³rfÃ£o. Ã‰ limitado Ã  thread principal, processo-global e potencialmente interfere em outro handler/timer durante a coleta; o contexto restaura o estado anterior.
+`SIGALRM`/`ITIMER_REAL` permanece no processo principal para evitar worker órfão. É limitado à thread principal, processo-global e potencialmente interfere em outro handler/timer durante a coleta; o contexto restaura o estado anterior.
 
-## 2026-12-30 â€” RepositÃ³rio histÃ³rico somente leitura
+## 2026-12-30 — Repositório histórico somente leitura
 
-`ReadRepository` resolve exclusivamente `Config.storage_path`, abre o SQLite com URI `mode=ro`, ativa `query_only`, valida schema v2 e nÃ£o importa `Storage`. NÃ£o cria banco/diretÃ³rio, nÃ£o migra nem repara dados. Consultas retornam dataclasses tipadas, com intervalos inclusivos, ordenaÃ§Ã£o `timestamp ASC, id ASC` e limite padrÃ£o de 1000.
+`ReadRepository` resolve exclusivamente `Config.storage_path`, abre o SQLite com URI `mode=ro`, ativa `query_only`, valida schema v2 e não importa `Storage`. Não cria banco/diretório, não migra nem repara dados. Consultas retornam dataclasses tipadas, com intervalos inclusivos, ordenação `timestamp ASC, id ASC` e limite padrão de 1000.
 
 ## 2026-12-30 — Compatibilidade exata do schema de leitura
 
@@ -59,7 +59,6 @@ O classificador é independente de SQLite e usa limites configuráveis para RSS 
 ## 2026-12-30 — Limites da Etapa 3
 
 Não inferir função por nome. Não produzir recomendações, scores de confiança, alertas ou gerenciamento ativo nesta etapa.
-
 
 ## 2026-12-30 — Detector sem efeitos colaterais
 
@@ -84,3 +83,11 @@ Usar `AnalysisResult` imutável, `to_dict` com contrato estável, JSON ordenado 
 ## 2026-12-30 — Limites da Etapa 5
 
 A análise histórica é somente leitura. Banco ausente ou incompatível falha de forma controlada; histórico insuficiente, campos ausentes, timestamps inválidos e duplicatas aparecem como limitações, nunca como evidência inventada. Não inferir função, vazamento, score de confiança, recomendação ou ação operacional.
+
+## 2026-12-31 — Motor de recomendações da Fase 1.3
+
+O `RecommendationEngine` é uma camada pura e determinística que consome o resultado da análise histórica e produz recomendações explicáveis com severidade categórica, justificativa, evidências e passos de inspeção manual. Regras desconhecidas geram limitação, não inferência.
+
+As recomendações não são diagnósticos causais nem prova de vazamento. O motor não executa comandos, não acessa SQLite ou sistema operacional, não encerra processos, não altera prioridades, não limpa RAM/Swap e não modifica configurações. A identidade do processo é preservada por PID e starttime; nomes são exibidos apenas como observação, nunca usados para inferir função.
+
+Severidade representa prioridade de atenção definida pela regra, não probabilidade ou score de confiança.
