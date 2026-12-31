@@ -41,5 +41,5 @@ O motor é uma função pura sobre um resultado de análise. Saída imutável e 
 
 - [x] 1.3.1 — contrato e limites documentados.
 - [x] 1.3.2 — núcleo inicial puro de recomendações e testes unitários adicionados (aguardando execução local).
-- [ ] 1.3.3 — integração com apresentação JSON/terminal e CLI.
+- [x] 1.3.3 — integração com apresentação JSON/terminal usada pela CLI existente; JSON mantém novos campos sem remover os anteriores.
 - [ ] 1.3.4 — validação completa no Redmi Note 11 e revisão de falsos positivos.
