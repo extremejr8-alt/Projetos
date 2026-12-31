@@ -5,6 +5,7 @@ from dataclasses import fields, is_dataclass
 from typing import Any
 
 from .analysis_service import AnalysisResult
+from .recommendation_engine import RecommendationEngine
 
 
 def _plain(value: Any) -> Any:
@@ -21,6 +22,7 @@ def _plain(value: Any) -> Any:
 
 def to_dict(result: AnalysisResult) -> dict[str, Any]:
     latest = result.memory_latest
+    recommendation_result = RecommendationEngine().generate(result)
     memory = {
         "sample_count": result.memory_sample_count,
         "latest": _plain(latest),
@@ -61,6 +63,8 @@ def to_dict(result: AnalysisResult) -> dict[str, Any]:
         "anomalies": _plain(result.anomalies),
         "evidence": list(result.evidence),
         "limitations": list(result.limitations),
+        "recommendations": _plain(recommendation_result.recommendations),
+        "recommendation_limitations": list(recommendation_result.limitations),
     }
 
 
@@ -107,7 +111,19 @@ def render_terminal(result: AnalysisResult) -> str:
         for item in data["anomalies"]:
             lines.append(f"  {item['kind']}: {'; '.join(item['evidence'])}")
 
-    if data["limitations"]:
+    lines.append("Recomendações:")
+    if not data["recommendations"]:
+        lines.append("  nenhuma recomendação gerada")
+    else:
+        for item in data["recommendations"]:
+            subject = f" [{item['subject']}]" if item["subject"] else ""
+            lines.append(f"  [{item['severity'].upper()}] {item['title']}{subject}")
+            lines.append(f"    {item['summary']}")
+            lines.append(f"    Justificativa: {item['rationale']}")
+            for step in item["suggested_steps"]:
+                lines.append(f"    - {step}")
+    all_limitations = list(dict.fromkeys(data["limitations"] + data["recommendation_limitations"]))
+    if all_limitations:
         lines.append("Limitações:")
-        lines.extend(f"  - {item}" for item in data["limitations"])
+        lines.extend(f"  - {item}" for item in all_limitations)
     return "\n".join(lines)
