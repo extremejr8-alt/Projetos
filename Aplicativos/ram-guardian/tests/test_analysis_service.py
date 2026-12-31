@@ -147,10 +147,13 @@ def test_json_and_terminal_presentations_are_usable(tmp_path, capsys):
     assert payload["period"]["requested_start"] == 10.0
     assert "process_classifications" in payload
     assert "anomalies" in payload
+    assert "recommendations" in payload
+    assert "recommendation_limitations" in payload
     text = render_terminal(result)
     assert "Análise histórica" in text
     assert "Processos:" in text
     assert "Anomalias:" in text
+    assert "Recomendações:" in text
 
 
 def test_cli_analyze_json_and_missing_database_exit_codes(tmp_path, capsys):
