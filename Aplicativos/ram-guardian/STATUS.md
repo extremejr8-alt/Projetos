@@ -3,15 +3,22 @@ Data: 2026-12-31
 
 ## Estado
 - Fase 1.2 encerrada no commit `9690e9f877d1cee3202347d1f22f005711b5bb02`, com documentação de encerramento consolidada posteriormente.
-- Fase 1.3 iniciada na branch `feature/ram-guardian-phase1.3`.
-- Etapas 1.3.1 e 1.3.2 preparadas: contrato documentado, motor puro e testes unitários adicionados.
-- A execução dos testes e a integração CLI ainda não foram validadas no Redmi Note 11.
+- Fase 1.3 em andamento na branch `feature/ram-guardian-phase1.3`.
+- Escopo e critérios de aceite documentados em `FASE_1_3.md`.
+- `RecommendationEngine` implementado como módulo puro e determinístico.
+- Recomendações integradas ao JSON e à saída terminal do comando `analyze`.
+- Testes unitários do motor e integração de apresentação adicionados.
+- **Não executado:** testes, compilação e validação no Redmi Note 11. Não considerar a Fase 1.3 concluída.
 
 ## Ambiente de validação esperado
 - Redmi Note 11, Android 13, ARM64, Termux/PRoot Debian.
-- Executar a suíte completa, compileall, diff check e revisão de estilo.
+- Executar `PYTHONPATH=src pytest -q`.
+- Executar `python -m compileall -q src tests`.
+- Executar `git diff --check`.
+- Revisar saídas JSON/terminal e falsos positivos.
 
 ## Limites
 - Nenhuma ação de gerenciamento ativo.
 - Nenhuma escrita no banco pelo motor de recomendações.
 - Nenhuma inferência de função por nome ou declaração de vazamento.
+- Severidade representa prioridade categórica de atenção, não probabilidade ou confiança.
