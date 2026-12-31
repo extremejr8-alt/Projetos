@@ -20,7 +20,7 @@ def test_pid_reuse_denied(tmp_path):
     assert d['result']=='DENY' and 'identity' in d['reason']
 
 def test_categories_and_decisions():
-    p=PolicyEngine({'processes':['safe'],'system_critical':['init']},{'processes':[{'name':'ok','starttime_jiffies':3,'actions':['SIGTERM']}]},own_pid=99)
+    p=PolicyEngine({'processes':['safe'],'system_critical':['init']},{'processes':[{'pid':3,'name':'ok','starttime_jiffies':3,'actions':['SIGTERM']}]},own_pid=99)
     assert p.classify(record(99,1,name='self')).category=='RAM_GUARDIAN'
     assert p.classify(record(name='safe')).category=='PROTECTED'
     assert p.classify(record(name='init')).category=='SYSTEM_CRITICAL'
@@ -33,3 +33,15 @@ def test_audit_report_and_dry_run(tmp_path):
     d=ProcessExecutor(PolicyEngine({},{}),audit).terminate(r,inv); assert d['result']=='REQUIRE_REVIEW'
     events=[json.loads(x) for x in (tmp_path/'audit.jsonl').read_text().splitlines()]; assert [e['event'] for e in events]==['policy_decision','action_result']
     jp,tp=ReportWriter(tmp_path/'reports').write([r],[],'test'); assert jp.exists() and tp.exists(); assert json.loads(jp.read_text())['counts']['total']==1
+
+def test_authorization_requires_pid():
+    p=PolicyEngine({}, {'processes':[{'pid':2,'name':'x','starttime_jiffies':3,'actions':['SIGTERM']}]})
+    assert p.decide(p.classify(ProcessRecord(ProcessIdentity(1,3),name='x')))['result']=='REQUIRE_REVIEW'
+
+def test_partial_inventory_blocks_executor(tmp_path):
+    r=ProcessRecord(ProcessIdentity(1,2),name='x',category='AUTHORIZED')
+    class I:
+        scan_status='partial'; scan_errors=['permission']
+        def scan(self): return [r]
+    d=ProcessExecutor(PolicyEngine({},{}),AuditLog(tmp_path/'a')).terminate(r,I())
+    assert d['result']=='INSUFFICIENT_EVIDENCE'

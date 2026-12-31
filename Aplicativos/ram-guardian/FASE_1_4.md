@@ -1,3 +1,7 @@
-# Fase 1.4 — Gerenciamento Semiautônomo Modelo B
+# Fase 1.4 — correção e implantação observacional
 
-Inventário observacional, políticas explícitas, dry-run padrão e SIGTERM apenas. Identidade exige `(pid, starttime_jiffies)`. Processos desconhecidos, protegidos, críticos, próprios ou com dependências incertas são bloqueados. Relatórios preservam histórico em `config/reports/`; auditoria em `audit.jsonl`. Limitações Android/SELinux são registradas.
+Modelo B. Inventário e recomendações são automáticos; gerenciamento exige autorização explícita. Executor exige inventário completo, reclassificação fresca, identidade PID/starttime/ação exata e pidfd para execução real. Sem pidfd, execução real falha fechada. Dry-run é padrão; apenas SIGTERM; UNKNOWN, críticos, próprio processo e dependências incertas bloqueados.
+
+CLI: `inventory --json`, `policy --pid PID`, `terminate PID [--execute]`. Termux:Boot é opt-in via `scripts/install-termux-boot.sh`; remoção via `scripts/remove-termux-boot.sh`. O monitor existente permanece o agente foreground; não há daemon paralelo nem gerenciamento automático.
+
+Limitações: Android hidepid/SELinux pode produzir inventário parcial; isso bloqueia execução. SIGTERM enviado não equivale a encerramento confirmado. Validação operacional deve permanecer observacional.

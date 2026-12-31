@@ -1,2 +1,2 @@
+schema_version: 1
 processes: []
-# Exact name + starttime_jiffies + actions: [SIGTERM] required.

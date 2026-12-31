@@ -1,5 +1,4 @@
+schema_version: 1
 processes: []
 system_critical: [init, zygote, zygote64, system_server, surfaceflinger, vold, adbd]
-rules:
-  deny_unknown: true
-  deny_unresolved_dependencies: true
+rules: {deny_unknown: true, deny_unresolved_dependencies: true}

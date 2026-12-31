@@ -95,3 +95,6 @@ Severidade representa prioridade de atenção definida pela regra, não probabil
 
 ## 2026-12-31 — Fase 1.4
 Modelo B: investigação automática, gerenciamento somente com autorização explícita. SIGTERM único; dry-run padrão; revalidação de identidade; dependências incertas bloqueiam.
+
+## 2027-01-01 — Correção de segurança do executor
+Reclassificação após inventário fresco, bloqueio de varredura parcial e autorização PID+starttime+ação. Execução real exige pidfd; ausência bloqueia, sem fallback `os.kill`. Sinal enviado permanece não confirmado até verificação posterior.

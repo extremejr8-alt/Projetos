@@ -92,3 +92,6 @@ O motor não acessa SQLite, não executa comandos, não encerra processos, não 
 ## Fase 1.4 — estado atual
 Implementação inicial remota: inventário `/proc`, identidade `(pid, starttime_jiffies)`, dependências observacionais, classificação conservadora, políticas YAML, relatórios JSON/texto, auditoria e executor SIGTERM dry-run. Android/SELinux pode ocultar dados; ausência de evidência bloqueia ação.
 Fase 1.3 validada no Redmi: 174 testes aprovados, compilação aprovada, `git diff --check` aprovado.
+
+## Operação local e Termux:Boot
+Foreground: `PYTHONPATH=src python -m ram_guardian.main monitor`. Boot é opcional: `sh scripts/install-termux-boot.sh`; remover com `sh scripts/remove-termux-boot.sh`. O modo padrão é observacional e o monitor não encerra processos.

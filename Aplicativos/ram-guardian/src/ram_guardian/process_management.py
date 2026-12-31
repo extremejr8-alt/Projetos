@@ -39,7 +39,7 @@ class Dependency:
 
 class ProcessInventory:
     def __init__(self, proc_base=Path("/proc"), page_size=None):
-        self.proc_base = Path(proc_base); self.page_size = page_size or os.sysconf("SC_PAGESIZE")
+        self.proc_base = Path(proc_base); self.page_size = page_size or os.sysconf("SC_PAGESIZE"); self.scan_status = "unknown"; self.scan_errors = []
     def _one(self, path):
         try: pid = int(path.name)
         except ValueError: return None
@@ -56,9 +56,17 @@ class ProcessInventory:
         except OSError as exc: executable=None; missing.append(f"executable: {type(exc).__name__}")
         return ProcessRecord(ProcessIdentity(pid,start),ppid,name,user,state,rss*self.page_size,vsz,runtime,executable,True,missing,"UNKNOWN",["/proc/<pid>/stat"])
     def scan(self):
+        self.scan_errors=[]
         try: entries=list(self.proc_base.iterdir())
-        except OSError: return []
-        return [r for e in entries if e.is_dir() and (r:=self._one(e)) is not None]
+        except OSError as exc: self.scan_status="unavailable"; self.scan_errors=[f"proc listing: {exc}"]; return []
+        records=[]
+        for entry in entries:
+            if not entry.is_dir(): continue
+            try: record=self._one(entry)
+            except OSError as exc: self.scan_errors.append(f"{entry.name}: {exc}"); continue
+            if record is not None: records.append(record)
+        self.scan_status="partial" if self.scan_errors or any(not r.accessible for r in records) else "complete"
+        return records
 
 class DependencyAnalyzer:
     def analyze(self, records):
@@ -76,7 +84,7 @@ class PolicyEngine:
         elif record.name in critical or record.executable in critical: record.category="SYSTEM_CRITICAL"; record.evidence=["system critical policy"]
         elif record.name in protected or record.executable in protected: record.category="PROTECTED"; record.evidence=["protected policy"]
         elif any(d.source==record.identity and d.certainty!="RESOLVED" for d in dependencies): record.category="DEPENDENCY"; record.evidence=["dependency unresolved or uncertain"]
-        elif any(isinstance(x,dict) and x.get("name")==record.name and x.get("starttime_jiffies")==record.identity.starttime_jiffies for x in approvals): record.category="AUTHORIZED"; record.evidence=["exact managed identity"]
+        elif any(isinstance(x,dict) and x.get("pid")==record.identity.pid and x.get("name")==record.name and x.get("starttime_jiffies")==record.identity.starttime_jiffies for x in approvals): record.category="AUTHORIZED"; record.evidence=["exact managed identity"]
         elif not record.accessible: record.category="UNKNOWN"; record.evidence=["insufficient evidence"]
         else: record.category="CANDIDATE"; record.evidence=["visible process; review required"]
         return record
@@ -87,7 +95,7 @@ class PolicyEngine:
         elif record.category in {"PROTECTED","SYSTEM_CRITICAL","RAM_GUARDIAN","UNKNOWN","DEPENDENCY"}: reason=f"category {record.category} is blocked"
         elif record.category!="AUTHORIZED": result="REQUIRE_REVIEW"; reason="explicit authorization required"
         else:
-            a=next((x for x in self.managed.get("processes",[]) if isinstance(x,dict) and x.get("name")==record.name and x.get("starttime_jiffies")==record.identity.starttime_jiffies),{})
+            a=next((x for x in self.managed.get("processes",[]) if isinstance(x,dict) and x.get("pid")==record.identity.pid and x.get("name")==record.name and x.get("starttime_jiffies")==record.identity.starttime_jiffies),{})
             if action in a.get("actions",[]): result="ALLOW"; reason="exact identity and action authorized"
             else: reason="action absent from authorization"
         return {"result":result,"reason":reason,"identity":asdict(record.identity),"action":action}
@@ -101,19 +109,44 @@ class AuditLog:
 class ProcessExecutor:
     def __init__(self,policy,audit,dry_run=True): self.policy=policy; self.audit=audit; self.dry_run=dry_run
     def terminate(self,target,inventory,dependencies=()):
-        current=next((r for r in inventory.scan() if r.identity.pid==target.identity.pid),None)
-        decision={"result":"DENY","reason":"absent or identity changed","identity":asdict(target.identity),"action":"SIGTERM"} if not current or current.identity!=target.identity else self.policy.decide(current,"SIGTERM",dependencies)
+        fresh=inventory.scan()
+        current=next((r for r in fresh if r.identity.pid==target.identity.pid),None)
+        if getattr(inventory,"scan_status","complete") != "complete":
+            decision={"result":"INSUFFICIENT_EVIDENCE","reason":f"inventory {inventory.scan_status}: {getattr(inventory,"scan_errors",[])}","identity":asdict(target.identity),"action":"SIGTERM"}
+        elif not current or current.identity!=target.identity:
+            decision={"result":"DENY","reason":"absent or identity changed","identity":asdict(target.identity),"action":"SIGTERM"}
+        else:
+            deps=DependencyAnalyzer().analyze(fresh)
+            self.policy.classify(current,deps)
+            decision=self.policy.decide(current,"SIGTERM",deps)
         self.audit.write("policy_decision",decision=decision,dry_run=self.dry_run)
         if decision["result"]=="ALLOW" and not self.dry_run:
-            try: os.kill(target.identity.pid,signal.SIGTERM); self.audit.write("action_result",outcome="signal_sent",identity=asdict(target.identity))
+            try:
+                if not hasattr(os,"pidfd_open") or not hasattr(signal,"pidfd_send_signal"):
+                    raise OSError("safe pidfd signaling unavailable")
+                fd=os.pidfd_open(target.identity.pid)
+                try: signal.pidfd_send_signal(fd,signal.SIGTERM)
+                finally: os.close(fd)
+                self.audit.write("action_result",outcome="signal_sent_unverified",identity=asdict(target.identity))
             except OSError as exc: self.audit.write("action_result",outcome="failed",reason=str(exc),identity=asdict(target.identity))
         else: self.audit.write("action_result",outcome="dry_run" if self.dry_run else "blocked",identity=asdict(target.identity))
         return decision
 
 def load_policy(path,default):
     try:
-        value=yaml.safe_load(Path(path).read_text(encoding="utf8")) or {}; return value if isinstance(value,dict) else default
-    except (OSError,yaml.YAMLError): return default
+        value=yaml.safe_load(Path(path).read_text(encoding="utf8"))
+        if not isinstance(value,dict) or value.get("schema_version",1) != 1: raise ValueError("invalid policy schema")
+        items=value.get("processes",[])
+        if not isinstance(items,list): raise ValueError("processes must be a list")
+        seen=set()
+        for item in items:
+            if not isinstance(item,dict) or not isinstance(item.get("pid"),int) or not isinstance(item.get("starttime_jiffies"),int) or not isinstance(item.get("name"),str): raise ValueError("invalid managed identity")
+            key=(item["pid"],item["starttime_jiffies"])
+            if key in seen: raise ValueError("duplicate managed identity")
+            seen.add(key)
+            if any(action not in {"SIGTERM"} for action in item.get("actions",[])): raise ValueError("unsupported action")
+        return value
+    except (OSError,yaml.YAMLError,ValueError): return {"schema_version":1,"processes":[],"invalid":True}
 
 class ReportWriter:
     def __init__(self,directory): self.directory=Path(directory)

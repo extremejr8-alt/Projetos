@@ -1,0 +1,7 @@
+__pycache__/
+.pytest_cache/
+*.pyc
+config/data/
+config/logs/
+config/reports/
+*.db

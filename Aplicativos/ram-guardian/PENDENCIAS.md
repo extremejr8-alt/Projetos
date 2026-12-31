@@ -31,3 +31,11 @@ O motor de recomendações é informativo. Não executa comandos, encerra proces
 ## Fase 1.4 — concluída
 Implementação inicial remota: inventário `/proc`, identidade `(pid, starttime_jiffies)`, dependências observacionais, classificação conservadora, políticas YAML, relatórios JSON/texto, auditoria e executor SIGTERM dry-run. Android/SELinux pode ocultar dados; ausência de evidência bloqueia ação.
 Fase 1.3 validada no Redmi: 174 testes aprovados, compilação aprovada, `git diff --check` aprovado.
+
+## Auditoria de implantação
+- [x] Executor fail-closed e pidfd
+- [x] Validação schema 1 das políticas
+- [x] Inventário parcial explícito
+- [x] Boot opt-in reversível
+- [ ] Período prolongado de observação e medição de consumo
+- [ ] Encerramento SIGTERM observável depende do comportamento do alvo Android

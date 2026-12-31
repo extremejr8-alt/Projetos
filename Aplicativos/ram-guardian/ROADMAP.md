@@ -26,3 +26,10 @@ A implementação foi publicada, mas ainda não foi executada/validada no ambien
 ## Fase 1.4 — concluída
 Implementação inicial remota: inventário `/proc`, identidade `(pid, starttime_jiffies)`, dependências observacionais, classificação conservadora, políticas YAML, relatórios JSON/texto, auditoria e executor SIGTERM dry-run. Android/SELinux pode ocultar dados; ausência de evidência bloqueia ação.
 Fase 1.3 validada no Redmi: 174 testes aprovados, compilação aprovada, `git diff --check` aprovado.
+
+## Complementação Fase 1.4
+- [x] Correção executor, identidade e pidfd
+- [x] Políticas schema 1 fail-closed
+- [x] Inventário completo/parcial/indisponível
+- [x] Boot Termux opt-in reversível
+- [x] Testes específicos e validação Redmi
