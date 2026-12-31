@@ -82,4 +82,4 @@ def test_process_categories_can_emit_more_than_one_distinct_rule():
         metrics, ("growth evidence",), (),
     )
     result = RecommendationEngine().generate(analysis(classifications=(process,)))
-    assert {item.code for item in result.recommendations} == {"process_growth"}
+    assert {item.code for item in result.recommendations} == {"process_growth", "process_high_rss"}
