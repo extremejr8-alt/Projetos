@@ -1,30 +1,20 @@
 # PENDENCIAS
 
-## Fase 1.2 — encerramento
+## Fase 1.3 — em andamento
 
-- [x] Etapa 3: classificação descritiva de processos implementada e integrada à análise histórica.
-- [x] Etapa 3: consultas temporais e limites históricos definidos no ReadRepository.
-- [x] Etapa 4: detecção de anomalias integrada à camada de análise e apresentação.
-- [x] Etapa 5: análise integrada, apresentação estruturada e CLI concluídas.
-- [x] Corrigidas referências antigas que indicavam a Etapa 5 como não iniciada.
+- [ ] Executar testes do novo `RecommendationEngine` no Redmi Note 11.
+- [ ] Integrar recomendações ao contrato JSON e à saída terminal sem quebrar consumidores existentes.
+- [ ] Validar ordenação, duplicatas, limitações e severidades com cenários reais/sintéticos.
+- [ ] Executar suíte completa, compilação e `git diff --check` no ambiente ARM64.
+- [ ] Revisar regras e falsos positivos antes de considerar a fase concluída.
 
-## Pendências para a Fase 1.3
+## Concluído na Fase 1.2
 
-- [ ] Definir objetivo funcional, escopo, critérios de aceite e limites de segurança da Fase 1.3 antes de implementar.
-- [ ] Identificar dependências e riscos a partir da arquitetura consolidada na Fase 1.2.
-
-## Resolvido
-
-- [x] Auditoria da origem CPU e fallback `top` com indisponibilidade explícita.
-- [x] `ReadRepository` somente leitura com compatibilidade exata de schema v2.
-- [x] Limites selecionam registros mais recentes com retorno cronológico determinístico.
-- [x] Classificador independente de SQLite com identidade por PID/starttime, métricas, evidências e limitações.
-- [x] Detector de anomalias de RAM/Swap com contexto, tendências, pressão, degradação e dados inválidos controlados.
-- [x] Serviço integrado de análise histórica reutilizando repositório, classificador e detector.
-- [x] JSON determinístico e saída terminal legível.
-- [x] CLI `analyze` com janela, limite, erros controlados e stdout JSON limpo.
-- [x] Tratamento explícito de histórico insuficiente, dados ausentes/inválidos, duplicatas e PID reutilizado.
+- [x] Etapa 3: classificação descritiva e consultas históricas.
+- [x] Etapa 4: detecção descritiva de anomalias.
+- [x] Etapa 5: análise integrada, JSON/terminal e CLI.
+- [x] Referências antigas e contraditórias sobre a Etapa 5 removidas.
 
 ## Limites preservados
 
-Não inferir função pelo nome. Não produzir recomendações, scores de confiança, alertas ou gerenciamento ativo. A Fase 1.2 permanece descritiva e somente leitura.
+O motor de recomendações é informativo. Não executa comandos, encerra processos, altera prioridades, limpa RAM/Swap, modifica configurações, infere função pelo nome ou declara vazamento. Não usa score numérico de confiança.
