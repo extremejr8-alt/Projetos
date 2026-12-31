@@ -87,3 +87,8 @@ A saída JSON contém período solicitado/observado, status, suficiência histó
 A apresentação JSON inclui `recommendations` e `recommendation_limitations`; a saída terminal apresenta severidade, resumo, justificativa e passos sugeridos. Severidade indica prioridade de atenção definida pela regra, não probabilidade ou score de confiança.
 
 O motor não acessa SQLite, não executa comandos, não encerra processos, não altera prioridades, não limpa RAM/Swap e não modifica configurações. Recomendações são orientações para inspeção manual, não diagnósticos causais ou prova de vazamento.
+
+
+## Fase 1.4 — estado atual
+Implementação inicial remota: inventário `/proc`, identidade `(pid, starttime_jiffies)`, dependências observacionais, classificação conservadora, políticas YAML, relatórios JSON/texto, auditoria e executor SIGTERM dry-run. Android/SELinux pode ocultar dados; ausência de evidência bloqueia ação.
+Fase 1.3 validada no Redmi: 174 testes aprovados, compilação aprovada, `git diff --check` aprovado.

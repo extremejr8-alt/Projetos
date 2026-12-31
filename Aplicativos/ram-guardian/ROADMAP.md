@@ -21,3 +21,8 @@ Análise descritiva, determinística e somente leitura. Não inferir função pe
 - [ ] 1.3.4: executar suíte completa no Redmi Note 11, revisar falsos positivos e publicar validação.
 
 A implementação foi publicada, mas ainda não foi executada/validada no ambiente ARM64. Nenhuma etapa pode executar gerenciamento de processos, alterar memória, modificar configurações do Android ou escrever no histórico.
+
+
+## Fase 1.4 — concluída
+Implementação inicial remota: inventário `/proc`, identidade `(pid, starttime_jiffies)`, dependências observacionais, classificação conservadora, políticas YAML, relatórios JSON/texto, auditoria e executor SIGTERM dry-run. Android/SELinux pode ocultar dados; ausência de evidência bloqueia ação.
+Fase 1.3 validada no Redmi: 174 testes aprovados, compilação aprovada, `git diff --check` aprovado.

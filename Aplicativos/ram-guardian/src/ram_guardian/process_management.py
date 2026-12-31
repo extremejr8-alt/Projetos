@@ -1,0 +1,123 @@
+"""Conservative Phase 1.4 process inventory, policy and executor."""
+from __future__ import annotations
+import json, os, signal, time
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
+import yaml
+
+@dataclass(frozen=True)
+class ProcessIdentity:
+    pid: int
+    starttime_jiffies: int
+
+@dataclass
+class ProcessRecord:
+    identity: ProcessIdentity
+    ppid: int | None = None
+    name: str | None = None
+    user: str | None = None
+    state: str | None = None
+    rss_bytes: int | None = None
+    vsz_bytes: int | None = None
+    runtime_jiffies: int | None = None
+    executable: str | None = None
+    accessible: bool = True
+    unavailable: list[str] | None = None
+    category: str = "UNKNOWN"
+    evidence: list[str] | None = None
+    def to_dict(self):
+        d = asdict(self); d["identity"] = asdict(self.identity); return d
+
+@dataclass(frozen=True)
+class Dependency:
+    source: ProcessIdentity
+    target: ProcessIdentity
+    relation: str
+    certainty: str
+    evidence: tuple[str, ...]
+
+class ProcessInventory:
+    def __init__(self, proc_base=Path("/proc"), page_size=None):
+        self.proc_base = Path(proc_base); self.page_size = page_size or os.sysconf("SC_PAGESIZE")
+    def _one(self, path):
+        try: pid = int(path.name)
+        except ValueError: return None
+        try:
+            raw=(path/"stat").read_text(); end=raw.rfind(")"); f=raw[end+2:].split()
+            name=raw[raw.index("(")+1:end]; ppid=int(f[1]); state=f[0]
+            runtime=int(f[11])+int(f[12]); start=int(f[19]); vsz=int(f[20]); rss=int(f[21])
+        except (OSError,ValueError,IndexError) as exc:
+            return ProcessRecord(ProcessIdentity(pid,-1),accessible=False,unavailable=[f"stat: {type(exc).__name__}: {exc}"],evidence=["/proc/<pid>/stat unavailable"])
+        missing=[]
+        try: user=(path/"status").read_text().split("Uid:",1)[1].split()[0]
+        except (OSError,IndexError): user=None; missing.append("user unavailable")
+        try: executable=os.readlink(path/"exe")
+        except OSError as exc: executable=None; missing.append(f"executable: {type(exc).__name__}")
+        return ProcessRecord(ProcessIdentity(pid,start),ppid,name,user,state,rss*self.page_size,vsz,runtime,executable,True,missing,"UNKNOWN",["/proc/<pid>/stat"])
+    def scan(self):
+        try: entries=list(self.proc_base.iterdir())
+        except OSError: return []
+        return [r for e in entries if e.is_dir() and (r:=self._one(e)) is not None]
+
+class DependencyAnalyzer:
+    def analyze(self, records):
+        by_pid={r.identity.pid:r for r in records}; out=[]
+        for r in records:
+            if r.ppid in by_pid: out.append(Dependency(r.identity,by_pid[r.ppid].identity,"parent-child","PROBABLE",("visible PPID",)))
+            elif r.ppid is not None: out.append(Dependency(r.identity,ProcessIdentity(r.ppid,-1),"parent-child","UNRESOLVED",("parent not visible",)))
+        return out
+
+class PolicyEngine:
+    def __init__(self, protected, managed, own_pid=None): self.protected=protected; self.managed=managed; self.own_pid=own_pid or os.getpid()
+    def classify(self, record, dependencies=()):
+        protected=set(self.protected.get("processes",[])); critical=set(self.protected.get("system_critical",[])); approvals=self.managed.get("processes",[])
+        if record.identity.pid==self.own_pid: record.category="RAM_GUARDIAN"; record.evidence=["own process"]
+        elif record.name in critical or record.executable in critical: record.category="SYSTEM_CRITICAL"; record.evidence=["system critical policy"]
+        elif record.name in protected or record.executable in protected: record.category="PROTECTED"; record.evidence=["protected policy"]
+        elif any(d.source==record.identity and d.certainty!="RESOLVED" for d in dependencies): record.category="DEPENDENCY"; record.evidence=["dependency unresolved or uncertain"]
+        elif any(isinstance(x,dict) and x.get("name")==record.name and x.get("starttime_jiffies")==record.identity.starttime_jiffies for x in approvals): record.category="AUTHORIZED"; record.evidence=["exact managed identity"]
+        elif not record.accessible: record.category="UNKNOWN"; record.evidence=["insufficient evidence"]
+        else: record.category="CANDIDATE"; record.evidence=["visible process; review required"]
+        return record
+    def decide(self, record, action="SIGTERM", dependencies=()):
+        result="DENY"; reason="protected or insufficient evidence"
+        if action!="SIGTERM": reason="only SIGTERM supported"
+        elif not record.accessible or record.identity.starttime_jiffies<0: result="INSUFFICIENT_EVIDENCE"; reason="identity unavailable"
+        elif record.category in {"PROTECTED","SYSTEM_CRITICAL","RAM_GUARDIAN","UNKNOWN","DEPENDENCY"}: reason=f"category {record.category} is blocked"
+        elif record.category!="AUTHORIZED": result="REQUIRE_REVIEW"; reason="explicit authorization required"
+        else:
+            a=next((x for x in self.managed.get("processes",[]) if isinstance(x,dict) and x.get("name")==record.name and x.get("starttime_jiffies")==record.identity.starttime_jiffies),{})
+            if action in a.get("actions",[]): result="ALLOW"; reason="exact identity and action authorized"
+            else: reason="action absent from authorization"
+        return {"result":result,"reason":reason,"identity":asdict(record.identity),"action":action}
+
+class AuditLog:
+    def __init__(self,path): self.path=Path(path)
+    def write(self,event,**data):
+        self.path.parent.mkdir(parents=True,exist_ok=True)
+        with self.path.open("a",encoding="utf8") as f: f.write(json.dumps({"timestamp":time.time(),"event":event,**data},sort_keys=True)+"\n")
+
+class ProcessExecutor:
+    def __init__(self,policy,audit,dry_run=True): self.policy=policy; self.audit=audit; self.dry_run=dry_run
+    def terminate(self,target,inventory,dependencies=()):
+        current=next((r for r in inventory.scan() if r.identity.pid==target.identity.pid),None)
+        decision={"result":"DENY","reason":"absent or identity changed","identity":asdict(target.identity),"action":"SIGTERM"} if not current or current.identity!=target.identity else self.policy.decide(current,"SIGTERM",dependencies)
+        self.audit.write("policy_decision",decision=decision,dry_run=self.dry_run)
+        if decision["result"]=="ALLOW" and not self.dry_run:
+            try: os.kill(target.identity.pid,signal.SIGTERM); self.audit.write("action_result",outcome="signal_sent",identity=asdict(target.identity))
+            except OSError as exc: self.audit.write("action_result",outcome="failed",reason=str(exc),identity=asdict(target.identity))
+        else: self.audit.write("action_result",outcome="dry_run" if self.dry_run else "blocked",identity=asdict(target.identity))
+        return decision
+
+def load_policy(path,default):
+    try:
+        value=yaml.safe_load(Path(path).read_text(encoding="utf8")) or {}; return value if isinstance(value,dict) else default
+    except (OSError,yaml.YAMLError): return default
+
+class ReportWriter:
+    def __init__(self,directory): self.directory=Path(directory)
+    def write(self,records,dependencies,device):
+        self.directory.mkdir(parents=True,exist_ok=True); stamp=time.strftime("%Y%m%dT%H%M%SZ",time.gmtime()); base=self.directory/f"inventory-{stamp}"
+        data={"timestamp":time.time(),"device":device,"counts":{"total":len(records),"inaccessible":sum(not r.accessible for r in records)},"processes":[r.to_dict() for r in records],"dependencies":[asdict(d) for d in dependencies],"risks":["unknown or uncertain dependencies block termination"],"limitations":["/proc visibility depends on Android SELinux/hidepid","parent-child relation is not functional proof"],"recommendations":["human review required; no action performed"]}
+        jp=base.with_suffix(".json"); jp.write_text(json.dumps(data,indent=2,sort_keys=True),encoding="utf8"); tp=base.with_suffix(".txt"); tp.write_text("RAM Guardian inventory\n"+"\n".join(f"{r.identity.pid} {r.name or '<unavailable>'} {r.category} RSS={r.rss_bytes}" for r in records),encoding="utf8"); return jp,tp

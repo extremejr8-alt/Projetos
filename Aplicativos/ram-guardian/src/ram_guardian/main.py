@@ -5,6 +5,8 @@ Ponto de entrada CLI do RAM Guardian.
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import math
 import sys
 import time
@@ -19,6 +21,7 @@ from .memory import MemoryCollector, MemorySample
 from .monitor import Monitor, run_monitor
 from .read_repository import ReadRepositoryError
 from .storage import Storage, get_storage, reset_storage
+from .process_management import ProcessInventory, DependencyAnalyzer, PolicyEngine, ProcessExecutor, AuditLog, ReportWriter, load_policy
 
 
 def create_parser() -> argparse.ArgumentParser:
@@ -143,6 +146,9 @@ Exemplos:
     
     # integrity
     subparsers.add_parser("integrity", help="Verifica integridade do banco")
+    inv=subparsers.add_parser("inventory", help="Inventário de processos"); inv.add_argument("--json",action="store_true")
+    p=subparsers.add_parser("policy", help="Consulta política"); p.add_argument("--pid",type=int)
+    t=subparsers.add_parser("terminate", help="SIGTERM; dry-run padrão"); t.add_argument("pid",type=int); t.add_argument("--execute",action="store_true")
     
     return parser
 
@@ -367,6 +373,23 @@ def cmd_integrity(args) -> int:
         return 1
 
 
+def _pm(args):
+    c=get_config(args.config); root=c._config_path.parent; inv=ProcessInventory(); rs=inv.scan(); ds=DependencyAnalyzer().analyze(rs); p=PolicyEngine(load_policy(root/"protected_processes.yaml",{}),load_policy(root/"managed_processes.yaml",{})); return c,root,inv,rs,ds,p
+
+def cmd_inventory(args):
+    c,root,inv,rs,ds,p=_pm(args); rs=[p.classify(r,ds) for r in rs]; jp,tp=ReportWriter(root/"reports").write(rs,ds,os.uname().nodename); print(json.dumps({"json":str(jp),"text":str(tp),"processes":len(rs)},indent=2)); return 0
+
+def cmd_policy(args):
+    c,root,inv,rs,ds,p=_pm(args)
+    for r in rs:
+        if args.pid is None or r.identity.pid==args.pid: print(json.dumps(p.decide(p.classify(r,ds)),sort_keys=True))
+    return 0
+
+def cmd_terminate(args):
+    c,root,inv,rs,ds,p=_pm(args); r=next((x for x in rs if x.identity.pid==args.pid),None)
+    if not r: return 1
+    p.classify(r,ds); print(json.dumps(ProcessExecutor(p,AuditLog(root/"reports"/"audit.jsonl"),not args.execute).terminate(r,inv,ds),indent=2)); return 0
+
 # Mapeamento de comandos
 COMMANDS = {
     "collect": cmd_collect,
@@ -377,6 +400,9 @@ COMMANDS = {
     "cleanup": cmd_cleanup,
     "vacuum": cmd_vacuum,
     "integrity": cmd_integrity,
+    "inventory": cmd_inventory,
+    "policy": cmd_policy,
+    "terminate": cmd_terminate,
 }
 
 

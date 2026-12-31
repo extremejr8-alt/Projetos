@@ -22,3 +22,8 @@ Data: 2026-12-31
 - Nenhuma escrita no banco pelo motor de recomendações.
 - Nenhuma inferência de função por nome ou declaração de vazamento.
 - Severidade representa prioridade categórica de atenção, não probabilidade ou confiança.
+
+
+## Fase 1.4 — concluída
+Implementação inicial remota: inventário `/proc`, identidade `(pid, starttime_jiffies)`, dependências observacionais, classificação conservadora, políticas YAML, relatórios JSON/texto, auditoria e executor SIGTERM dry-run. Android/SELinux pode ocultar dados; ausência de evidência bloqueia ação.
+Fase 1.3 validada no Redmi: 174 testes aprovados, compilação aprovada, `git diff --check` aprovado.

@@ -26,3 +26,8 @@
 ## Limites preservados
 
 O motor de recomendações é informativo. Não executa comandos, encerra processos, altera prioridades, limpa RAM/Swap, modifica configurações, infere função pelo nome ou declara vazamento. Não usa score numérico de confiança.
+
+
+## Fase 1.4 — concluída
+Implementação inicial remota: inventário `/proc`, identidade `(pid, starttime_jiffies)`, dependências observacionais, classificação conservadora, políticas YAML, relatórios JSON/texto, auditoria e executor SIGTERM dry-run. Android/SELinux pode ocultar dados; ausência de evidência bloqueia ação.
+Fase 1.3 validada no Redmi: 174 testes aprovados, compilação aprovada, `git diff --check` aprovado.

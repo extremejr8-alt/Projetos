@@ -91,3 +91,7 @@ O `RecommendationEngine` é uma camada pura e determinística que consome o resu
 As recomendações não são diagnósticos causais nem prova de vazamento. O motor não executa comandos, não acessa SQLite ou sistema operacional, não encerra processos, não altera prioridades, não limpa RAM/Swap e não modifica configurações. A identidade do processo é preservada por PID e starttime; nomes são exibidos apenas como observação, nunca usados para inferir função.
 
 Severidade representa prioridade de atenção definida pela regra, não probabilidade ou score de confiança.
+
+
+## 2026-12-31 — Fase 1.4
+Modelo B: investigação automática, gerenciamento somente com autorização explícita. SIGTERM único; dry-run padrão; revalidação de identidade; dependências incertas bloqueiam.
