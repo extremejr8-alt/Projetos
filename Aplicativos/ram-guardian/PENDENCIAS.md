@@ -1,12 +1,11 @@
 # PENDENCIAS
 
-## Fase 1.3 — em andamento
+## Fase 1.3 — validação pendente
 
-- [ ] Executar testes do novo `RecommendationEngine` no Redmi Note 11.
-- [ ] Integrar recomendações ao contrato JSON e à saída terminal sem quebrar consumidores existentes.
-- [ ] Validar ordenação, duplicatas, limitações e severidades com cenários reais/sintéticos.
-- [ ] Executar suíte completa, compilação e `git diff --check` no ambiente ARM64.
-- [ ] Revisar regras e falsos positivos antes de considerar a fase concluída.
+- [ ] Executar testes do `RecommendationEngine` no Redmi Note 11.
+- [ ] Executar a suíte completa, compilação e `git diff --check` no ambiente ARM64.
+- [ ] Revisar regras e falsos positivos com resultados reais/sintéticos.
+- [ ] Confirmar compatibilidade do JSON e da saída terminal com os consumidores existentes.
 
 ## Concluído na Fase 1.2
 
@@ -14,6 +13,15 @@
 - [x] Etapa 4: detecção descritiva de anomalias.
 - [x] Etapa 5: análise integrada, JSON/terminal e CLI.
 - [x] Referências antigas e contraditórias sobre a Etapa 5 removidas.
+
+## Implementado na Fase 1.3
+
+- [x] Contrato, escopo, critérios de aceite e limites de segurança documentados.
+- [x] Motor puro de recomendações com severidade categórica, justificativa, evidências e passos manuais.
+- [x] Mapeamento de anomalias e classificações conhecidas.
+- [x] Tratamento explícito de histórico insuficiente e sinais sem regra.
+- [x] Consolidação e ordenação determinísticas.
+- [x] Integração ao JSON e à saída terminal.
 
 ## Limites preservados
 
