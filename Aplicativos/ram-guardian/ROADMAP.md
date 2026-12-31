@@ -6,18 +6,18 @@
 - [x] Fase 1.1.1: RSS em bytes com page size real.
 - [x] Fase 1.1.1: testes de timeout, concorrência, RSS e fallback CPU.
 - [x] Fase 1.1.1: fallback para `/proc/stat` bloqueado usando resumo do `top` do Termux.
-- [x] Fase 1.2 / Etapa 1: contratos arquiteturais de CPU e SQLite e instalação editável.
-- [x] Fase 1.2 / Etapa 2: repositório SQLite exclusivamente somente leitura.
-- [x] Fase 1.2 / Etapa 3: classificação descritiva de processos e consultas históricas.
-- [x] Fase 1.2 / Etapa 4: detecção descritiva de anomalias de RAM, Swap e processos.
-- [x] Fase 1.2 / Etapa 5: análise integrada, apresentação JSON/terminal e CLI `analyze`.
+- [x] Fase 1.2 / Etapas 1–5: contratos, histórico somente leitura, classificação, detecção, análise integrada e CLI.
 - [x] Fase 1.2: documentação e pendências revisadas; encerramento registrado.
 
 ## Limites da Fase 1.2
 
 Análise descritiva, determinística e somente leitura. Não inferir função pelo nome, não declarar vazamento sem evidências, não gerar recomendações, scores de confiança, alertas operacionais ou executar gerenciamento ativo.
 
-## Fase 1.3 — planejamento iniciado
+## Fase 1.3 — Motor de recomendações explicáveis
 
-O escopo funcional e os critérios de aceite ainda precisam ser definidos. Nenhuma implementação da Fase 1.3 está autorizada até que o planejamento seja aprovado e registrado em `DECISOES.md` e neste roadmap.
+- [x] 1.3.1: escopo, contrato, limites e critérios de aceite definidos.
+- [x] 1.3.2: núcleo inicial puro de recomendações e testes unitários adicionados (aguardando execução local).
+- [ ] 1.3.3: integrar recomendações ao JSON e terminal, preservando compatibilidade.
+- [ ] 1.3.4: executar suíte completa no Redmi Note 11, revisar falsos positivos e publicar validação.
 
+Nenhuma etapa desta fase pode executar gerenciamento de processos, alterar memória, modificar configurações do Android ou escrever no histórico.
