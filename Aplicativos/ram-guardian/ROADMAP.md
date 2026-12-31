@@ -16,8 +16,8 @@ Análise descritiva, determinística e somente leitura. Não inferir função pe
 ## Fase 1.3 — Motor de recomendações explicáveis
 
 - [x] 1.3.1: escopo, contrato, limites e critérios de aceite definidos.
-- [x] 1.3.2: núcleo inicial puro de recomendações e testes unitários adicionados (aguardando execução local).
-- [ ] 1.3.3: integrar recomendações ao JSON e terminal, preservando compatibilidade.
+- [x] 1.3.2: núcleo puro de recomendações e testes unitários adicionados.
+- [x] 1.3.3: recomendações integradas à apresentação JSON/terminal e à CLI existente.
 - [ ] 1.3.4: executar suíte completa no Redmi Note 11, revisar falsos positivos e publicar validação.
 
-Nenhuma etapa desta fase pode executar gerenciamento de processos, alterar memória, modificar configurações do Android ou escrever no histórico.
+A implementação foi publicada, mas ainda não foi executada/validada no ambiente ARM64. Nenhuma etapa pode executar gerenciamento de processos, alterar memória, modificar configurações do Android ou escrever no histórico.
