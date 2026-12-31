@@ -36,5 +36,9 @@ Data: 2026-12-30
 - Testes simulados cobrem RAM, Swap, tendências, pressão, ausência de histórico, dados inválidos, extremos, capacidades distintas e processos.
 - Suíte completa, compilação e `git diff --check` passaram no Redmi Note 11.
 
-## Etapa 5
-Não iniciada.
+## Etapa 5 — concluída
+- `AnalysisService` integra histórico, classificação e detecção sem duplicar regras.
+- `analysis_presenter` fornece JSON determinístico e saída terminal legível.
+- CLI `analyze --hours [--limit] [--json]` preserva comandos existentes e mantém análise somente leitura.
+- Dados insuficientes, inválidos, ausentes, duplicados e PID reutilizado recebem tratamento estruturado.
+- Testes: 167 passaram; compilação e `git diff --check` passaram no Redmi Note 11.

@@ -1,0 +1,113 @@
+from __future__ import annotations
+
+import json
+from dataclasses import fields, is_dataclass
+from typing import Any
+
+from .analysis_service import AnalysisResult
+
+
+def _plain(value: Any) -> Any:
+    if is_dataclass(value):
+        return {field.name: _plain(getattr(value, field.name)) for field in fields(value)}
+    if isinstance(value, tuple):
+        return [_plain(item) for item in value]
+    if isinstance(value, list):
+        return [_plain(item) for item in value]
+    if isinstance(value, dict):
+        return {str(key): _plain(item) for key, item in value.items()}
+    return value
+
+
+def to_dict(result: AnalysisResult) -> dict[str, Any]:
+    latest = result.memory_latest
+    memory = {
+        "sample_count": result.memory_sample_count,
+        "latest": _plain(latest),
+    }
+    swap = {"configured": False, "latest": None}
+    if latest is not None and latest.swap_total_kb > 0:
+        used_kb = latest.swap_total_kb - latest.swap_free_kb
+        swap = {
+            "configured": True,
+            "latest": {
+                "timestamp": latest.timestamp,
+                "total_kb": latest.swap_total_kb,
+                "free_kb": latest.swap_free_kb,
+                "used_kb": used_kb,
+                "used_percent": used_kb / latest.swap_total_kb * 100.0,
+            },
+        }
+    return {
+        "period": {
+            "requested_start": result.requested_start,
+            "requested_end": result.requested_end,
+            "observed_start": result.observed_start,
+            "observed_end": result.observed_end,
+        },
+        "status": result.status,
+        "history_sufficient": result.history_sufficient,
+        "counts": {
+            "memory_samples": result.memory_sample_count,
+            "process_samples": result.process_sample_count,
+            "process_identities": result.process_identity_count,
+            "process_classifications": len(result.process_classifications),
+            "anomalies": len(result.anomalies),
+        },
+        "memory": memory,
+        "swap": swap,
+        "process_identities": _plain(result.process_identities),
+        "process_classifications": _plain(result.process_classifications),
+        "anomalies": _plain(result.anomalies),
+        "evidence": list(result.evidence),
+        "limitations": list(result.limitations),
+    }
+
+
+def render_json(result: AnalysisResult) -> str:
+    return json.dumps(to_dict(result), ensure_ascii=False, sort_keys=True, indent=2)
+
+
+def render_terminal(result: AnalysisResult) -> str:
+    data = to_dict(result)
+    period = data["period"]
+    counts = data["counts"]
+    lines = [
+        "=== RAM Guardian - Análise histórica ===",
+        f"Período solicitado: {period['requested_start']:.3f} — {period['requested_end']:.3f}",
+        f"Período observado: {period['observed_start']} — {period['observed_end']}",
+        f"Situação da análise: {data['status']}",
+        f"Histórico suficiente: {'sim' if data['history_sufficient'] else 'não'}",
+        f"Amostras: memória={counts['memory_samples']}, processos={counts['process_samples']}, identidades={counts['process_identities']}",
+    ]
+    latest = data["memory"]["latest"]
+    if latest is None:
+        lines.append("Memória: sem amostra válida")
+    else:
+        lines.append(f"Memória: total={latest['total_kb']:,} kB, disponível={latest['available_kb']:,} kB, usada={latest['ram_used_percent']:.1f}%")
+    swap = data["swap"]
+    if not swap["configured"]:
+        lines.append("Swap: não configurada ou sem amostra válida")
+    else:
+        current = swap["latest"]
+        lines.append(f"Swap: usada={current['used_kb']:,} kB ({current['used_percent']:.1f}%)")
+
+    lines.append("Processos:")
+    if not data["process_classifications"]:
+        lines.append("  nenhum processo no período")
+    else:
+        for item in data["process_classifications"]:
+            identity = item["identity"]
+            lines.append(f"  {identity['pid']}/{identity['starttime_jiffies']}: {item['category']} — {item['observed_name']}")
+
+    lines.append("Anomalias:")
+    if not data["anomalies"]:
+        lines.append("  nenhuma detectada")
+    else:
+        for item in data["anomalies"]:
+            lines.append(f"  {item['kind']}: {'; '.join(item['evidence'])}")
+
+    if data["limitations"]:
+        lines.append("Limitações:")
+        lines.extend(f"  - {item}" for item in data["limitations"])
+    return "\n".join(lines)

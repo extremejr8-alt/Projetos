@@ -13,7 +13,11 @@ from typing import Optional
 from .config import get_config
 
 
-def setup_logging(config=None, level_override: Optional[str] = None) -> logging.Logger:
+def setup_logging(
+    config=None,
+    level_override: Optional[str] = None,
+    console_stream: str = "stdout",
+) -> logging.Logger:
     """
     Configura logging baseado no guardian.yaml.
     
@@ -61,7 +65,7 @@ def setup_logging(config=None, level_override: Optional[str] = None) -> logging.
             "console": {
                 "class": "logging.StreamHandler",
                 "formatter": "default",
-                "stream": "ext://sys.stdout",
+                "stream": f"ext://sys.{console_stream}",
             },
         },
         "root": {

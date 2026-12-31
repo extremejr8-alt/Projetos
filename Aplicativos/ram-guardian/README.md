@@ -65,3 +65,16 @@ Tipos identificados: `high_memory_usage`, `memory_pressure`, `growing_memory_usa
 A capacidade total contextualiza todos os percentuais. Sem histórico, apenas estados atuais são avaliados. Sem Swap, a análise de Swap é omitida explicitamente. Amostras inválidas são ignoradas e registradas em `limitations`. Um processo só é marcado como comportamento potencialmente anormal quando a classificação de crescimento persistente também ultrapassa RSS absoluto e participação configurados da RAM total; RSS alto sozinho não basta.
 
 Exemplo: `AnomalyDetector().detect(memory_rows, process_classifications)`. O detector não infere função pelo nome, não produz recomendação ou score de confiança, não encerra processos e não altera RAM/Swap.
+
+## Análise histórica integrada — Fase 1.2 / Etapa 5
+
+O serviço `ram_guardian.analysis_service.AnalysisService` integra `ReadRepository`, `ProcessClassifier` e `AnomalyDetector` sem duplicar suas regras e sem alterar o SQLite. A análise usa intervalos inclusivos, limite determinístico, identidade de processo `(pid, starttime_jiffies)`, registros tipados, evidências e limitações explícitas. Banco ausente, schema incompatível, histórico insuficiente, RSS/Swap ausentes, timestamps inválidos, linhas inválidas e duplicatas não são tratados como evidência positiva.
+
+O comando produz saída legível ou JSON estável:
+
+```sh
+PYTHONPATH=src python -m ram_guardian.main analyze --hours 24
+PYTHONPATH=src python -m ram_guardian.main analyze --hours 24 --limit 1000 --json
+```
+
+A saída JSON contém período solicitado/observado, status, suficiência histórica, contagens, memória, Swap, identidades, classificações, anomalias, evidências e limitações. `--json` mantém stdout exclusivamente JSON; logs seguem para stderr. A análise abre o banco com `mode=ro` e `PRAGMA query_only = ON`, não coleta, persiste, repara, limpa, altera prioridade ou encerra processos.

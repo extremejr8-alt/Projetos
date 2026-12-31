@@ -30,8 +30,12 @@ __all__ = [
     "ProcessClassification", "ProcessMemoryMetrics", "ProcessIdentityKey",
     "AnomalyConfig", "AnomalyDetector", "Anomaly", "AnomalyDetectionResult",
     "MemoryObservation",
+    "AnalysisResult", "AnalysisService", "render_json", "render_terminal", "to_dict",
 ]
 
 from .process_classifier import (ClassificationConfig, ProcessClassifier, ProcessObservation, ProcessClassification, ProcessMemoryMetrics, ProcessIdentityKey)
 
 from .anomaly_detector import AnomalyConfig, AnomalyDetector, Anomaly, AnomalyDetectionResult, MemoryObservation
+
+from .analysis_service import AnalysisResult, AnalysisService
+from .analysis_presenter import render_json, render_terminal, to_dict

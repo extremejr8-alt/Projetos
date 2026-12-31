@@ -5,15 +5,19 @@ Ponto de entrada CLI do RAM Guardian.
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 import time
 from pathlib import Path
 
 from .config import get_config, ConfigError, reset_config
+from .analysis_presenter import render_json, render_terminal
+from .analysis_service import AnalysisService
 from .cpu import CPUCollector
 from .logging_config import setup_logging, get_logger, LoggedOperation
 from .memory import MemoryCollector, MemorySample
 from .monitor import Monitor, run_monitor
+from .read_repository import ReadRepositoryError
 from .storage import Storage, get_storage, reset_storage
 
 
@@ -91,6 +95,21 @@ Exemplos:
         help="Tipo de métrica (padrão: all)",
     )
     
+    # analyze
+    analyze_parser = subparsers.add_parser("analyze", help="Analisa histórico de memória e processos")
+    analyze_parser.add_argument(
+        "--hours", type=float, default=24,
+        help="Horas de histórico (padrão: 24)",
+    )
+    analyze_parser.add_argument(
+        "--limit", type=int, default=1000,
+        help="Máximo de amostras por consulta (padrão: 1000)",
+    )
+    analyze_parser.add_argument(
+        "--json", action="store_true",
+        help="Saída JSON estruturada",
+    )
+
     # top
     top_parser = subparsers.add_parser("top", help="Top processos por CPU")
     top_parser.add_argument(
@@ -241,6 +260,18 @@ def cmd_monitor(args) -> int:
         return 1
 
 
+def cmd_analyze(args) -> int:
+    """Executa análise histórica sem modificar o banco."""
+    if not math.isfinite(args.hours) or args.hours < 0:
+        print("Erro de análise: hours deve ser um número finito >= 0", file=sys.stderr)
+        return 2
+    end = time.time()
+    start = end - (args.hours * 3600)
+    result = AnalysisService(get_config(args.config)).analyze(start, end, args.limit)
+    print(render_json(result) if args.json else render_terminal(result))
+    return 0
+
+
 def cmd_history(args) -> int:
     """Mostra histórico."""
     config = get_config(args.config)
@@ -341,6 +372,7 @@ COMMANDS = {
     "collect": cmd_collect,
     "monitor": cmd_monitor,
     "history": cmd_history,
+    "analyze": cmd_analyze,
     "top": cmd_top,
     "cleanup": cmd_cleanup,
     "vacuum": cmd_vacuum,
@@ -350,6 +382,7 @@ COMMANDS = {
 
 def main(argv: list[str] | None = None) -> int:
     """Ponto de entrada principal."""
+    reset_config()
     parser = create_parser()
     args = parser.parse_args(argv)
     
@@ -360,10 +393,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Erro de configuração: {e}", file=sys.stderr)
         return 2
     
+    console_stream = "stderr" if args.command == "analyze" and args.json else "stdout"
     if args.verbose:
-        setup_logging(config, "DEBUG")
+        setup_logging(config, "DEBUG", console_stream)
     else:
-        setup_logging(config)
+        setup_logging(config, console_stream=console_stream)
     
     # Executa comando
     cmd_func = COMMANDS.get(args.command)
@@ -375,6 +409,12 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_func(args)
     except ConfigError as e:
         print(f"Erro de configuração: {e}", file=sys.stderr)
+        return 2
+    except ReadRepositoryError as e:
+        print(f"Erro de histórico: {e}", file=sys.stderr)
+        return 2
+    except ValueError as e:
+        print(f"Erro de análise: {e}", file=sys.stderr)
         return 2
     except Exception as e:
         logger = get_logger("cli")

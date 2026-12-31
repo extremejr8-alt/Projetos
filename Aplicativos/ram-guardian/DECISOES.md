@@ -72,3 +72,15 @@ Estados atuais combinam percentuais contextualizados pela RAM total com limites 
 ## 2026-12-30 — Dados ausentes e falsos positivos
 
 Sem histórico, somente estados atuais são avaliados. Sem Swap, a análise é omitida. Amostras inválidas são ignoradas com limitação explícita. RSS alto ou uma variação isolada não é suficiente para comportamento de processo potencialmente anormal.
+
+## 2026-12-30 — Orquestração da análise histórica
+
+Criar `AnalysisService` como camada de orquestração. Ele consulta `ReadRepository`, transforma registros nas observações já aceitas por `ProcessClassifier`, reutiliza `AnomalyDetector` e consolida limitações. Não copiar regras de classificação/detecção para a CLI ou apresentação.
+
+## 2026-12-30 — Saída estruturada da análise
+
+Usar `AnalysisResult` imutável, `to_dict` com contrato estável, JSON ordenado e apresentação terminal separada. Em `analyze --json`, stdout fica reservado ao JSON; logs continuam no arquivo e stderr.
+
+## 2026-12-30 — Limites da Etapa 5
+
+A análise histórica é somente leitura. Banco ausente ou incompatível falha de forma controlada; histórico insuficiente, campos ausentes, timestamps inválidos e duplicatas aparecem como limitações, nunca como evidência inventada. Não inferir função, vazamento, score de confiança, recomendação ou ação operacional.
