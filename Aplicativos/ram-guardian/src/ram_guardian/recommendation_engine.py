@@ -6,7 +6,7 @@ state, modifies configuration, or writes to the monitoring database.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Iterable
+from typing import Any
 
 from .anomaly_detector import (
     ANOMALY_GROWING_MEMORY_USAGE,
