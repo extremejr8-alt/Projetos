@@ -78,3 +78,12 @@ PYTHONPATH=src python -m ram_guardian.main analyze --hours 24 --limit 1000 --jso
 ```
 
 A saída JSON contém período solicitado/observado, status, suficiência histórica, contagens, memória, Swap, identidades, classificações, anomalias, evidências e limitações. `--json` mantém stdout exclusivamente JSON; logs seguem para stderr. A análise abre o banco com `mode=ro` e `PRAGMA query_only = ON`, não coleta, persiste, repara, limpa, altera prioridade ou encerra processos.
+
+
+## Recomendações explicáveis — Fase 1.3
+
+`ram_guardian.recommendation_engine.RecommendationEngine` consome o resultado tipado da análise histórica e produz recomendações determinísticas com código, severidade categórica, resumo, justificativa, evidências e passos de inspeção manual. As regras são explícitas; anomalias desconhecidas geram limitação, não uma recomendação presumida. A identidade de processo preserva PID e `starttime_jiffies`; nomes não são usados para inferir função.
+
+A apresentação JSON inclui `recommendations` e `recommendation_limitations`; a saída terminal apresenta severidade, resumo, justificativa e passos sugeridos. Severidade indica prioridade de atenção definida pela regra, não probabilidade ou score de confiança.
+
+O motor não acessa SQLite, não executa comandos, não encerra processos, não altera prioridades, não limpa RAM/Swap e não modifica configurações. Recomendações são orientações para inspeção manual, não diagnósticos causais ou prova de vazamento.
