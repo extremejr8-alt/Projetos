@@ -455,3 +455,28 @@ def test_top_sample_never_uses_jiffy_delta():
 def test_default_cpu_source_is_unknown():
     sample = CPUSample(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, None, 1.0, 1)
     assert sample.source == CPU_SOURCE_UNKNOWN
+
+
+def test_collect_processes_assigns_one_snapshot_timestamp(test_config):
+    """All process observations from one scan share an exact timestamp."""
+    from ram_guardian.cpu import ProcessCPUSample
+
+    first = MagicMock()
+    first.name = "101"
+    first.is_dir.return_value = True
+    second = MagicMock()
+    second.name = "202"
+    second.is_dir.return_value = True
+
+    samples = [
+        ProcessCPUSample(101, "one", 1, 1, 0, 0, 100, 1, 1000, None, 10.0),
+        ProcessCPUSample(202, "two", 1, 1, 0, 0, 200, 1, 3000, None, 11.0),
+    ]
+    with patch("pathlib.Path.iterdir", return_value=[first, second]):
+        with patch.object(CPUCollector, "_parse_process_stat", side_effect=samples):
+            collector = CPUCollector(test_config)
+            observed = collector.collect_processes()
+
+    assert len(observed) == 2
+    assert observed[0].timestamp == observed[1].timestamp
+    assert observed[0].timestamp == 11.0
