@@ -98,3 +98,7 @@ Modelo B: investigação automática, gerenciamento somente com autorização ex
 
 ## 2027-01-01 — Correção de segurança do executor
 Reclassificação após inventário fresco, bloqueio de varredura parcial e autorização PID+starttime+ação. Execução real exige pidfd; ausência bloqueia, sem fallback `os.kill`. Sinal enviado permanece não confirmado até verificação posterior.
+
+
+## 2027-01-01 — Política e identidade do executor
+O YAML de processos protegidos possui contrato próprio (nomes e lista de processos críticos), separado do YAML de autorizações gerenciadas (PID, starttime, nome e ações). Qualquer erro de leitura ou schema inválido bloqueia gerenciamento ativo. PPID visível é evidência observacional, não dependência funcional. Após pidfd_open, a identidade PID/starttime é relida antes do envio do SIGTERM. A resposta diferencia decisão da política do resultado operacional e nunca declara encerramento confirmado apenas porque o sinal foi enviado.
