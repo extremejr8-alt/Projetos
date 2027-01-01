@@ -28,6 +28,29 @@ class AnalysisResult:
     evidence: tuple[str, ...]
     limitations: tuple[str, ...]
 
+    @property
+    def observed_span_coverage_percent(self) -> float:
+        """Percentual da janela solicitada coberto pelo intervalo entre amostras.
+
+        Mede somente o span entre a primeira e a última amostra válida; não
+        afirma que existam amostras contínuas dentro desse intervalo.
+        """
+        requested_duration = self.requested_end - self.requested_start
+        if requested_duration <= 0:
+            return 100.0 if (
+                self.observed_start is not None
+                and self.observed_end is not None
+                and self.observed_start <= self.requested_start <= self.observed_end
+            ) else 0.0
+        if self.observed_start is None or self.observed_end is None:
+            return 0.0
+        observed_duration = max(
+            0.0,
+            min(self.observed_end, self.requested_end)
+            - max(self.observed_start, self.requested_start),
+        )
+        return min(100.0, observed_duration / requested_duration * 100.0)
+
 
 class AnalysisService:
     """Orchestrates historical reads and pure analysis components."""
