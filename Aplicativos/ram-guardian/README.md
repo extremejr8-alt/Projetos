@@ -17,13 +17,25 @@ PYTHONPATH=src python -m ram_guardian.main collect --no-store --json
 PYTHONPATH=src python -m ram_guardian.main monitor
 ```
 
-## Testes
+## Testes e ferramentas de qualidade
+
+Instale as dependências de desenvolvimento em um ambiente virtual isolado:
 
 ```sh
-PYTHONPATH=src pytest -q
+python -m pip install -e ".[dev]"
+```
+
+Execute a suíte e as verificações de qualidade:
+
+```sh
+PYTHONPATH=src python -m pytest -q
+python -m black --check src tests
+python -m ruff check src tests
 python -m compileall -q src tests
 git diff --check
 ```
+
+O CI executa os mesmos testes e verificações em Python 3.11 e 3.13. A instalação do extra `dev` não é necessária para a execução normal do monitor no Android.
 
 ## CPU global
 
@@ -95,3 +107,16 @@ Validação da revisão atual no Redmi ainda pendente; não considerar o gerenci
 
 ## Segurança e validação da Fase 1.4\n\nPolíticas protegidas e gerenciadas usam schemas próprios. Arquivo inválido bloqueia gerenciamento ativo. Relação PPID é somente observacional; não prova dependência funcional. A execução com pidfd revalida a identidade após abrir o descritor. A saída distingue decisão de política e resultado de execução; `signal_sent_unverified` não confirma encerramento. Corridas de varredura tornam o inventário parcial e bloqueiam ações.\n\nA revisão publicada precisa ser validada no Redmi Note 11 antes de qualquer uso ativo. Gestão ativa continua desabilitada por padrão.\n\n## Operação local e Termux:Boot
 Foreground: `PYTHONPATH=src python -m ram_guardian.main monitor`. Boot é opcional: `sh scripts/install-termux-boot.sh`; remover com `sh scripts/remove-termux-boot.sh`. O modo padrão é observacional e o monitor não encerra processos.
+
+
+## Cobertura temporal da análise histórica
+
+`history_sufficient` indica somente que a quantidade de amostras válidas atingiu o mínimo configurado pelo detector. Esse campo não afirma que toda a janela solicitada foi observada.
+
+A saída JSON inclui em `period`:
+- `requested_duration_seconds`: duração da janela solicitada;
+- `observed_span_seconds`: intervalo entre a primeira e a última amostra válida de memória;
+- `observed_span_coverage_percent`: percentual da janela solicitado coberto por esse intervalo;
+- `coverage_method`: definição explícita do cálculo.
+
+A cobertura é uma medida do span entre as amostras extremas. Ela não comprova amostragem contínua nem ausência de lacunas internas. Quando a cobertura é parcial, a análise registra uma limitação explícita. Interpretações e recomendações devem respeitar o período efetivamente observado.
