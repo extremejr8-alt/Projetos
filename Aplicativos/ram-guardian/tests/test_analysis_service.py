@@ -174,3 +174,24 @@ def test_cli_analyze_rejects_invalid_hours(tmp_path, capsys):
     config = make_config(tmp_path, db)
     assert main(["-c", str(config._config_path), "analyze", "--hours", "-1"]) == 2
     assert "hours" in capsys.readouterr().err
+
+def test_partial_temporal_span_is_explicit_even_when_sample_count_is_sufficient(tmp_path):
+    db = tmp_path / "history.db"
+    make_db(db)
+    result = AnalysisService(make_config(tmp_path, db)).analyze(0, 3600)
+
+    assert result.history_sufficient
+    assert result.observed_span_coverage_percent == pytest.approx((20 / 3600) * 100)
+
+    payload = to_dict(result)
+    assert payload["period"]["observed_span_coverage_percent"] == pytest.approx(
+        (20 / 3600) * 100
+    )
+    assert payload["period"]["coverage_method"] == (
+        "span_between_first_and_last_valid_memory_sample"
+    )
+    assert any("cobertura temporal parcial" in item for item in payload["limitations"])
+
+    terminal = render_terminal(result)
+    assert "Cobertura do intervalo observado:" in terminal
+
