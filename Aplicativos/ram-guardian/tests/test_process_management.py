@@ -24,7 +24,9 @@ def test_categories_and_decisions():
     assert p.classify(record(99,1,name='self')).category=='RAM_GUARDIAN'
     assert p.classify(record(name='safe')).category=='PROTECTED'
     assert p.classify(record(name='init')).category=='SYSTEM_CRITICAL'
-    assert p.classify(record(name='child'),[Dependency(ProcessIdentity(10,20),ProcessIdentity(1,1),'parent-child','UNRESOLVED',('x',))]).category=='DEPENDENCY'
+    # A visible PPID is observational and must not imply a functional dependency.
+    assert p.classify(record(name='child'),[Dependency(ProcessIdentity(10,20),ProcessIdentity(1,1),'parent-child','UNRESOLVED',('x',))]).category=='CANDIDATE'
+    assert p.classify(record(name='child'),[Dependency(ProcessIdentity(10,20),ProcessIdentity(1,1),'functional','UNRESOLVED',('explicit evidence',))]).category=='DEPENDENCY'
     assert p.decide(p.classify(record(name='unknown')),())['result']=='DENY'
     ok=p.classify(record(3,3,name='ok')); assert ok.category=='AUTHORIZED'; assert p.decide(ok)['result']=='ALLOW'
 
@@ -45,3 +47,62 @@ def test_partial_inventory_blocks_executor(tmp_path):
         def scan(self): return [r]
     d=ProcessExecutor(PolicyEngine({},{}),AuditLog(tmp_path/'a')).terminate(r,I())
     assert d['result']=='INSUFFICIENT_EVIDENCE'
+
+
+def test_invalid_policy_fails_closed():
+    policy = PolicyEngine(
+        {"schema_version": 1, "processes": [], "invalid": True},
+        {"schema_version": 1, "processes": []},
+    )
+    candidate = policy.classify(record(name="worker"))
+    assert candidate.category == "POLICY_INVALID"
+    assert policy.decide(candidate)["result"] == "DENY"
+
+
+def test_protected_policy_uses_name_schema(tmp_path):
+    path = tmp_path / "protected.yaml"
+    path.write_text(
+        "schema_version: 1\\nprocesses: [worker]\\n"
+        "system_critical: [init]\\nrules: {deny_unknown: true}\\n",
+        encoding="utf8",
+    )
+    loaded = load_policy(path, {}, policy_type="protected")
+    assert loaded["processes"] == ["worker"]
+    assert loaded["system_critical"] == ["init"]
+    assert "invalid" not in loaded
+
+
+def test_invalid_protected_policy_fails_closed(tmp_path):
+    path = tmp_path / "protected.yaml"
+    path.write_text("schema_version: 1\\nprocesses: [{pid: 1}]\\n", encoding="utf8")
+    loaded = load_policy(path, {}, policy_type="protected")
+    assert loaded["invalid"] is True
+    policy = PolicyEngine(loaded, {"schema_version": 1, "processes": []})
+    assert policy.decide(policy.classify(record(name="worker")))["result"] == "DENY"
+
+
+def test_execution_failure_is_not_reported_as_allow(tmp_path, monkeypatch):
+    target = record(3, 9, name="worker")
+    class Inventory:
+        scan_status = "complete"
+        scan_errors = []
+        scan_races = 0
+        proc_base = tmp_path
+        def scan(self):
+            return [record(3, 9, name="worker")]
+        def _one(self, path):
+            return record(3, 9, name="worker")
+    policy = PolicyEngine(
+        {},
+        {"processes": [{"pid": 3, "name": "worker", "starttime_jiffies": 9, "actions": ["SIGTERM"]}]},
+        own_pid=999,
+    )
+    monkeypatch.setattr(os, "pidfd_open", lambda pid: 77, raising=False)
+    monkeypatch.setattr(signal, "pidfd_send_signal", lambda fd, sig: (_ for _ in ()).throw(OSError("denied")), raising=False)
+    monkeypatch.setattr(os, "close", lambda fd: None)
+    result = ProcessExecutor(policy, AuditLog(tmp_path / "audit.jsonl"), dry_run=False).terminate(
+        target, Inventory()
+    )
+    assert result["policy_result"] == "ALLOW"
+    assert result["result"] == "EXECUTION_FAILED"
+    assert result["execution"]["status"] == "failed"
