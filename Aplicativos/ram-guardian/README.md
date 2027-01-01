@@ -90,7 +90,7 @@ O motor não acessa SQLite, não executa comandos, não encerra processos, não 
 
 
 ## Fase 1.4 — estado atual
-Implementação inicial remota: inventário `/proc`, identidade `(pid, starttime_jiffies)`, dependências observacionais, classificação conservadora, políticas YAML, relatórios JSON/texto, auditoria e executor SIGTERM dry-run. Android/SELinux pode ocultar dados; ausência de evidência bloqueia ação.
+Implementação publicada: inventário `/proc`, identidade `(pid, starttime_jiffies)`, classificação conservadora, schemas separados para políticas protegidas e gerenciadas, bloqueio fail-closed, revalidação após `pidfd_open`, auditoria e executor SIGTERM dry-run. A validação da revisão atual no Redmi ainda está pendente. Android/SELinux pode ocultar dados; ausência de evidência bloqueia ação.
 Validação da revisão atual no Redmi ainda pendente; não considerar o gerenciamento ativo aprovado.
 
 ## Segurança e validação da Fase 1.4\n\nPolíticas protegidas e gerenciadas usam schemas próprios. Arquivo inválido bloqueia gerenciamento ativo. Relação PPID é somente observacional; não prova dependência funcional. A execução com pidfd revalida a identidade após abrir o descritor. A saída distingue decisão de política e resultado de execução; `signal_sent_unverified` não confirma encerramento. Corridas de varredura tornam o inventário parcial e bloqueiam ações.\n\nA revisão publicada precisa ser validada no Redmi Note 11 antes de qualquer uso ativo. Gestão ativa continua desabilitada por padrão.\n\n## Operação local e Termux:Boot
