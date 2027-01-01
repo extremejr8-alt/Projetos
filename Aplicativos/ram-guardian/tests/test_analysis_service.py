@@ -194,4 +194,3 @@ def test_partial_temporal_span_is_explicit_even_when_sample_count_is_sufficient(
 
     terminal = render_terminal(result)
     assert "Cobertura do intervalo observado:" in terminal
-
