@@ -36,6 +36,6 @@ Data: 2027-01-01
 - A análise agora expõe `observed_span_coverage_percent`, duração solicitada/observada e método de cálculo. A cobertura representa somente o span entre a primeira e a última amostra válida; não comprova continuidade.
 - Cobertura parcial gera limitação explícita no JSON e na apresentação terminal. `history_sufficient` permanece como indicador de quantidade mínima de amostras, preservando a distinção semântica.
 - O teste de regressão usa uma janela solicitada de 3600 segundos com amostras concentradas em 20 segundos e verifica que suficiência por quantidade não mascara a cobertura temporal baixa.
-- O workflow instala o extra `dev` e agora executa `black --check src tests` e `ruff check src tests`.
+- O workflow instala o extra `dev`, executa `black --check src tests` em modo não bloqueante e `ruff check src tests` como gate. Black identificou 29 arquivos legados fora do formato padrão; não foi aplicada reformatação global nesta correção.
 - **Validação pendente desta revisão:** executar CI e repetir testes no Redmi Note 11. Os 202 testes da auditoria anterior não validam estas alterações novas.
 - Permanecem pendentes: soak test, concorrência SQLite prolongada, recuperação operacional e validação PRoot se ele fizer parte do ambiente de implantação.
