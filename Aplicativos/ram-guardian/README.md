@@ -2,15 +2,15 @@
 
 Monitor de RAM, Swap, CPU e processos para Android/Termux.
 
-## ExecuÃ§Ã£o
+## Execução
 
-InstalaÃ§Ã£o editÃ¡vel, apÃ³s confirmar dependÃªncias disponÃ­veis no dispositivo:
+Instalação editável, após confirmar dependências disponíveis no dispositivo:
 
 ```sh
 pip install -e . --no-deps
 ```
 
-Procedimento sem instalaÃ§Ã£o:
+Procedimento sem instalação:
 
 ```sh
 PYTHONPATH=src python -m ram_guardian.main collect --no-store --json
@@ -27,23 +27,23 @@ git diff --check
 
 ## CPU global
 
-`/proc/stat` Ã© a fonte primÃ¡ria. Quando bloqueado no Android, o coletor tenta o resumo do Toybox `top` (`top -b -n 1`). A amostra expÃµe `source` como `proc_stat`, `top`, `unavailable` ou `unknown`; registros anteriores Ã  migraÃ§Ã£o aparecem como `unknown`.
+`/proc/stat` é a fonte primária. Quando bloqueado no Android, o coletor tenta o resumo do Toybox `top` (`top -b -n 1`). A amostra expõe `source` como `proc_stat`, `top`, `unavailable` ou `unknown`; registros anteriores Ã  migração aparecem como `unknown`.
 
-`top` fornece somente percentual instantÃ¢neo. Seus contadores jiffy ficam `NULL`, nunca sÃ£o usados em deltas e nÃ£o sÃ£o preenchidos com zeros. SaÃ­da vazia, formato/valores invÃ¡lidos, timeout, comando ausente e falha de execuÃ§Ã£o resultam em `source=unavailable`, `usage_percent=null` e `error` explÃ­cito. Amostras indisponÃ­veis nÃ£o geram linha falsa no SQLite.
+`top` fornece somente percentual instantÃ¢neo. Seus contadores jiffy ficam `NULL`, nunca são usados em deltas e não são preenchidos com zeros. Saída vazia, formato/valores inválidos, timeout, comando ausente e falha de execução resultam em `source=unavailable`, `usage_percent=null` e `error` explícito. Amostras indisponíveis não geram linha falsa no SQLite.
 
-## RepositÃ³rio histÃ³rico somente leitura
+## Repositório histórico somente leitura
 
-`ram_guardian.read_repository.ReadRepository` abre exclusivamente `Config.storage_path` com URI SQLite `mode=ro`. NÃ£o cria arquivo ou diretÃ³rio, nÃ£o executa migraÃ§Ãµes e nÃ£o usa `Storage`. Valida schema v2, consulta memÃ³ria, Swap, CPU, processos e identidades `(pid, starttime_jiffies)` em intervalos explÃ­citos, com ordenaÃ§Ã£o cronolÃ³gica e limite padrÃ£o de 1000 registros.
+`ram_guardian.read_repository.ReadRepository` abre exclusivamente `Config.storage_path` com URI SQLite `mode=ro`. Não cria arquivo ou diretório, não executa migrações e não usa `Storage`. Valida schema v2, consulta memória, Swap, CPU, processos e identidades `(pid, starttime_jiffies)` em intervalos explícitos, com ordenação cronológica e limite padrão de 1000 registros.
 
-Resultados sÃ£o dataclasses tipadas. `None` permanece `None`; zero observado permanece zero; ausÃªncia de registros retorna lista vazia. A origem CPU (`proc_stat`, `top`, `unavailable`, `unknown`) Ã© preservada.
+Resultados são dataclasses tipadas. `None` permanece `None`; zero observado permanece zero; ausência de registros retorna lista vazia. A origem CPU (`proc_stat`, `top`, `unavailable`, `unknown`) é preservada.
 
 ## Caminhos
 
-Caminhos relativos de `storage.path` e `logging.path` sÃ£o resolvidos relativos ao diretÃ³rio do arquivo de configuraÃ§Ã£o (`config/guardian.yaml` por padrÃ£o), nÃ£o ao diretÃ³rio corrente. Caminhos absolutos permanecem absolutos.
+Caminhos relativos de `storage.path` e `logging.path` são resolvidos relativos ao diretório do arquivo de configuração (`config/guardian.yaml` por padrão), não ao diretório corrente. Caminhos absolutos permanecem absolutos.
 
-## LimitaÃ§Ãµes do timeout
+## Limitações do timeout
 
-O monitor usa `SIGALRM`/`ITIMER_REAL` no processo principal. Portanto, o timeout sÃ³ pode ser instalado na thread principal, Ã© processo-global e pode interferir temporariamente em outro uso de `SIGALRM`/`ITIMER_REAL`. O contexto restaura handler e timer anteriores ao sair. O monitor nÃ£o cria worker para a coleta.
+O monitor usa `SIGALRM`/`ITIMER_REAL` no processo principal. Portanto, o timeout só pode ser instalado na thread principal, é processo-global e pode interferir temporariamente em outro uso de `SIGALRM`/`ITIMER_REAL`. O contexto restaura handler e timer anteriores ao sair. O monitor não cria worker para a coleta.
 
 ## Classificação descritiva de processos
 
@@ -91,7 +91,7 @@ O motor não acessa SQLite, não executa comandos, não encerra processos, não 
 
 ## Fase 1.4 — estado atual
 Implementação inicial remota: inventário `/proc`, identidade `(pid, starttime_jiffies)`, dependências observacionais, classificação conservadora, políticas YAML, relatórios JSON/texto, auditoria e executor SIGTERM dry-run. Android/SELinux pode ocultar dados; ausência de evidência bloqueia ação.
-Fase 1.3 validada no Redmi: 174 testes aprovados, compilação aprovada, `git diff --check` aprovado.
+Validação da revisão atual no Redmi ainda pendente; não considerar o gerenciamento ativo aprovado.
 
-## Operação local e Termux:Boot
+## Segurança e validação da Fase 1.4\n\nPolíticas protegidas e gerenciadas usam schemas próprios. Arquivo inválido bloqueia gerenciamento ativo. Relação PPID é somente observacional; não prova dependência funcional. A execução com pidfd revalida a identidade após abrir o descritor. A saída distingue decisão de política e resultado de execução; `signal_sent_unverified` não confirma encerramento. Corridas de varredura tornam o inventário parcial e bloqueiam ações.\n\nA revisão publicada precisa ser validada no Redmi Note 11 antes de qualquer uso ativo. Gestão ativa continua desabilitada por padrão.\n\n## Operação local e Termux:Boot
 Foreground: `PYTHONPATH=src python -m ram_guardian.main monitor`. Boot é opcional: `sh scripts/install-termux-boot.sh`; remover com `sh scripts/remove-termux-boot.sh`. O modo padrão é observacional e o monitor não encerra processos.
