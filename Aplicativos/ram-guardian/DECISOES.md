@@ -112,3 +112,7 @@ Horas de consultas e análise devem ser finitas e estritamente positivas. Limite
 
 ## 2027-01-01 — Configuração única do pytest
 Manter pytest.ini como fonte oficial porque contém pythonpath=src e filterwarnings; remover a seção duplicada tool.pytest.ini_options do pyproject.toml. Isso elimina o warning sem perder as opções efetivamente usadas pelo ambiente Termux.
+
+
+## 2027-01-01 — Contrato de cobertura temporal da análise
+`history_sufficient` permanece definido exclusivamente pela quantidade mínima de amostras válidas do detector. Não deve ser reinterpretado como cobertura integral da janela solicitada. A apresentação expõe `observed_span_coverage_percent`, calculado pelo intervalo entre a primeira e a última amostra válida de memória, limitado à janela solicitada. O JSON também informa durações e o método de cálculo. Cobertura parcial gera limitação explícita. Essa métrica não prova continuidade nem ausência de lacunas internas; não substituir a suficiência por quantidade por essa métrica sem uma decisão futura fundamentada.
