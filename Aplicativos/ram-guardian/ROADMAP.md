@@ -26,3 +26,13 @@ Dry-run padrão; apenas SIGTERM; sem SIGKILL. Nenhum processo é encerrado autom
 - [ ] Validar lock e concorrência real no Redmi Note 11.
 - [ ] Executar soak test e validar recuperação operacional.
 - [ ] Validar concorrência SQLite em banco temporário.
+
+
+## Revisão de confiabilidade — dentro da Fase 1.4
+- [x] Separar suficiência por quantidade de amostras de cobertura temporal observada.
+- [x] Expor percentual e método de cobertura na saída JSON e terminal.
+- [x] Adicionar teste de regressão para janela solicitada muito maior que o span observado.
+- [x] Incluir Black e Ruff no CI.
+- [ ] Aguardar CI da revisão e executar os novos testes no Redmi Note 11.
+- [ ] Executar soak test e validar recuperação operacional.
+- [ ] Validar concorrência SQLite em banco temporário.
