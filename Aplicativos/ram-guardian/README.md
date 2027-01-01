@@ -27,9 +27,9 @@ git diff --check
 
 ## CPU global
 
-`/proc/stat` é a fonte primária. Quando bloqueado no Android, o coletor tenta o resumo do Toybox `top` (`top -b -n 1`). A amostra expõe `source` como `proc_stat`, `top`, `unavailable` ou `unknown`; registros anteriores Ã  migração aparecem como `unknown`.
+`/proc/stat` é a fonte primária. Quando bloqueado no Android, o coletor tenta o resumo do Toybox `top` (`top -b -n 1`). A amostra expõe `source` como `proc_stat`, `top`, `unavailable` ou `unknown`; registros anteriores à migração aparecem como `unknown`.
 
-`top` fornece somente percentual instantÃ¢neo. Seus contadores jiffy ficam `NULL`, nunca são usados em deltas e não são preenchidos com zeros. Saída vazia, formato/valores inválidos, timeout, comando ausente e falha de execução resultam em `source=unavailable`, `usage_percent=null` e `error` explícito. Amostras indisponíveis não geram linha falsa no SQLite.
+`top` fornece somente percentual instantâneo. Seus contadores jiffy ficam `NULL`, nunca são usados em deltas e não são preenchidos com zeros. Saída vazia, formato/valores inválidos, timeout, comando ausente e falha de execução resultam em `source=unavailable`, `usage_percent=null` e `error` explícito. Amostras indisponíveis não geram linha falsa no SQLite.
 
 ## Repositório histórico somente leitura
 
