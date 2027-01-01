@@ -8,7 +8,7 @@ import os
 import re
 import subprocess
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Optional
 
@@ -394,6 +394,13 @@ class CPUCollector:
                 samples.append(sample)
                 current_pids.add(pid)
         
+        # Todos os processos lidos nesta varredura pertencem ao mesmo snapshot.
+        # Um timestamp individual por PID impede o cálculo correto da participação
+        # relativa de RSS no ProcessClassifier, que agrupa por timestamp exato.
+        if samples:
+            snapshot_timestamp = max(sample.timestamp for sample in samples)
+            samples = [replace(sample, timestamp=snapshot_timestamp) for sample in samples]
+
         # Remove PIDs stale do estado
         self._process_state.remove_stale(current_pids)
         
