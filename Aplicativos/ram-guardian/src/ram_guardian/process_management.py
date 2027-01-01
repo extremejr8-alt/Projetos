@@ -1,6 +1,6 @@
 """Conservative Phase 1.4 process inventory, policy and executor."""
 from __future__ import annotations
-import json, os, signal, time
+import json, os, signal, stat, time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -67,7 +67,7 @@ class ProcessInventory:
         records = []
         for entry in entries:
             try:
-                if not entry.name.isdecimal() or not entry.is_dir():
+                if not entry.name.isdecimal() or not stat.S_ISDIR(entry.stat().st_mode):
                     continue
                 record = self._one(entry)
             except FileNotFoundError:
