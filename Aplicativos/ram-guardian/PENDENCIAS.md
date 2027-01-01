@@ -27,3 +27,13 @@
 - [ ] Executar soak test monitorado e medir RAM/CPU/log/DB.
 - [ ] Validar concorrência SQLite com dois escritores/leitores em banco temporário.
 - [ ] Não habilitar Termux:Boot nem gerenciamento ativo antes da validação.
+
+
+## Revisão de cobertura temporal e qualidade — 2027-01-01
+- [ ] Aguardar resultado do CI com Black e Ruff em Python 3.11 e 3.13.
+- [ ] No Redmi Note 11, atualizar a branch e executar `pytest -v tests/test_analysis_service.py` e a suíte completa.
+- [ ] Confirmar no dispositivo o percentual de cobertura com janela longa e amostras concentradas em período curto.
+- [ ] Executar soak test observacional e medir RAM, CPU, logs, banco e recuperação.
+- [ ] Validar concorrência SQLite com leitores e escritores em banco temporário.
+- [ ] Repetir validação no PRoot Debian somente se ele continuar sendo ambiente de implantação.
+- [ ] Manter gerenciamento ativo e Termux:Boot desabilitados.
