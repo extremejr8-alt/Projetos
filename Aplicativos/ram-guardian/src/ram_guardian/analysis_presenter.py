@@ -40,12 +40,30 @@ def to_dict(result: AnalysisResult) -> dict[str, Any]:
                 "used_percent": used_kb / latest.swap_total_kb * 100.0,
             },
         }
+    requested_duration = max(0.0, result.requested_end - result.requested_start)
+    observed_duration = (
+        max(0.0, result.observed_end - result.observed_start)
+        if result.observed_start is not None and result.observed_end is not None
+        else 0.0
+    )
+    coverage_percent = result.observed_span_coverage_percent
+    limitations = list(result.limitations)
+    if result.memory_sample_count and coverage_percent < 99.999:
+        limitations.append(
+            "cobertura temporal parcial: "
+            f"{coverage_percent:.2f}% da janela solicitada entre a primeira e a última "
+            "amostra válida; isso não comprova amostragem contínua"
+        )
     return {
         "period": {
             "requested_start": result.requested_start,
             "requested_end": result.requested_end,
             "observed_start": result.observed_start,
             "observed_end": result.observed_end,
+            "requested_duration_seconds": requested_duration,
+            "observed_span_seconds": observed_duration,
+            "observed_span_coverage_percent": coverage_percent,
+            "coverage_method": "span_between_first_and_last_valid_memory_sample",
         },
         "status": result.status,
         "history_sufficient": result.history_sufficient,
@@ -62,7 +80,7 @@ def to_dict(result: AnalysisResult) -> dict[str, Any]:
         "process_classifications": _plain(result.process_classifications),
         "anomalies": _plain(result.anomalies),
         "evidence": list(result.evidence),
-        "limitations": list(result.limitations),
+        "limitations": list(dict.fromkeys(limitations)),
         "recommendations": _plain(recommendation_result.recommendations),
         "recommendation_limitations": list(recommendation_result.limitations),
     }
@@ -81,7 +99,9 @@ def render_terminal(result: AnalysisResult) -> str:
         f"Período solicitado: {period['requested_start']:.3f} — {period['requested_end']:.3f}",
         f"Período observado: {period['observed_start']} — {period['observed_end']}",
         f"Situação da análise: {data['status']}",
-        f"Histórico suficiente: {'sim' if data['history_sufficient'] else 'não'}",
+        f"Suficiência por quantidade de amostras: {'sim' if data['history_sufficient'] else 'não'}",
+        f"Cobertura do intervalo observado: {period['observed_span_coverage_percent']:.2f}% "
+        "(span entre primeira e última amostra; não comprova continuidade)",
         f"Amostras: memória={counts['memory_samples']}, processos={counts['process_samples']}, identidades={counts['process_identities']}",
     ]
     latest = data["memory"]["latest"]
