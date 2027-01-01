@@ -62,8 +62,8 @@ def test_invalid_policy_fails_closed():
 def test_protected_policy_uses_name_schema(tmp_path):
     path = tmp_path / "protected.yaml"
     path.write_text(
-        "schema_version: 1\\nprocesses: [worker]\\n"
-        "system_critical: [init]\\nrules: {deny_unknown: true}\\n",
+        "schema_version: 1\nprocesses: [worker]\n"
+        "system_critical: [init]\nrules: {deny_unknown: true}\n",
         encoding="utf8",
     )
     loaded = load_policy(path, {}, policy_type="protected")
@@ -74,7 +74,7 @@ def test_protected_policy_uses_name_schema(tmp_path):
 
 def test_invalid_protected_policy_fails_closed(tmp_path):
     path = tmp_path / "protected.yaml"
-    path.write_text("schema_version: 1\\nprocesses: [{pid: 1}]\\n", encoding="utf8")
+    path.write_text("schema_version: 1\nprocesses: [{pid: 1}]\n", encoding="utf8")
     loaded = load_policy(path, {}, policy_type="protected")
     assert loaded["invalid"] is True
     policy = PolicyEngine(loaded, {"schema_version": 1, "processes": []})
@@ -106,3 +106,50 @@ def test_execution_failure_is_not_reported_as_allow(tmp_path, monkeypatch):
     assert result["policy_result"] == "ALLOW"
     assert result["result"] == "EXECUTION_FAILED"
     assert result["execution"]["status"] == "failed"
+
+
+def test_pidfd_identity_is_revalidated_after_open(tmp_path, monkeypatch):
+    target = record(3, 9, name="worker")
+    signals = []
+    class Inventory:
+        scan_status = "complete"
+        scan_errors = []
+        scan_races = 0
+        proc_base = tmp_path
+        def scan(self):
+            return [record(3, 9, name="worker")]
+        def _one(self, path):
+            # Simulate PID reuse after pidfd_open.
+            return record(3, 10, name="replacement")
+    policy = PolicyEngine(
+        {},
+        {"processes": [{"pid": 3, "name": "worker", "starttime_jiffies": 9, "actions": ["SIGTERM"]}]},
+        own_pid=999,
+    )
+    monkeypatch.setattr(os, "pidfd_open", lambda pid: 77, raising=False)
+    monkeypatch.setattr(signal, "pidfd_send_signal", lambda fd, sig: signals.append((fd, sig)), raising=False)
+    monkeypatch.setattr(os, "close", lambda fd: None)
+    result = ProcessExecutor(policy, AuditLog(tmp_path / "audit.jsonl"), dry_run=False).terminate(
+        target, Inventory()
+    )
+    assert result["result"] == "EXECUTION_FAILED"
+    assert result["execution"]["status"] == "failed"
+    assert signals == []
+
+
+def test_inventory_marks_vanished_process_as_partial(tmp_path, monkeypatch):
+    proc = tmp_path / "123"
+    proc.mkdir()
+    (proc / "stat").write_text("123 (worker) S 1 1 1 1 1 1 1 1 1 1 3 4 0 0 1 0 1 0 20 100 2")
+    inventory = ProcessInventory(tmp_path)
+    original = proc.stat
+    calls = {"count": 0}
+    def vanish_on_stat(*args, **kwargs):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            raise FileNotFoundError("process vanished")
+        return original(*args, **kwargs)
+    monkeypatch.setattr(type(proc), "stat", lambda self, *a, **k: vanish_on_stat(*a, **k) if self == proc else original(*a, **k))
+    assert inventory.scan() == []
+    assert inventory.scan_status == "partial"
+    assert inventory.scan_races == 1
