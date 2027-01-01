@@ -374,7 +374,15 @@ def cmd_integrity(args) -> int:
 
 
 def _pm(args):
-    c=get_config(args.config); root=c._config_path.parent; inv=ProcessInventory(); rs=inv.scan(); ds=DependencyAnalyzer().analyze(rs); p=PolicyEngine(load_policy(root/"protected_processes.yaml",{}),load_policy(root/"managed_processes.yaml",{})); return c,root,inv,rs,ds,p
+    c = get_config(args.config)
+    root = c._config_path.parent
+    inv = ProcessInventory()
+    rs = inv.scan()
+    ds = DependencyAnalyzer().analyze(rs)
+    protected = load_policy(root / "protected_processes.yaml", {}, policy_type="protected")
+    managed = load_policy(root / "managed_processes.yaml", {}, policy_type="managed")
+    p = PolicyEngine(protected, managed)
+    return c, root, inv, rs, ds, p
 
 def cmd_inventory(args):
     c,root,inv,rs,ds,p=_pm(args); rs=[p.classify(r,ds) for r in rs]; jp,tp=ReportWriter(root/"reports").write(rs,ds,os.uname().nodename); print(json.dumps({"json":str(jp),"text":str(tp),"processes":len(rs)},indent=2)); return 0
