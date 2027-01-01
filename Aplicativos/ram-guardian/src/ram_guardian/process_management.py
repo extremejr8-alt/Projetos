@@ -148,7 +148,7 @@ class ProcessExecutor:
             decision = {"result": "DENY", "reason": "absent or identity changed",
                         "identity": asdict(target.identity), "action": "SIGTERM"}
         else:
-            deps = DependencyAnalyzer().analyze(fresh)
+            deps = list(dependencies) + DependencyAnalyzer().analyze(fresh)
             self.policy.classify(current, deps)
             decision = self.policy.decide(current, "SIGTERM", deps)
 
@@ -172,7 +172,10 @@ class ProcessExecutor:
                 execution = {"status": "failed", "reason": str(exc)}
             finally:
                 if fd is not None:
-                    os.close(fd)
+                    try:
+                        os.close(fd)
+                    except OSError:
+                        pass
         self.audit.write("action_result", outcome=execution["status"],
                          reason=execution["reason"], identity=asdict(target.identity))
         return {**decision, "policy_result": decision["result"], "execution": execution,
