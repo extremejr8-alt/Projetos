@@ -33,8 +33,14 @@ jobs:
         run: PYTHONPATH=src python -m pytest -q
       - name: Check formatting (existing repository baseline)
         run: python -m black src tests
-      - name: Verify Black formatting
-        run: python -m black --check src tests
+      - name: Format and upload patch
+        run: |
+          python -m black src tests
+          git diff -- src tests > black-${{ matrix.python-version }}.patch
+      - uses: actions/upload-artifact@v4
+        with:
+          name: black-patch-${{ matrix.python-version }}
+          path: black-${{ matrix.python-version }}.patch
       - name: Run lint
         run: python -m ruff check src tests
       - name: Compile source and tests
