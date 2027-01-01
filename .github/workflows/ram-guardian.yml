@@ -33,12 +33,13 @@ jobs:
         run: PYTHONPATH=src python -m pytest -q
       - name: Check formatting (existing repository baseline)
         run: python -m black src tests
-      - name: Upload Black patch
-        run: git diff -- Aplicativos/ram-guardian > black.patch
-      - uses: actions/upload-artifact@v4
-        with:
-          name: black-patch
-          path: black.patch
+      - name: Commit Black formatting
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add Aplicativos/ram-guardian/src Aplicativos/ram-guardian/tests
+          git commit -m "style(ram-guardian): apply Black formatting" || true
+          git push
       - name: Run lint
         run: python -m ruff check src tests
       - name: Compile source and tests
