@@ -1,5 +1,7 @@
 import json
+
 from ram_guardian.process_management import *
+
 
 def record(pid=10,start=20,**kw): return ProcessRecord(ProcessIdentity(pid,start),**kw)
 def test_inventory_and_identity(tmp_path):

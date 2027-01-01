@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import math
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Any, Iterable
+from typing import Any
 
 CLASS_HIGH_MEMORY_USAGE = "high_memory_usage"
 CLASS_SIGNIFICANT_MEMORY_SHARE = "significant_memory_share"
@@ -40,7 +40,7 @@ class ClassificationConfig:
             raise ValueError("page_size_bytes deve ser > 0")
 
     @classmethod
-    def from_config(cls, config: Any) -> "ClassificationConfig":
+    def from_config(cls, config: Any) -> ClassificationConfig:
         return cls(
             high_memory_kb=config.classification_high_memory_kb,
             significant_share_percent=config.classification_significant_share_percent,
@@ -118,10 +118,10 @@ class ProcessClassifier:
         if isinstance(item, ProcessObservation):
             return item
         return ProcessObservation(
-            id=int(getattr(item, "id")), timestamp=float(getattr(item, "timestamp")),
-            pid=int(getattr(item, "pid")), name=str(getattr(item, "name")),
-            starttime_jiffies=int(getattr(item, "starttime_jiffies")),
-            rss_pages=None if getattr(item, "rss_pages", None) is None else int(getattr(item, "rss_pages")),
+            id=int(item.id), timestamp=float(item.timestamp),
+            pid=int(item.pid), name=str(item.name),
+            starttime_jiffies=int(item.starttime_jiffies),
+            rss_pages=None if getattr(item, "rss_pages", None) is None else int(item.rss_pages),
         )
 
     def _shares_by_observation(self, observations: list[ProcessObservation]) -> dict[int, float]:

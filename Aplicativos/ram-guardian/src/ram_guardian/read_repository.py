@@ -6,7 +6,7 @@ import math
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 from urllib.parse import quote
 
 from .config import Config, get_config
@@ -40,7 +40,7 @@ class MemoryRecord:
     swap_total_kb: int
     swap_free_kb: int
     ram_used_percent: float
-    swap_used_percent: Optional[float]
+    swap_used_percent: float | None
 
 
 @dataclass(frozen=True)
@@ -49,24 +49,24 @@ class SwapRecord:
     timestamp: float
     total_kb: int
     free_kb: int
-    used_percent: Optional[float]
+    used_percent: float | None
 
 
 @dataclass(frozen=True)
 class CPURecord:
     id: int
     timestamp: float
-    user_jiffies: Optional[int]
-    nice_jiffies: Optional[int]
-    system_jiffies: Optional[int]
-    idle_jiffies: Optional[int]
-    iowait_jiffies: Optional[int]
-    irq_jiffies: Optional[int]
-    softirq_jiffies: Optional[int]
-    steal_jiffies: Optional[int]
-    guest_jiffies: Optional[int]
-    guest_nice_jiffies: Optional[int]
-    usage_percent: Optional[float]
+    user_jiffies: int | None
+    nice_jiffies: int | None
+    system_jiffies: int | None
+    idle_jiffies: int | None
+    iowait_jiffies: int | None
+    irq_jiffies: int | None
+    softirq_jiffies: int | None
+    steal_jiffies: int | None
+    guest_jiffies: int | None
+    guest_nice_jiffies: int | None
+    usage_percent: float | None
     num_cpus: int
     source: str
 
@@ -84,7 +84,7 @@ class ProcessRecord:
     starttime_jiffies: int
     num_threads: int
     rss_pages: int
-    cpu_percent: Optional[float]
+    cpu_percent: float | None
 
 
 @dataclass(frozen=True)

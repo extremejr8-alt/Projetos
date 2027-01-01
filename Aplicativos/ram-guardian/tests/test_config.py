@@ -4,7 +4,6 @@ Testes para configuração (config.py).
 
 from __future__ import annotations
 
-from pathlib import Path
 import pytest
 
 from ram_guardian.config import Config, ConfigError, get_config, reset_config
@@ -147,7 +146,7 @@ logging:
     
     def test_path_resolution_relative(self, temp_dir):
         """Caminhos relativos resolvidos corretamente (relativo ao dir do YAML)."""
-        yaml_content = f"""
+        yaml_content = """
 read_only: true
 monitoring:
   interval_seconds: 30

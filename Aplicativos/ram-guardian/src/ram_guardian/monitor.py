@@ -14,15 +14,15 @@ try:
     import fcntl
 except ImportError:  # pragma: no cover - unsupported non-Unix platforms
     fcntl = None
+from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from threading import Event, Lock
-from typing import Iterator, Optional
 
 from .config import get_config
 from .cpu import CPUCollector
-from .logging_config import get_logger, LoggedOperation
-from .memory import MemoryCollector, MemorySample
+from .logging_config import LoggedOperation, get_logger
+from .memory import MemoryCollector
 from .storage import Storage
 
 
@@ -32,7 +32,7 @@ class MonitorStats:
     cycles_completed: int = 0
     cycles_failed: int = 0
     last_cycle_time: float = 0.0
-    last_error: Optional[str] = None
+    last_error: str | None = None
     start_time: float = 0.0
 
 
@@ -106,9 +106,9 @@ def _collection_deadline(seconds: int) -> Iterator[None]:
 class Monitor:
     """Monitor periódico de recursos do sistema."""
     
-    def __init__(self, config=None, storage: Optional[Storage] = None,
-                 memory_collector: Optional[MemoryCollector] = None,
-                 cpu_collector: Optional[CPUCollector] = None):
+    def __init__(self, config=None, storage: Storage | None = None,
+                 memory_collector: MemoryCollector | None = None,
+                 cpu_collector: CPUCollector | None = None):
         self.config = config or get_config()
         self.storage = storage or Storage(self.config)
         self.memory_collector = memory_collector or MemoryCollector(self.config)

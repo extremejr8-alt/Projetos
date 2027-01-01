@@ -1,12 +1,17 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Any, Iterable
+from typing import Any
 
-from .anomaly_detector import Anomaly, AnomalyDetector, AnomalyDetectionResult
+from .anomaly_detector import Anomaly, AnomalyDetector
 from .config import Config, get_config
-from .process_classifier import ProcessClassification, ProcessClassifier, ProcessObservation
+from .process_classifier import (
+    ProcessClassification,
+    ProcessClassifier,
+    ProcessObservation,
+)
 from .read_repository import MemoryRecord, ProcessIdentity, ReadRepository
 
 

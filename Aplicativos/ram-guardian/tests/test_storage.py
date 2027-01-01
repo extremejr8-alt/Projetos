@@ -6,14 +6,17 @@ from __future__ import annotations
 
 import sqlite3
 import time
-from contextlib import contextmanager
-from unittest.mock import patch, MagicMock
 
 import pytest
 
-from ram_guardian.storage import Storage, StorageError, SCHEMA_VERSION
+from ram_guardian.cpu import (
+    CPU_SOURCE_TOP,
+    CPU_SOURCE_UNAVAILABLE,
+    CPUSample,
+    ProcessCPUSample,
+)
 from ram_guardian.memory import MemorySample
-from ram_guardian.cpu import CPUSample, ProcessCPUSample, CPU_SOURCE_TOP, CPU_SOURCE_UNAVAILABLE
+from ram_guardian.storage import SCHEMA_VERSION, Storage, StorageError
 
 
 class TestStorage:

@@ -19,7 +19,6 @@ from ram_guardian.read_repository import (
     SchemaCompatibilityError,
 )
 
-
 SCHEMA = """
 CREATE TABLE schema_info (version INTEGER PRIMARY KEY, applied_at REAL NOT NULL);
 INSERT INTO schema_info VALUES (2, 1.0);

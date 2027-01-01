@@ -7,15 +7,13 @@ from __future__ import annotations
 import logging
 import logging.config
 import logging.handlers
-from pathlib import Path
-from typing import Optional
 
 from .config import get_config
 
 
 def setup_logging(
     config=None,
-    level_override: Optional[str] = None,
+    level_override: str | None = None,
     console_stream: str = "stdout",
 ) -> logging.Logger:
     """

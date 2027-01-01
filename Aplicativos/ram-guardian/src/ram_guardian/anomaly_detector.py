@@ -7,8 +7,9 @@ Recebe amostras fornecidas pelos coletores ou por ReadRepository.
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Any, Iterable
+from typing import Any
 
 ANOMALY_HIGH_MEMORY_USAGE = "high_memory_usage"
 ANOMALY_MEMORY_PRESSURE = "memory_pressure"
@@ -71,7 +72,7 @@ class AnomalyConfig:
                 raise ValueError(f"{name} deve ser > 0")
 
     @classmethod
-    def from_config(cls, config: Any) -> "AnomalyConfig":
+    def from_config(cls, config: Any) -> AnomalyConfig:
         values = config.anomaly_detection
         return cls(**{field: values[field] for field in cls.__dataclass_fields__})
 
@@ -210,7 +211,7 @@ class AnomalyDetector:
         invalid = 0
         for index, item in enumerate(observations, 1):
             try:
-                row = MemoryObservation(int(getattr(item, "id", index)), float(getattr(item, "timestamp")), int(getattr(item, "total_kb")), int(getattr(item, "available_kb")), int(getattr(item, "swap_total_kb")), int(getattr(item, "swap_free_kb")))
+                row = MemoryObservation(int(getattr(item, "id", index)), float(item.timestamp), int(item.total_kb), int(item.available_kb), int(item.swap_total_kb), int(item.swap_free_kb))
                 if not math.isfinite(row.timestamp) or row.total_kb <= 0 or row.available_kb < 0 or row.available_kb > row.total_kb or row.swap_total_kb < 0 or row.swap_free_kb < 0 or row.swap_free_kb > row.swap_total_kb:
                     raise ValueError
             except (AttributeError, TypeError, ValueError, OverflowError):

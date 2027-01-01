@@ -6,12 +6,11 @@ from __future__ import annotations
 
 import logging
 import logging.handlers
-from pathlib import Path
 
 import pytest
 
-from ram_guardian.logging_config import setup_logging, get_logger, LoggedOperation
 from ram_guardian.config import Config
+from ram_guardian.logging_config import LoggedOperation, get_logger, setup_logging
 
 
 class TestLoggingConfig:
@@ -124,7 +123,7 @@ advanced:
             pass
         
         # Verifica logs capturados (via handler memory)
-        pass  # Testado via integração
+        # Testado via integração
     
     def test_logged_operation_failure(self, temp_config):
         """LoggedOperation loga falha."""
@@ -138,7 +137,6 @@ advanced:
             pass
         
         # Verifica log de erro
-        pass
     
     def test_logged_operation_timing(self, temp_config):
         """LoggedOperation mede duração."""
@@ -150,7 +148,6 @@ advanced:
             time.sleep(0.01)
         
         # duration_ms deve estar no log
-        pass
 
 
 class TestLoggingIntegration:

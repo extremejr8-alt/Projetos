@@ -4,11 +4,17 @@ import pytest
 
 from ram_guardian.config import Config, ConfigError
 from ram_guardian.process_classifier import (
-    CLASS_GROWING_MEMORY_USAGE, CLASS_HIGH_MEMORY_USAGE,
-    CLASS_INSUFFICIENT_DATA, CLASS_SIGNIFICANT_MEMORY_SHARE,
-    CLASS_STABLE_MEMORY_USAGE, CLASS_UNCLASSIFIED,
-    ClassificationConfig, ProcessClassifier, ProcessObservation,
+    CLASS_GROWING_MEMORY_USAGE,
+    CLASS_HIGH_MEMORY_USAGE,
+    CLASS_INSUFFICIENT_DATA,
+    CLASS_SIGNIFICANT_MEMORY_SHARE,
+    CLASS_STABLE_MEMORY_USAGE,
+    CLASS_UNCLASSIFIED,
+    ClassificationConfig,
+    ProcessClassifier,
+    ProcessObservation,
 )
+
 
 def obs(i, t, pid, start, pages, name="app"):
     return ProcessObservation(i, float(t), pid, name, start, pages)

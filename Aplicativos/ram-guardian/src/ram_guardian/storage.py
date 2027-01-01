@@ -7,18 +7,16 @@ from __future__ import annotations
 import math
 import sqlite3
 import time
+from collections.abc import Generator
 from contextlib import contextmanager
-from pathlib import Path
-from typing import Generator, Optional
 
 from .config import get_config
+from .cpu import CPU_SOURCE_UNAVAILABLE, CPUSample, ProcessCPUSample
 from .memory import MemorySample
-from .cpu import CPUSample, ProcessCPUSample, CPU_SOURCE_UNAVAILABLE
-
 
 SCHEMA_VERSION = 2
 
-SCHEMA_SQL = f"""
+SCHEMA_SQL = """
 -- Tabela de metadados do schema
 CREATE TABLE IF NOT EXISTS schema_info (
     version INTEGER PRIMARY KEY,
@@ -109,7 +107,6 @@ INSERT INTO process_samples (
 
 class StorageError(Exception):
     """Erro de persistência."""
-    pass
 
 
 class Storage:
@@ -118,7 +115,7 @@ class Storage:
     def __init__(self, config=None):
         self.config = config or get_config()
         self._db_path = self.config.storage_path
-        self._conn: Optional[sqlite3.Connection] = None
+        self._conn: sqlite3.Connection | None = None
         self._init_db()
     
     def _init_db(self) -> None:
@@ -387,7 +384,7 @@ class Storage:
             cols = [d[0] for d in cur.description]
             return [dict(zip(cols, row)) for row in cur.fetchall()]
     
-    def cleanup_old(self, days: Optional[int] = None) -> int:
+    def cleanup_old(self, days: int | None = None) -> int:
         """Remove registros mais antigos que N dias. Retorna count removidos."""
         if days is None:
             days = self.config.max_age_days
@@ -428,7 +425,7 @@ class Storage:
 
 
 # Funções de conveniência
-_storage_instance: Optional[Storage] = None
+_storage_instance: Storage | None = None
 
 
 def get_storage(config=None) -> Storage:

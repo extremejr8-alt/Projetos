@@ -8,9 +8,8 @@ import os
 import re
 import subprocess
 import time
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Optional
 
 CPU_SOURCE_PROC_STAT = "proc_stat"
 CPU_SOURCE_TOP = "top"
@@ -20,26 +19,26 @@ CPU_SOURCES = frozenset({
     CPU_SOURCE_PROC_STAT, CPU_SOURCE_TOP, CPU_SOURCE_UNAVAILABLE, CPU_SOURCE_UNKNOWN,
 })
 
-from .config import get_config, Config
+from .config import Config, get_config
 
 
 @dataclass(frozen=True)
 class CPUSample:
     """Amostra de CPU global."""
     # Tempos acumulados (jiffies/USER_HZ)
-    user: Optional[int]
-    nice: Optional[int]
-    system: Optional[int]
-    idle: Optional[int]
-    iowait: Optional[int]
-    irq: Optional[int]
-    softirq: Optional[int]
-    steal: Optional[int]
-    guest: Optional[int]
-    guest_nice: Optional[int]
+    user: int | None
+    nice: int | None
+    system: int | None
+    idle: int | None
+    iowait: int | None
+    irq: int | None
+    softirq: int | None
+    steal: int | None
+    guest: int | None
+    guest_nice: int | None
     
     # Percentual calculado (0-100+)
-    usage_percent: Optional[float]
+    usage_percent: float | None
     
     # Timestamp Unix
     timestamp: float
@@ -49,7 +48,7 @@ class CPUSample:
 
     # Origem explicita da medicao
     source: str = CPU_SOURCE_UNKNOWN
-    error: Optional[str] = None
+    error: str | None = None
 
     def __post_init__(self) -> None:
         if self.source not in CPU_SOURCES:
@@ -82,7 +81,7 @@ class ProcessCPUSample:
         return self.rss_pages * page_size
     
     # Percentual calculado (relativo a 1 core = 100%)
-    cpu_percent: Optional[float]
+    cpu_percent: float | None
     
     # Timestamp Unix
     timestamp: float
@@ -92,7 +91,7 @@ class ProcessCPUSample:
 class _CPUState:
     """Estado para cálculo de CPU global (delta entre amostras)."""
     def __init__(self):
-        self.last: Optional[CPUSample] = None
+        self.last: CPUSample | None = None
     
     def update(self, sample: CPUSample) -> CPUSample:
         if sample.source != CPU_SOURCE_PROC_STAT:
@@ -411,7 +410,7 @@ class CPUCollector:
         updated.sort(key=lambda s: (s.cpu_percent is None, -(s.cpu_percent or 0)))
         return updated[:self.config.max_processes]
     
-    def _parse_process_stat(self, pid: int, proc_dir: Path) -> Optional[ProcessCPUSample]:
+    def _parse_process_stat(self, pid: int, proc_dir: Path) -> ProcessCPUSample | None:
         """Parseia /proc/<pid>/stat."""
         stat_path = proc_dir / "stat"
         try:

@@ -4,11 +4,11 @@ Testes para coleta de memória (memory.py).
 
 from __future__ import annotations
 
-import pytest
 from unittest.mock import mock_open, patch
 
+import pytest
+
 from ram_guardian.memory import MemoryCollector, MemorySample
-from ram_guardian.config import Config
 
 
 class TestMemoryCollector:
@@ -179,11 +179,10 @@ class TestMemorySample:
 
 def test_collect_memory_convenience(sample_meminfo, test_config):
     """Testa função de conveniência collect_memory."""
-    from ram_guardian.memory import collect_memory
-    from ram_guardian.config import reset_config, get_config
-    
     # Set the config singleton by patching the module
     import ram_guardian.config as config_module
+    from ram_guardian.config import reset_config
+    from ram_guardian.memory import collect_memory
     config_module._config_instance = test_config
     
     try:

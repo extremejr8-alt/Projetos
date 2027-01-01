@@ -6,22 +6,30 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import math
+import os
 import sys
 import time
 from pathlib import Path
 
-from .config import get_config, ConfigError, reset_config
 from .analysis_presenter import render_json, render_terminal
 from .analysis_service import AnalysisService
+from .config import ConfigError, get_config, reset_config
 from .cpu import CPUCollector
-from .logging_config import setup_logging, get_logger, LoggedOperation
-from .memory import MemoryCollector, MemorySample
-from .monitor import Monitor, run_monitor
+from .logging_config import LoggedOperation, get_logger, setup_logging
+from .memory import MemoryCollector
+from .monitor import Monitor
+from .process_management import (
+    AuditLog,
+    DependencyAnalyzer,
+    PolicyEngine,
+    ProcessExecutor,
+    ProcessInventory,
+    ReportWriter,
+    load_policy,
+)
 from .read_repository import ReadRepositoryError
-from .storage import Storage, get_storage, reset_storage
-from .process_management import ProcessInventory, DependencyAnalyzer, PolicyEngine, ProcessExecutor, AuditLog, ReportWriter, load_policy
+from .storage import Storage
 
 
 def create_parser() -> argparse.ArgumentParser:
@@ -254,7 +262,7 @@ def cmd_monitor(args) -> int:
     
     try:
         stats = monitor.run()
-        print(f"\nMonitor encerrado:")
+        print("\nMonitor encerrado:")
         print(f"  Ciclos completados: {stats.cycles_completed}")
         print(f"  Ciclos falharam: {stats.cycles_failed}")
         print(f"  Tempo total: {time.time() - stats.start_time:.1f}s")

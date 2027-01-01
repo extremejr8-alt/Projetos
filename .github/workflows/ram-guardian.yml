@@ -33,7 +33,6 @@ jobs:
         run: PYTHONPATH=src python -m pytest -q
       - name: Check formatting (existing repository baseline)
         run: python -m black --check src tests
-        continue-on-error: true
       - name: Run lint
         run: python -m ruff check src tests
       - name: Compile source and tests

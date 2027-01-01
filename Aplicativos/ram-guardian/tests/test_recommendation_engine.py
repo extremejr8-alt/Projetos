@@ -1,12 +1,15 @@
 from types import SimpleNamespace
 
 from ram_guardian.anomaly_detector import (
-    ANOMALY_GROWING_MEMORY_USAGE, ANOMALY_MEMORY_PRESSURE,
+    ANOMALY_GROWING_MEMORY_USAGE,
+    ANOMALY_MEMORY_PRESSURE,
     Anomaly,
 )
 from ram_guardian.process_classifier import (
-    CLASS_GROWING_MEMORY_USAGE, ProcessIdentityKey,
-    ProcessClassification, ProcessMemoryMetrics,
+    CLASS_GROWING_MEMORY_USAGE,
+    ProcessClassification,
+    ProcessIdentityKey,
+    ProcessMemoryMetrics,
 )
 from ram_guardian.recommendation_engine import RecommendationEngine
 

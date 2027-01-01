@@ -6,12 +6,18 @@ __version__ = "1.1.0"
 __phase__ = "1.1"
 __description__ = "Monitoramento periódico de RAM, CPU e processos com persistência SQLite"
 
-from .config import Config, get_config, ConfigError
+from .config import Config, ConfigError, get_config
+from .cpu import (
+    CPUCollector,
+    CPUSample,
+    ProcessCPUSample,
+    collect_cpu_global,
+    collect_cpu_processes,
+)
+from .logging_config import LoggedOperation, get_logger, setup_logging
 from .memory import MemoryCollector, MemorySample, collect_memory
-from .cpu import CPUCollector, CPUSample, ProcessCPUSample, collect_cpu_global, collect_cpu_processes
-from .storage import Storage, get_storage, StorageError
-from .monitor import Monitor, run_monitor, MonitorStats
-from .logging_config import setup_logging, get_logger, LoggedOperation
+from .monitor import Monitor, MonitorStats, run_monitor
+from .storage import Storage, StorageError, get_storage
 
 __all__ = [
     # Config
@@ -33,9 +39,20 @@ __all__ = [
     "AnalysisResult", "AnalysisService", "render_json", "render_terminal", "to_dict",
 ]
 
-from .process_classifier import (ClassificationConfig, ProcessClassifier, ProcessObservation, ProcessClassification, ProcessMemoryMetrics, ProcessIdentityKey)
-
-from .anomaly_detector import AnomalyConfig, AnomalyDetector, Anomaly, AnomalyDetectionResult, MemoryObservation
-
-from .analysis_service import AnalysisResult, AnalysisService
 from .analysis_presenter import render_json, render_terminal, to_dict
+from .analysis_service import AnalysisResult, AnalysisService
+from .anomaly_detector import (
+    Anomaly,
+    AnomalyConfig,
+    AnomalyDetectionResult,
+    AnomalyDetector,
+    MemoryObservation,
+)
+from .process_classifier import (
+    ClassificationConfig,
+    ProcessClassification,
+    ProcessClassifier,
+    ProcessIdentityKey,
+    ProcessMemoryMetrics,
+    ProcessObservation,
+)

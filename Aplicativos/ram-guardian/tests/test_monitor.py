@@ -6,14 +6,18 @@ from __future__ import annotations
 
 import signal
 import time
-from unittest.mock import MagicMock, patch, call
+from unittest.mock import MagicMock
 
 import pytest
 
 from ram_guardian.config import Config
-from ram_guardian.monitor import CollectionTimeoutError, Monitor, MonitorStats, _collection_deadline
+from ram_guardian.cpu import CPUSample
 from ram_guardian.memory import MemorySample
-from ram_guardian.cpu import CPUSample, ProcessCPUSample
+from ram_guardian.monitor import (
+    CollectionTimeoutError,
+    Monitor,
+    _collection_deadline,
+)
 
 
 class TestMonitor:
@@ -226,7 +230,7 @@ class TestMonitor:
         # Deve ter dormido pelo menos interval (1s no config de teste)
         # Mas com mock de time.sleep, não testamos tempo real
         # Verificamos que sleep foi chamado
-        pass  # Testado via integração
+        # Testado via integração
     
     def test_monitor_no_simultaneous_cycles(self, temp_config):
         """Não executa ciclos simultâneos."""
@@ -321,7 +325,6 @@ class TestMonitor:
 @pytest.fixture
 def temp_config(temp_dir):
     """Configuração para testes com intervalo curto."""
-    from ram_guardian.config import Config
     
     # Cria YAML temporário
     yaml_content = f"""
@@ -422,7 +425,7 @@ def test_collection_deadline_requires_main_thread(temp_config):
 
 
 def test_interprocess_lock_rejects_second_lock_and_releases(tmp_path):
-    from ram_guardian.monitor import _InterProcessLock, MonitorAlreadyRunningError
+    from ram_guardian.monitor import MonitorAlreadyRunningError, _InterProcessLock
     path = tmp_path / "monitor.lock"
     first, second = _InterProcessLock(path), _InterProcessLock(path)
     first.acquire()
@@ -436,9 +439,12 @@ def test_interprocess_lock_rejects_second_lock_and_releases(tmp_path):
 
 
 def test_interprocess_lock_is_released_when_owner_process_dies(tmp_path):
-    import os, subprocess, sys
+    import os
+    import subprocess
+    import sys
     from pathlib import Path
-    from ram_guardian.monitor import _InterProcessLock, MonitorAlreadyRunningError
+
+    from ram_guardian.monitor import MonitorAlreadyRunningError, _InterProcessLock
     path = tmp_path / "monitor.lock"
     src = str(Path(__file__).resolve().parents[1] / "src")
     env = os.environ.copy()

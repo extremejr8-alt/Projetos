@@ -1,5 +1,5 @@
-from argparse import Namespace
 import json
+from argparse import Namespace
 from unittest.mock import MagicMock, patch
 
 from ram_guardian.cpu import CPUSample, ProcessCPUSample
@@ -30,6 +30,7 @@ def test_cli_rss_kb_uses_system_page_size(capsys):
 
 def test_cli_analyze_rejects_zero_hours(capsys):
     from argparse import Namespace
+
     from ram_guardian.main import cmd_analyze
     args = Namespace(hours=0.0, config=None, limit=1000, json=False)
     assert cmd_analyze(args) == 2
@@ -38,6 +39,7 @@ def test_cli_analyze_rejects_zero_hours(capsys):
 
 def test_cli_history_and_top_reject_non_positive_hours(capsys):
     from argparse import Namespace
+
     from ram_guardian.main import cmd_history, cmd_top
     history_args = Namespace(hours=-1.0, limit=10, type="all", config=None)
     top_args = Namespace(hours=0.0, limit=10, config=None)

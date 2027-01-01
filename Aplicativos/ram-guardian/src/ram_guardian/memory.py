@@ -6,7 +6,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
 
 from .config import get_config
 
@@ -25,7 +24,7 @@ class MemorySample:
     
     # Percentuais calculados
     ram_used_percent: float
-    swap_used_percent: Optional[float]
+    swap_used_percent: float | None
     
     # Timestamp Unix (segundos)
     timestamp: float

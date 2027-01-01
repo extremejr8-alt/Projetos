@@ -5,7 +5,6 @@ Carrega e valida guardian.yaml com valores padrão seguros.
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +13,6 @@ import yaml
 
 class ConfigError(Exception):
     """Erro de configuração inválida."""
-    pass
 
 
 class Config:

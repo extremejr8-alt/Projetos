@@ -4,19 +4,24 @@ Testes para coleta de CPU (cpu.py).
 
 from __future__ import annotations
 
-import os
-import time
 import subprocess
-from unittest.mock import patch, MagicMock, mock_open
 from io import StringIO
+from unittest.mock import MagicMock, mock_open, patch
 
 import pytest
 
 from ram_guardian.cpu import (
-    CPUCollector, CPUSample, ProcessCPUSample,
-    _CPUState, _ProcessCPUState,
-    collect_cpu_global, collect_cpu_processes,
-    CPU_SOURCE_PROC_STAT, CPU_SOURCE_TOP, CPU_SOURCE_UNAVAILABLE, CPU_SOURCE_UNKNOWN,
+    CPU_SOURCE_PROC_STAT,
+    CPU_SOURCE_TOP,
+    CPU_SOURCE_UNAVAILABLE,
+    CPU_SOURCE_UNKNOWN,
+    CPUCollector,
+    CPUSample,
+    ProcessCPUSample,
+    _CPUState,
+    _ProcessCPUState,
+    collect_cpu_global,
+    collect_cpu_processes,
 )
 
 
