@@ -35,7 +35,7 @@ python -m compileall -q src tests
 git diff --check
 ```
 
-O CI executa os mesmos testes e verificações em Python 3.11 e 3.13. A instalação do extra `dev` não é necessária para a execução normal do monitor no Android.
+O CI executa os testes e o Ruff em Python 3.11 e 3.13. O Black também é executado, mas sua falha não bloqueia o CI neste momento: a base legada possui 29 arquivos fora do formato padrão e uma reformatação global foi evitada por não fazer parte desta correção. A instalação do extra `dev` não é necessária para a execução normal do monitor no Android.
 
 ## CPU global
 
