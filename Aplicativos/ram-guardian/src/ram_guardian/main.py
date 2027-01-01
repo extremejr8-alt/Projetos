@@ -51,7 +51,7 @@ Exemplos:
     parser.add_argument(
         "--version",
         action="version",
-        version="RAM Guardian 1.1.0 (Phase 1.1)",
+        version="RAM Guardian 1.4.1 (Phase 1.4)",
     )
     
     subparsers = parser.add_subparsers(dest="command", required=True)
