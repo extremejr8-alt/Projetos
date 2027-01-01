@@ -22,6 +22,8 @@ jobs:
         working-directory: Aplicativos/ram-guardian
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
@@ -32,4 +34,4 @@ jobs:
       - name: Compile source and tests
         run: python -m compileall -q src tests
       - name: Check whitespace errors
-        run: git diff --check
+        run: git diff --check HEAD^ HEAD
