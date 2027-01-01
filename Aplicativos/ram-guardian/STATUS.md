@@ -29,3 +29,13 @@ Data: 2027-01-01
 - **Validação pendente no Redmi Note 11:** alterações publicadas, mas ainda não executadas no dispositivo. Não habilitar Termux:Boot nem gerenciamento ativo.
 - collect --json --no-store: auditoria não executou o comando porque o shell falhou ao preparar /tmp; não há evidência de defeito no coletor. Reexecutar usando diretório temporário existente.
 - Concorrência SQLite e soak test continuam pendentes; integridade isolada não comprova concorrência.
+
+
+## Revisão de cobertura temporal e qualidade — 2027-01-01
+- A auditoria no Redmi confirmou 202 testes aprovados na revisão anterior, mas identificou que `history_sufficient` representava somente quantidade mínima de amostras, não cobertura da janela solicitada.
+- A análise agora expõe `observed_span_coverage_percent`, duração solicitada/observada e método de cálculo. A cobertura representa somente o span entre a primeira e a última amostra válida; não comprova continuidade.
+- Cobertura parcial gera limitação explícita no JSON e na apresentação terminal. `history_sufficient` permanece como indicador de quantidade mínima de amostras, preservando a distinção semântica.
+- O teste de regressão usa uma janela solicitada de 3600 segundos com amostras concentradas em 20 segundos e verifica que suficiência por quantidade não mascara a cobertura temporal baixa.
+- O workflow instala o extra `dev` e agora executa `black --check src tests` e `ruff check src tests`.
+- **Validação pendente desta revisão:** executar CI e repetir testes no Redmi Note 11. Os 202 testes da auditoria anterior não validam estas alterações novas.
+- Permanecem pendentes: soak test, concorrência SQLite prolongada, recuperação operacional e validação PRoot se ele fizer parte do ambiente de implantação.
