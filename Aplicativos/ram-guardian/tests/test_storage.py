@@ -382,3 +382,17 @@ def test_v1_cpu_rows_are_preserved_and_marked_unknown(temp_config):
     assert rows[0]["id"] == 7
     assert rows[0]["usage_percent"] == 11.5
     assert rows[0]["source"] == "unknown"
+
+
+@pytest.mark.parametrize("hours", [0, -1, float("nan"), float("inf"), float("-inf")])
+def test_history_queries_reject_invalid_hours(temp_config, hours):
+    storage = Storage(temp_config)
+    with pytest.raises(ValueError, match="hours"):
+        storage.get_memory_history(hours=hours)
+
+
+@pytest.mark.parametrize("limit", [0, -1, 1.5, True])
+def test_history_queries_reject_invalid_limit(temp_config, limit):
+    storage = Storage(temp_config)
+    with pytest.raises(ValueError, match="limit"):
+        storage.get_memory_history(hours=1, limit=limit)

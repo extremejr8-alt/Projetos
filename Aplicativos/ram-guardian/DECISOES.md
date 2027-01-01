@@ -102,3 +102,13 @@ Reclassificação após inventário fresco, bloqueio de varredura parcial e auto
 
 ## 2027-01-01 — Política e identidade do executor
 O YAML de processos protegidos possui contrato próprio (nomes e lista de processos críticos), separado do YAML de autorizações gerenciadas (PID, starttime, nome e ações). Qualquer erro de leitura ou schema inválido bloqueia gerenciamento ativo. PPID visível é evidência observacional, não dependência funcional. Após pidfd_open, a identidade PID/starttime é relida antes do envio do SIGTERM. A resposta diferencia decisão da política do resultado operacional e nunca declara encerramento confirmado apenas porque o sinal foi enviado.
+
+
+## 2027-01-01 — Lock interprocesso do monitor
+Usar fcntl.flock(LOCK_EX | LOCK_NB) sobre arquivo determinístico ao lado do banco SQLite (<database>.monitor.lock). O descritor permanece aberto durante todo o monitor; o kernel libera o lock quando o processo termina, sem depender de PID gravado ou limpeza de arquivo. O arquivo não deve ser removido no encerramento, pois remover o inode pode criar corrida entre instâncias. Em plataformas sem fcntl, falhar de forma explícita e segura.
+
+## 2027-01-01 — Validação de janelas históricas
+Horas de consultas e análise devem ser finitas e estritamente positivas. Limites devem ser inteiros positivos. A validação existe na CLI e na API pública do Storage para impedir que chamadas internas contornem a CLI.
+
+## 2027-01-01 — Configuração única do pytest
+Manter pytest.ini como fonte oficial porque contém pythonpath=src e filterwarnings; remover a seção duplicada tool.pytest.ini_options do pyproject.toml. Isso elimina o warning sem perder as opções efetivamente usadas pelo ambiente Termux.

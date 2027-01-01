@@ -15,3 +15,15 @@
 - SIGTERM único; sem SIGKILL.
 - Resultado signal_sent_unverified não confirma encerramento.
 - Termux:Boot permanece opt-in e não deve ser habilitado antes da validação no dispositivo.
+
+
+## Validação pós-correções — 2027-01-01
+- [ ] Atualizar branch no Redmi e executar suíte completa; conferir novos testes.
+- [ ] Confirmar pytest --trace-config sem warning de configuração duplicada.
+- [ ] Testar lock com dois processos Python independentes no Android/Termux.
+- [ ] Confirmar liberação do lock após SIGTERM/SIGINT e encerramento abrupto.
+- [ ] Confirmar que segunda instância não inicia ciclos nem grava amostras.
+- [ ] Reexecutar collect --json --no-store usando TMPDIR existente, sem modificar SQLite.
+- [ ] Executar soak test monitorado e medir RAM/CPU/log/DB.
+- [ ] Validar concorrência SQLite com dois escritores/leitores em banco temporário.
+- [ ] Não habilitar Termux:Boot nem gerenciamento ativo antes da validação.

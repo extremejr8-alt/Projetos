@@ -4,6 +4,7 @@ Persistência SQLite para métricas do RAM Guardian.
 
 from __future__ import annotations
 
+import math
 import sqlite3
 import time
 from contextlib import contextmanager
@@ -323,9 +324,17 @@ class Storage:
             return mem_id, cpu_id, proc_count
     
     # Consultas de histórico
-    
+
+    @staticmethod
+    def _validate_history_query(hours: float, limit: int) -> None:
+        if isinstance(hours, bool) or not isinstance(hours, (int, float)) or not math.isfinite(hours) or hours <= 0:
+            raise ValueError("hours deve ser um número finito maior que zero")
+        if type(limit) is not int or limit < 1:
+            raise ValueError("limit deve ser um inteiro maior que zero")
+
     def get_memory_history(self, hours: float = 24, limit: int = 1000) -> list[dict]:
         """Retorna histórico de memória das últimas N horas."""
+        self._validate_history_query(hours, limit)
         since = time.time() - (hours * 3600)
         with self._transaction() as cur:
             cur.execute("""
@@ -338,6 +347,7 @@ class Storage:
     
     def get_cpu_global_history(self, hours: float = 24, limit: int = 1000) -> list[dict]:
         """Retorna histórico de CPU global."""
+        self._validate_history_query(hours, limit)
         since = time.time() - (hours * 3600)
         with self._transaction() as cur:
             cur.execute("""
@@ -350,6 +360,7 @@ class Storage:
     
     def get_process_history(self, pid: int, hours: float = 24, limit: int = 1000) -> list[dict]:
         """Retorna histórico de um processo específico."""
+        self._validate_history_query(hours, limit)
         since = time.time() - (hours * 3600)
         with self._transaction() as cur:
             cur.execute("""
@@ -362,6 +373,7 @@ class Storage:
     
     def get_top_processes(self, hours: float = 1, limit: int = 20) -> list[dict]:
         """Retorna processos com maior %CPU médio no período."""
+        self._validate_history_query(hours, limit)
         since = time.time() - (hours * 3600)
         with self._transaction() as cur:
             cur.execute("""

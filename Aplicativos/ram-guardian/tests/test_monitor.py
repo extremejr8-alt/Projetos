@@ -419,3 +419,57 @@ def test_collection_deadline_requires_main_thread(temp_config):
     thread.join()
     assert errors
     assert isinstance(errors[0], (ValueError, RuntimeError))
+
+
+def test_interprocess_lock_rejects_second_lock_and_releases(tmp_path):
+    from ram_guardian.monitor import _InterProcessLock, MonitorAlreadyRunningError
+    path = tmp_path / "monitor.lock"
+    first, second = _InterProcessLock(path), _InterProcessLock(path)
+    first.acquire()
+    try:
+        with pytest.raises(MonitorAlreadyRunningError, match="Outra instância"):
+            second.acquire()
+    finally:
+        first.release()
+    second.acquire()
+    second.release()
+
+
+def test_interprocess_lock_is_released_when_owner_process_dies(tmp_path):
+    import os, subprocess, sys
+    from pathlib import Path
+    from ram_guardian.monitor import _InterProcessLock, MonitorAlreadyRunningError
+    path = tmp_path / "monitor.lock"
+    src = str(Path(__file__).resolve().parents[1] / "src")
+    env = os.environ.copy()
+    env["PYTHONPATH"] = src + os.pathsep + env.get("PYTHONPATH", "")
+    script = ("import sys,time; from pathlib import Path; "
+              "from ram_guardian.monitor import _InterProcessLock; "
+              "lock=_InterProcessLock(Path(sys.argv[1])); lock.acquire(); "
+              "print('LOCKED', flush=True); time.sleep(30)")
+    child = subprocess.Popen([sys.executable, "-c", script, str(path)],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+    try:
+        assert child.stdout is not None
+        assert child.stdout.readline().strip() == "LOCKED"
+        with pytest.raises(MonitorAlreadyRunningError):
+            _InterProcessLock(path).acquire()
+    finally:
+        child.terminate()
+        child.wait(timeout=10)
+    recovered = _InterProcessLock(path)
+    recovered.acquire()
+    recovered.release()
+
+
+def test_monitor_releases_interprocess_lock_after_fatal_exception(temp_config):
+    from ram_guardian.monitor import _InterProcessLock
+    monitor = Monitor(config=temp_config, memory_collector=MagicMock(),
+                      cpu_collector=MagicMock(), storage=MagicMock())
+    monitor._run_loop = MagicMock(side_effect=RuntimeError("fatal test error"))
+    with pytest.raises(RuntimeError, match="fatal test error"):
+        monitor.run()
+    path = temp_config.storage_path.with_name(temp_config.storage_path.name + ".monitor.lock")
+    probe = _InterProcessLock(path)
+    probe.acquire()
+    probe.release()

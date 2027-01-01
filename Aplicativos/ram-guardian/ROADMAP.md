@@ -17,3 +17,12 @@
 
 ## Limites
 Dry-run padrão; apenas SIGTERM; sem SIGKILL. Nenhum processo é encerrado automaticamente. A relação pai-filho é observacional e não prova dependência funcional. Não criar Fase 1.5.
+
+
+## Correções de confiabilidade (dentro da Fase 1.4)
+- [x] Validadores de janelas históricas e limites na CLI/API.
+- [x] Lock interprocesso do monitor via flock.
+- [x] Configuração pytest consolidada em pytest.ini.
+- [ ] Validar lock e concorrência real no Redmi Note 11.
+- [ ] Executar soak test e validar recuperação operacional.
+- [ ] Validar concorrência SQLite em banco temporário.

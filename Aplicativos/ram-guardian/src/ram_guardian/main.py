@@ -244,9 +244,10 @@ def cmd_monitor(args) -> int:
         setup_logging(config, "DEBUG")
     
     # Override interval se fornecido
-    if args.interval:
-        # Cria config modificada
-        import copy
+    if args.interval is not None:
+        if args.interval <= 0:
+            print("Erro: interval deve ser um inteiro maior que zero", file=sys.stderr)
+            return 2
         config._validated["monitoring"]["interval_seconds"] = args.interval
     
     monitor = Monitor(config)
@@ -268,8 +269,8 @@ def cmd_monitor(args) -> int:
 
 def cmd_analyze(args) -> int:
     """Executa análise histórica sem modificar o banco."""
-    if not math.isfinite(args.hours) or args.hours < 0:
-        print("Erro de análise: hours deve ser um número finito >= 0", file=sys.stderr)
+    if not math.isfinite(args.hours) or args.hours <= 0:
+        print("Erro de análise: hours deve ser um número finito maior que zero", file=sys.stderr)
         return 2
     end = time.time()
     start = end - (args.hours * 3600)
@@ -280,6 +281,12 @@ def cmd_analyze(args) -> int:
 
 def cmd_history(args) -> int:
     """Mostra histórico."""
+    if not math.isfinite(args.hours) or args.hours <= 0:
+        print("Erro: hours deve ser um número finito maior que zero", file=sys.stderr)
+        return 2
+    if args.limit <= 0:
+        print("Erro: limit deve ser maior que zero", file=sys.stderr)
+        return 2
     config = get_config(args.config)
     storage = Storage(config)
     
@@ -306,6 +313,12 @@ def cmd_history(args) -> int:
 
 def cmd_top(args) -> int:
     """Mostra top processos."""
+    if not math.isfinite(args.hours) or args.hours <= 0:
+        print("Erro: hours deve ser um número finito maior que zero", file=sys.stderr)
+        return 2
+    if args.limit <= 0:
+        print("Erro: limit deve ser maior que zero", file=sys.stderr)
+        return 2
     config = get_config(args.config)
     storage = Storage(config)
     

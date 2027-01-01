@@ -26,3 +26,22 @@ def test_cli_rss_kb_uses_system_page_size(capsys):
 
     output = json.loads(capsys.readouterr().out)
     assert output["processes"][0]["rss_kb"] == 32
+
+
+def test_cli_analyze_rejects_zero_hours(capsys):
+    from argparse import Namespace
+    from ram_guardian.main import cmd_analyze
+    args = Namespace(hours=0.0, config=None, limit=1000, json=False)
+    assert cmd_analyze(args) == 2
+    assert "hours" in capsys.readouterr().err
+
+
+def test_cli_history_and_top_reject_non_positive_hours(capsys):
+    from argparse import Namespace
+    from ram_guardian.main import cmd_history, cmd_top
+    history_args = Namespace(hours=-1.0, limit=10, type="all", config=None)
+    top_args = Namespace(hours=0.0, limit=10, config=None)
+    assert cmd_history(history_args) == 2
+    assert "hours" in capsys.readouterr().err
+    assert cmd_top(top_args) == 2
+    assert "hours" in capsys.readouterr().err

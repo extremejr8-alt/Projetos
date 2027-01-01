@@ -4,8 +4,16 @@ Loop de monitoramento periódico com tratamento de sinais.
 
 from __future__ import annotations
 
+import errno
+import os
 import signal
 import time
+from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - unsupported non-Unix platforms
+    fcntl = None
 from contextlib import contextmanager
 from dataclasses import dataclass
 from threading import Event, Lock
@@ -30,6 +38,46 @@ class MonitorStats:
 
 class CollectionTimeoutError(TimeoutError):
     """Coleta excedeu o prazo configurado."""
+
+
+class MonitorAlreadyRunningError(RuntimeError):
+    """Outra instância do RAM Guardian já mantém o lock do monitor."""
+
+
+class _InterProcessLock:
+    """Advisory file lock; o kernel libera o lock quando o processo termina."""
+
+    def __init__(self, path: Path):
+        self.path = Path(path)
+        self._fd: int | None = None
+
+    def acquire(self) -> None:
+        if fcntl is None:
+            raise RuntimeError("Lock interprocesso indisponível: fcntl não é suportado neste sistema")
+        if self._fd is not None:
+            raise RuntimeError("Lock interprocesso já adquirido por esta instância")
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(self.path, os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            os.close(fd)
+            if exc.errno in (errno.EACCES, errno.EAGAIN):
+                raise MonitorAlreadyRunningError(
+                    f"Outra instância do monitor já está ativa (lock: {self.path})"
+                ) from exc
+            raise
+        self._fd = fd
+
+    def release(self) -> None:
+        fd, self._fd = self._fd, None
+        if fd is None:
+            return
+        try:
+            if fcntl is not None:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
 
 
 @contextmanager
@@ -103,6 +151,16 @@ class Monitor:
         if not self._run_lock.acquire(blocking=False):
             raise RuntimeError("Monitor já está em execução")
 
+        lock_path = self.config.storage_path.with_name(
+            self.config.storage_path.name + ".monitor.lock"
+        )
+        process_lock = _InterProcessLock(lock_path)
+        try:
+            process_lock.acquire()
+        except BaseException:
+            self._run_lock.release()
+            raise
+
         try:
             if self._running:
                 raise RuntimeError("Monitor já está em execução")
@@ -127,6 +185,7 @@ class Monitor:
 
             return self._stats
         finally:
+            process_lock.release()
             self._run_lock.release()
 
     def _run_loop(self) -> None:
