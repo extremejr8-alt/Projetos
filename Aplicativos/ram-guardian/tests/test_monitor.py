@@ -516,3 +516,66 @@ def test_monitor_releases_interprocess_lock_after_fatal_exception(temp_config):
     probe = _InterProcessLock(path)
     probe.acquire()
     probe.release()
+
+
+def test_monitor_invokes_read_only_process_observer_when_enabled(temp_config):
+    temp_config._validated["process_observation"] = {"enabled": True}
+    observer = MagicMock()
+    observer.observe.return_value = {
+        "scan_status": "complete",
+        "process_count": 4,
+        "inaccessible_count": 0,
+    }
+    memory = MagicMock()
+    memory.collect.return_value = MemorySample(
+        1000, 200, 500, 50, 300, 0, 0, 50.0, None, time.time()
+    )
+    cpu = MagicMock()
+    cpu.collect_all.return_value = (
+        CPUSample(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 50.0, time.time(), 4),
+        [],
+    )
+    storage = MagicMock()
+    monitor = Monitor(
+        config=temp_config,
+        memory_collector=memory,
+        cpu_collector=cpu,
+        storage=storage,
+        process_observer=observer,
+    )
+    storage.save_all.side_effect = lambda *args: monitor.stop()
+
+    stats = monitor.run()
+
+    assert stats.cycles_completed == 1
+    observer.observe.assert_called_once_with()
+
+
+def test_process_observer_failure_does_not_stop_monitor(temp_config):
+    temp_config._validated["process_observation"] = {"enabled": True}
+    observer = MagicMock()
+    observer.observe.side_effect = OSError("simulated /proc restriction")
+    memory = MagicMock()
+    memory.collect.return_value = MemorySample(
+        1000, 200, 500, 50, 300, 0, 0, 50.0, None, time.time()
+    )
+    cpu = MagicMock()
+    cpu.collect_all.return_value = (
+        CPUSample(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 50.0, time.time(), 4),
+        [],
+    )
+    storage = MagicMock()
+    monitor = Monitor(
+        config=temp_config,
+        memory_collector=memory,
+        cpu_collector=cpu,
+        storage=storage,
+        process_observer=observer,
+    )
+    storage.save_all.side_effect = lambda *args: monitor.stop()
+
+    stats = monitor.run()
+
+    assert stats.cycles_completed == 1
+    assert stats.cycles_failed == 0
+    observer.observe.assert_called_once_with()
