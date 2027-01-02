@@ -168,12 +168,12 @@ class TestStorage:
 
         # O teste de rollback real seria complexo de mockar,
         # testamos que erro propaga
-        with pytest.raises(sqlite3.OperationalError), storage._transaction() as cur:
-                cur.execute(
-                    "INSERT INTO schema_info (version, applied_at) VALUES (?, ?)",
-                    (999, time.time()),
-                )
-                raise sqlite3.OperationalError("simulated failure")
+        with pytest.raises(StorageError), storage._transaction() as cur:
+            cur.execute(
+                "INSERT INTO schema_info (version, applied_at) VALUES (?, ?)",
+                (999, time.time()),
+            )
+            raise sqlite3.OperationalError("simulated failure")
 
         # Verifica que dados anteriores ainda existem
         with storage._transaction() as cur:
@@ -350,7 +350,7 @@ class TestStorage:
         storage = Storage(temp_config)
         storage.close()
         # Tentar usar após close deve falhar
-        with pytest.raises(sqlite3.ProgrammingError):
+        with pytest.raises(StorageError, match="Conexão SQLite está fechada"):
             storage.save_memory(
                 MemorySample(1000, 200, 500, 50, 300, 0, 0, 50.0, None, time.time())
             )
