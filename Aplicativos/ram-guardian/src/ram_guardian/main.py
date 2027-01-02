@@ -190,7 +190,7 @@ def cmd_collect(args) -> int:
             memory = memory_collector.collect()
             cpu_global, processes = cpu_collector.collect_all()
     except Exception as e:
-        logger.error(f"Falha na coleta: {e}")
+        logger.exception("Falha na coleta")
         return 1
 
     if not args.no_store:
@@ -295,7 +295,7 @@ def cmd_monitor(args) -> int:
         print("\nInterrompido pelo usuário")
         return 130
     except Exception as e:
-        logger.error(f"Erro fatal no monitor: {e}", exc_info=True)
+        logger.exception("Erro fatal no monitor")
         return 1
 
 
@@ -448,7 +448,7 @@ def _pm(args):
 
 
 def cmd_inventory(args):
-    c, root, inv, rs, ds, p = _pm(args)
+    _, root, _, rs, ds, p = _pm(args)
     rs = [p.classify(r, ds) for r in rs]
     jp, tp = ReportWriter(root / "reports").write(rs, ds, os.uname().nodename)
     print(
@@ -458,7 +458,7 @@ def cmd_inventory(args):
 
 
 def cmd_policy(args):
-    c, root, inv, rs, ds, p = _pm(args)
+    _, _, _, rs, ds, p = _pm(args)
     for r in rs:
         if args.pid is None or r.identity.pid == args.pid:
             print(json.dumps(p.decide(p.classify(r, ds)), sort_keys=True))
@@ -466,7 +466,7 @@ def cmd_policy(args):
 
 
 def cmd_terminate(args):
-    c, root, inv, rs, ds, p = _pm(args)
+    _, root, inv, rs, ds, p = _pm(args)
     r = next((x for x in rs if x.identity.pid == args.pid), None)
     if not r:
         return 1
@@ -536,7 +536,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     except Exception as e:
         logger = get_logger("cli")
-        logger.error(f"Erro não tratado: {e}", exc_info=True)
+        logger.exception("Erro não tratado")
         return 1
 
 
