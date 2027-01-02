@@ -13,6 +13,10 @@ monitoring:
   # Incluir threads de processos
   include_threads: false
 
+# Inventário observacional de /proc; não encerra nem altera processos.
+process_observation:
+  enabled: true
+
 storage:
   # Caminho do banco SQLite (relativo ao diretório deste arquivo ou absoluto)
   path: "data/ram_guardian.db"
