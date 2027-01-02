@@ -78,7 +78,7 @@ class TestMonitor:
         def memory_collect():
             call_count[0] += 1
             if call_count[0] == 2:
-                raise Exception("Falha simulada")
+                raise RuntimeError("Falha simulada")
             return MemorySample(1000, 200, 500, 50, 300, 0, 0, 50.0, None, time.time())
 
         mock_memory = MagicMock()
@@ -132,7 +132,7 @@ class TestMonitor:
         def storage_save_all(*args, **kwargs):
             save_call[0] += 1
             if save_call[0] == 2:
-                raise Exception("DB locked")
+                raise RuntimeError("DB locked")
 
         mock_storage = MagicMock()
         mock_storage.save_all.side_effect = storage_save_all
@@ -237,7 +237,6 @@ class TestMonitor:
 
         monitor.run()
 
-        elapsed = time.time() - start
         # Deve ter dormido pelo menos interval (1s no config de teste)
         # Mas com mock de time.sleep, não testamos tempo real
         # Verificamos que sleep foi chamado
@@ -436,7 +435,7 @@ def test_collection_deadline_requires_main_thread(temp_config):
         try:
             with _collection_deadline(1):
                 pass
-        except Exception as exc:
+        except (CollectionTimeoutError, ValueError) as exc:
             errors.append(exc)
 
     thread = threading.Thread(target=run)
