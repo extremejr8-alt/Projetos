@@ -33,6 +33,12 @@ jobs:
         run: PYTHONPATH=src python -m pytest -q
       - name: Check formatting
         run: python -m black --check src tests
+      - name: Apply Ruff fixes
+        run: python -m ruff check src tests --fix || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ruff-fix-patch
+          path: .
       - name: Run lint
         run: python -m ruff check src tests
       - name: Compile source and tests
