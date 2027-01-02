@@ -27,6 +27,7 @@ class Config:
             "max_processes": 50,
             "include_threads": False,
         },
+        "process_observation": {"enabled": False},
         "storage": {
             "path": "data/ram_guardian.db",
             "max_age_days": 30,
@@ -85,6 +86,7 @@ class Config:
     # Validações de tipo e range
     VALIDATORS = {
         "monitoring.interval_seconds": (int, lambda v: v >= 1, "deve ser >= 1"),
+        "process_observation.enabled": (bool, lambda v: True, "deve ser booleano"),
         "monitoring.max_processes": (int, lambda v: v >= 1, "deve ser >= 1"),
         "storage.max_age_days": (int, lambda v: v >= 0, "deve ser >= 0"),
         "storage.connection_timeout": (int, lambda v: v >= 1, "deve ser >= 1"),
