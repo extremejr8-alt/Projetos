@@ -8,6 +8,12 @@
 - [ ] Fase 1.4: gerenciamento semiautônomo Modelo B — correções de segurança publicadas; validação final no Redmi pendente.
 
 ## Critérios restantes da Fase 1.4
+
+- [x] Integrar inventário observacional ao ciclo do monitor, com snapshot limitado e substituição atômica.
+- [x] Isolar falhas de observação para não interromper a coleta principal.
+- [ ] Validar integração, permissões /proc e consumo no Redmi Note 11.
+- [ ] Executar observação prolongada e confirmar estabilidade do snapshot.
+
 - [ ] Executar suíte completa no Redmi Note 11 ARM64.
 - [ ] Confirmar compilação e diff limpo.
 - [ ] Validar schema de políticas protegidas e gerenciadas, inclusive arquivos inválidos.
