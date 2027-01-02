@@ -218,7 +218,7 @@ class Monitor:
             except Exception as e:
                 self._stats.cycles_failed += 1
                 self._stats.last_error = str(e)
-                self.logger.error(f"Falha no ciclo de coleta: {e}", exc_info=True)
+                self.logger.exception("Falha no ciclo de coleta")
                 # Fail-soft: continua o loop
 
             # Calcula tempo para próximo ciclo
