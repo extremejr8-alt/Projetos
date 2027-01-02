@@ -111,6 +111,11 @@ Usar fcntl.flock(LOCK_EX | LOCK_NB) sobre arquivo determinístico ao lado do ban
 Horas de consultas e análise devem ser finitas e estritamente positivas. Limites devem ser inteiros positivos. A validação existe na CLI e na API pública do Storage para impedir que chamadas internas contornem a CLI.
 
 ## 2027-01-01 — Configuração única do pytest
+
+## 2027-01-02 — Inventário contínuo sem crescimento de relatórios
+
+Integrar a observação de processos ao ciclo já existente do monitor, sem criar daemon paralelo. A observação é opt-in pela chave `process_observation.enabled`; o guardian.yaml de produção a habilita, enquanto o default geral permanece desabilitado para preservar ambientes de teste e integrações que não solicitaram inventário. Cada ciclo substitui atomicamente um único snapshot `process_inventory_latest.json`, evitando um arquivo por ciclo. Falhas do inventário não derrubam coleta de RAM/CPU. Esta integração é estritamente observacional; não envia sinais nem altera processos.
+
 Manter pytest.ini como fonte oficial porque contém pythonpath=src e filterwarnings; remover a seção duplicada tool.pytest.ini_options do pyproject.toml. Isso elimina o warning sem perder as opções efetivamente usadas pelo ambiente Termux.
 
 
