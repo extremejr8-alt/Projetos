@@ -162,17 +162,13 @@ class TestStorage:
 
         memory = MemorySample(1000, 200, 500, 50, 300, 0, 0, 50.0, None, time.time())
         cpu = CPUSample(1000, 0, 500, 8000, 100, 10, 5, 0, 0, 0, 20.0, time.time(), 4)
-        processes = [
-            ProcessCPUSample(1234, "p", 100, 50, 0, 0, 1000, 4, 1000, 10.0, time.time())
-        ]
 
         # Insere primeiro com sucesso
         storage.save_all(memory, cpu, [])
 
         # O teste de rollback real seria complexo de mockar,
         # testamos que erro propaga
-        with pytest.raises(Exception):
-            with storage._transaction() as cur:
+        with pytest.raises(sqlite3.OperationalError), storage._transaction() as cur:
                 cur.execute(
                     "INSERT INTO schema_info (version, applied_at) VALUES (?, ?)",
                     (999, time.time()),
@@ -354,7 +350,7 @@ class TestStorage:
         storage = Storage(temp_config)
         storage.close()
         # Tentar usar após close deve falhar
-        with pytest.raises(Exception):
+        with pytest.raises(sqlite3.ProgrammingError):
             storage.save_memory(
                 MemorySample(1000, 200, 500, 50, 300, 0, 0, 50.0, None, time.time())
             )
