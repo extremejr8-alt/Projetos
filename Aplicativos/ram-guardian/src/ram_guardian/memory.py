@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import ClassVar
 
 from .config import get_config
 
@@ -37,7 +38,7 @@ class MemoryCollector:
     MEMINFO_PATH = Path("/proc/meminfo")
 
     # Mapeamento de campos do /proc/meminfo para atributos
-    FIELD_MAP = {
+    FIELD_MAP: ClassVar[dict[str, str]] = {
         "MemTotal": "total_kb",
         "MemFree": "free_kb",
         "MemAvailable": "available_kb",
