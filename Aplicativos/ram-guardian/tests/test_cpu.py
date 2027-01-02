@@ -167,11 +167,13 @@ class TestCPUCollectorGlobal:
     def test_unexpected_stat_value_error_is_not_availability_fallback(
         self, test_config
     ):
-        with patch.object(
-            CPUCollector, "_parse_stat", side_effect=ValueError("bad format")
+        with (
+            patch.object(
+                CPUCollector, "_parse_stat", side_effect=ValueError("bad format")
+            ),
+            pytest.raises(ValueError, match="bad format"),
         ):
-            with pytest.raises(ValueError, match="bad format"):
-                CPUCollector(test_config).collect_global()
+            CPUCollector(test_config).collect_global()
 
     def test_collect_invalid_format(self, test_config):
         """Formato inválido em /proc/stat."""
@@ -181,9 +183,11 @@ class TestCPUCollectorGlobal:
                 collector.collect_global()
 
     def test_collect_invalid_counter_is_not_replaced_by_zero(self, test_config):
-        with patch("builtins.open", mock_open(read_data="cpu nope 1 2 3 4 5 6\n")):
-            with pytest.raises(ValueError, match="Valor inválido"):
-                CPUCollector(test_config).collect_global()
+        with (
+            patch("builtins.open", mock_open(read_data="cpu nope 1 2 3 4 5 6\n")),
+            pytest.raises(ValueError, match="Valor inválido"),
+        ):
+            CPUCollector(test_config).collect_global()
 
 
 class TestCPUCollectorProcess:
@@ -215,11 +219,13 @@ class TestCPUCollectorProcess:
                 return stat_file
             return mock_open().return_value
 
-        with patch("pathlib.Path.iterdir", return_value=[proc_dir]):
-            with patch("builtins.open", side_effect=mock_open_func):
-                with patch("os.sysconf", return_value=100):
-                    collector = CPUCollector(test_config)
-                    samples = collector.collect_processes()
+        with (
+            patch("pathlib.Path.iterdir", return_value=[proc_dir]),
+            patch("builtins.open", side_effect=mock_open_func),
+            patch("os.sysconf", return_value=100),
+        ):
+            collector = CPUCollector(test_config)
+            samples = collector.collect_processes()
 
         assert len(samples) == 1
         s = samples[0]
@@ -256,13 +262,15 @@ class TestCPUCollectorProcess:
                 return StringIO(file_contents[call_count[0] - 1])
             return mock_open().return_value
 
-        with patch("pathlib.Path.iterdir", return_value=[proc_dir]):
-            with patch("builtins.open", side_effect=mock_open_func):
-                with patch("os.sysconf", return_value=100):
-                    with patch("time.time", side_effect=[1000.0, 1001.0]):
-                        collector = CPUCollector(test_config)
-                        samples1 = collector.collect_processes()
-                        samples2 = collector.collect_processes()
+        with (
+            patch("pathlib.Path.iterdir", return_value=[proc_dir]),
+            patch("builtins.open", side_effect=mock_open_func),
+            patch("os.sysconf", return_value=100),
+            patch("time.time", side_effect=[1000.0, 1001.0]),
+        ):
+            collector = CPUCollector(test_config)
+            samples1 = collector.collect_processes()
+            samples2 = collector.collect_processes()
 
         assert len(samples1) == 1
         assert samples1[0].cpu_percent is None
@@ -325,9 +333,11 @@ class TestCPUCollectorProcess:
                     collector.collect_processes()
 
         # Agora sem processos
-        with patch("pathlib.Path.iterdir", return_value=[]):
-            with patch("os.sysconf", return_value=100):
-                samples = collector.collect_processes()
+        with (
+            patch("pathlib.Path.iterdir", return_value=[]),
+            patch("os.sysconf", return_value=100),
+        ):
+            samples = collector.collect_processes()
 
         assert samples == []
         assert len(collector._process_state.last) == 0
@@ -352,10 +362,12 @@ class TestCPUCollectorProcess:
         stat_path = "/proc/1234/stat"
         proc_dir.__truediv__ = lambda self, x: stat_path if x == "stat" else MagicMock()
 
-        with patch("pathlib.Path.iterdir", return_value=[proc_dir]):
-            with patch("builtins.open", side_effect=PermissionError("denied")):
-                collector = CPUCollector(test_config)
-                samples = collector.collect_processes()
+        with (
+            patch("pathlib.Path.iterdir", return_value=[proc_dir]),
+            patch("builtins.open", side_effect=PermissionError("denied")),
+        ):
+            collector = CPUCollector(test_config)
+            samples = collector.collect_processes()
 
         assert samples == []
 
@@ -393,9 +405,11 @@ class TestConvenienceFunctions:
     """Testes das funções de conveniência."""
 
     def test_collect_cpu_global(self, sample_stat, test_config):
-        with patch("builtins.open", mock_open(read_data=sample_stat)):
-            with patch("os.sched_getaffinity", return_value={0}):
-                sample = collect_cpu_global(test_config)
+        with (
+            patch("builtins.open", mock_open(read_data=sample_stat)),
+            patch("os.sched_getaffinity", return_value={0}),
+        ):
+            sample = collect_cpu_global(test_config)
         assert isinstance(sample, CPUSample)
 
     def test_collect_cpu_processes(self, sample_pid_stat, test_config):
@@ -412,10 +426,12 @@ class TestConvenienceFunctions:
                 return stat_file
             return mock_open().return_value
 
-        with patch("pathlib.Path.iterdir", return_value=[proc_dir]):
-            with patch("builtins.open", side_effect=mock_open_func):
-                with patch("os.sysconf", return_value=100):
-                    samples = collect_cpu_processes(test_config)
+        with (
+            patch("pathlib.Path.iterdir", return_value=[proc_dir]),
+            patch("builtins.open", side_effect=mock_open_func),
+            patch("os.sysconf", return_value=100),
+        ):
+            samples = collect_cpu_processes(test_config)
         assert len(samples) == 1
 
 
@@ -438,9 +454,11 @@ def sample_pid_stat():
     ],
 )
 def test_top_failure_is_explicitly_unavailable(test_config, side_effect):
-    with patch("builtins.open", side_effect=PermissionError("denied")):
-        with patch("subprocess.run", side_effect=side_effect):
-            sample = CPUCollector(test_config).collect_global()
+    with (
+        patch("builtins.open", side_effect=PermissionError("denied")),
+        patch("subprocess.run", side_effect=side_effect),
+    ):
+        sample = CPUCollector(test_config).collect_global()
     assert sample.source == CPU_SOURCE_UNAVAILABLE
     assert sample.usage_percent is None
     assert all(
@@ -462,9 +480,11 @@ def test_top_failure_is_explicitly_unavailable(test_config, side_effect):
 
 @pytest.mark.parametrize("output", ["", "not top output", "800%cpu bad"])
 def test_invalid_top_output_is_unavailable(test_config, output):
-    with patch("builtins.open", side_effect=PermissionError("denied")):
-        with patch("subprocess.run", return_value=MagicMock(stdout=output)):
-            sample = CPUCollector(test_config).collect_global()
+    with (
+        patch("builtins.open", side_effect=PermissionError("denied")),
+        patch("subprocess.run", return_value=MagicMock(stdout=output)),
+    ):
+        sample = CPUCollector(test_config).collect_global()
     assert sample.source == CPU_SOURCE_UNAVAILABLE
     assert sample.usage_percent is None
 
@@ -528,10 +548,12 @@ def test_collect_processes_assigns_one_snapshot_timestamp(test_config):
         ProcessCPUSample(101, "one", 1, 1, 0, 0, 100, 1, 1000, None, 10.0),
         ProcessCPUSample(202, "two", 1, 1, 0, 0, 200, 1, 3000, None, 11.0),
     ]
-    with patch("pathlib.Path.iterdir", return_value=[first, second]):
-        with patch.object(CPUCollector, "_parse_process_stat", side_effect=samples):
-            collector = CPUCollector(test_config)
-            observed = collector.collect_processes()
+    with (
+        patch("pathlib.Path.iterdir", return_value=[first, second]),
+        patch.object(CPUCollector, "_parse_process_stat", side_effect=samples),
+    ):
+        collector = CPUCollector(test_config)
+        observed = collector.collect_processes()
 
     assert len(observed) == 2
     assert observed[0].timestamp == observed[1].timestamp
