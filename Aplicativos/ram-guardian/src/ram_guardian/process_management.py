@@ -377,7 +377,7 @@ def load_policy(path, default, policy_type="managed"):
             raise ValueError("invalid policy schema_version")
         items = value.get("processes", [])
         if not isinstance(items, list):
-            raise ValueError("processes must be a list")
+            raise TypeError("processes must be a list")
         if policy_type == "protected":
             if any(not isinstance(item, str) or not item.strip() for item in items):
                 raise ValueError("protected processes must be non-empty names")
