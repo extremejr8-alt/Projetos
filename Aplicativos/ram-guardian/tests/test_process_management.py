@@ -1,4 +1,5 @@
 import json
+from typing import ClassVar
 
 from ram_guardian.process_management import *
 
@@ -142,7 +143,7 @@ def test_partial_inventory_blocks_executor(tmp_path):
 
     class I:
         scan_status = "partial"
-        scan_errors = ["permission"]
+        scan_errors: ClassVar[list[str]] = ["permission"]
 
         def scan(self):
             return [r]
@@ -190,7 +191,7 @@ def test_execution_failure_is_not_reported_as_allow(tmp_path, monkeypatch):
 
     class Inventory:
         scan_status = "complete"
-        scan_errors = []
+        scan_errors: ClassVar[list[str]] = []
         scan_races = 0
         proc_base = tmp_path
 
