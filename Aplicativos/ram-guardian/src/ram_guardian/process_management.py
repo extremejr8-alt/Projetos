@@ -456,3 +456,59 @@ class ReportWriter:
             encoding="utf8",
         )
         return jp, tp
+
+
+class ProcessObserver:
+    """Continuous, read-only process inventory with one bounded latest snapshot."""
+
+    def __init__(self, config_dir, proc_base=Path("/proc")):
+        self.config_dir = Path(config_dir)
+        self.inventory = ProcessInventory(proc_base)
+        protected = load_policy(
+            self.config_dir / "protected_processes.yaml",
+            {},
+            policy_type="protected",
+        )
+        managed = load_policy(
+            self.config_dir / "managed_processes.yaml",
+            {},
+            policy_type="managed",
+        )
+        self.policy = PolicyEngine(protected, managed)
+        self.report_path = self.config_dir / "reports" / "process_inventory_latest.json"
+
+    def observe(self):
+        """Scan and atomically replace the latest snapshot; never takes process action."""
+        records = self.inventory.scan()
+        dependencies = DependencyAnalyzer().analyze(records)
+        for record in records:
+            self.policy.classify(record, dependencies)
+
+        payload = {
+            "timestamp": time.time(),
+            "scan_status": self.inventory.scan_status,
+            "scan_errors": list(self.inventory.scan_errors),
+            "scan_races": self.inventory.scan_races,
+            "process_count": len(records),
+            "inaccessible_count": sum(not item.accessible for item in records),
+            "categories": {
+                category: sum(item.category == category for item in records)
+                for category in sorted({item.category for item in records})
+            },
+            "processes": [item.to_dict() for item in records],
+            "dependencies": [asdict(item) for item in dependencies],
+            "execution_enabled": False,
+            "actions_taken": [],
+            "limitations": [
+                "Android SELinux and /proc visibility may hide process details",
+                "parent-child relationships are observational, not functional proof",
+                "this observer never sends signals or changes process state",
+            ],
+        }
+        self.report_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self.report_path.with_name(self.report_path.name + ".tmp")
+        temporary.write_text(
+            json.dumps(payload, indent=2, sort_keys=True), encoding="utf8"
+        )
+        os.replace(temporary, self.report_path)
+        return payload
