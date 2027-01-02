@@ -2,6 +2,14 @@
 Data: 2027-01-01
 
 ## Estado verificado no GitHub
+
+## Integração observacional contínua — 2027-01-02
+- Implementado `ProcessObserver`: inventário e classificação de processos em cada ciclo do monitor quando explicitamente habilitado.
+- Snapshot atual gravado atomicamente em `config/reports/process_inventory_latest.json`; o arquivo é substituído em vez de gerar relatórios ilimitados.
+- Falhas de observação são fail-soft e não interrompem a coleta de RAM/CPU.
+- Nenhuma ação de gerenciamento é executada; SIGTERM continua fora do loop de monitoramento.
+- **Validação pendente:** CI e execução da suíte completa no Redmi após atualizar a branch. Não considerar a integração validada em dispositivo ainda.
+
 - Fase 1.4 permanece em correção de segurança e implantação observacional.
 - Foram corrigidos: schema distinto para políticas protegidas/gerenciadas, bloqueio fail-closed quando qualquer política é inválida, distinção entre PPID observacional e dependência funcional, revalidação da identidade após pidfd_open, resultado de execução separado da decisão de política e contabilização de corridas durante inventário.
 - A execução ativa continua desabilitada por padrão. Não habilitar Termux:Boot nem autorizar SIGTERM em produção até validar a revisão no Redmi Note 11.
