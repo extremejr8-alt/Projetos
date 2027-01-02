@@ -225,6 +225,9 @@ class Storage:
         attempts = self.config.db_retry_attempts
         backoff = self.config.db_retry_backoff
 
+        if self._conn is None:
+            raise StorageError("Conexão SQLite está fechada.")
+
         for attempt in range(attempts + 1):
             try:
                 cur = self._conn.cursor()
@@ -235,12 +238,14 @@ class Storage:
                 if "locked" in str(e).lower() and attempt < attempts:
                     time.sleep(backoff * (attempt + 1))
                     continue
-                self._conn.rollback()
+                if self._conn is not None:
+                    self._conn.rollback()
                 raise StorageError(
                     f"Falha na transação após {attempts} tentativas: {e}"
                 ) from e
             except Exception:
-                self._conn.rollback()
+                if self._conn is not None:
+                    self._conn.rollback()
                 raise
 
     def save_memory(self, sample: MemorySample) -> int:
