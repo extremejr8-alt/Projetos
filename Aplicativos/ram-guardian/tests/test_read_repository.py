@@ -148,8 +148,9 @@ def test_limits_empty_results_and_process_identity(tmp_path):
 def test_invalid_query_parameters_are_rejected(tmp_path, start, end, limit):
     db = tmp_path / "history.db"
     make_db(db)
-    with ReadRepository(make_config(tmp_path, db)) as repo, pytest.raises(
-        ValueError
+    with (
+        ReadRepository(make_config(tmp_path, db)) as repo,
+        pytest.raises(ValueError),
     ):
         repo.get_memory_samples(start, end, limit)
 
