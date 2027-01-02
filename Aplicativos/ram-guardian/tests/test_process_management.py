@@ -304,3 +304,34 @@ def test_inventory_marks_vanished_process_as_partial(tmp_path, monkeypatch):
     assert inventory.scan() == []
     assert inventory.scan_status == "partial"
     assert inventory.scan_races == 1
+
+
+def test_process_observer_writes_bounded_latest_snapshot(tmp_path):
+    (tmp_path / "protected_processes.yaml").write_text(
+        "schema_version: 1\nprocesses: []\nsystem_critical: [init]\n",
+        encoding="utf8",
+    )
+    (tmp_path / "managed_processes.yaml").write_text(
+        "schema_version: 1\nprocesses: []\n", encoding="utf8"
+    )
+    proc = tmp_path / "proc"
+    proc.mkdir()
+    item = proc / "123"
+    item.mkdir()
+    fields = [
+        "S", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1",
+        "3", "4", "0", "0", "1", "0", "1", "0", "20", "100", "2",
+    ]
+    (item / "stat").write_text("123 (worker) " + " ".join(fields), encoding="utf8")
+
+    observer = ProcessObserver(tmp_path, proc_base=proc)
+    first = observer.observe()
+    second = observer.observe()
+
+    assert first["scan_status"] == "complete"
+    assert second["process_count"] == 1
+    assert second["execution_enabled"] is False
+    assert second["actions_taken"] == []
+    assert observer.report_path.exists()
+    assert json.loads(observer.report_path.read_text())["process_count"] == 1
+    assert list(observer.report_path.parent.iterdir()) == [observer.report_path]
