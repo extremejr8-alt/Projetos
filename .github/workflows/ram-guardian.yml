@@ -36,7 +36,7 @@ jobs:
       - name: Generate Ruff patch
         run: |
           python -m ruff check src tests --fix || true
-          git diff --binary -- src tests | base64 -w0
+          git diff --binary -- src tests | base64 -w0 | fold -w 4000 | awk "{print \"RUFFPATCH:\" NR \" \" \"$0}"
       - name: Run lint
         run: python -m ruff check src tests
       - name: Compile source and tests
