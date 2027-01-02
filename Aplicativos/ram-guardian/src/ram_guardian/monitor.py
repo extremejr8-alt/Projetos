@@ -23,6 +23,7 @@ from .config import get_config
 from .cpu import CPUCollector
 from .logging_config import LoggedOperation, get_logger
 from .memory import MemoryCollector
+from .process_management import ProcessObserver
 from .storage import Storage
 
 
@@ -115,11 +116,13 @@ class Monitor:
         storage: Storage | None = None,
         memory_collector: MemoryCollector | None = None,
         cpu_collector: CPUCollector | None = None,
+        process_observer: ProcessObserver | None = None,
     ):
         self.config = config or get_config()
         self.storage = storage or Storage(self.config)
         self.memory_collector = memory_collector or MemoryCollector(self.config)
         self.cpu_collector = cpu_collector or CPUCollector(self.config)
+        self.process_observer = process_observer
         self.logger = get_logger("monitor")
 
         self._stop_event = Event()
@@ -247,6 +250,23 @@ class Monitor:
 
         # Persiste tudo em transação única
         self.storage.save_all(memory, cpu_global, processes)
+
+        # Process inventory is observational and fail-soft: a /proc restriction
+        # must not stop memory/CPU collection or the monitor loop.
+        if self.process_observer is None:
+            self.process_observer = ProcessObserver(self.config._config_path.parent)
+        try:
+            snapshot = self.process_observer.observe()
+            self.logger.info(
+                "Inventário de processos atualizado",
+                extra={
+                    "scan_status": snapshot["scan_status"],
+                    "process_count": snapshot["process_count"],
+                    "inaccessible_count": snapshot["inaccessible_count"],
+                },
+            )
+        except Exception:
+            self.logger.exception("Falha na observação de processos")
 
     def stop(self) -> None:
         """Solicita encerramento do loop (thread-safe)."""
