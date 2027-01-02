@@ -102,6 +102,13 @@ O motor não acessa SQLite, não executa comandos, não encerra processos, não 
 
 
 ## Fase 1.4 — estado atual
+
+## Observação contínua de processos integrada ao monitor
+
+Quando `process_observation.enabled: true` em `guardian.yaml`, cada ciclo do monitor executa um inventário observacional de `/proc`, classifica os processos usando as políticas protegida/gerenciada e substitui atomicamente `config/reports/process_inventory_latest.json`. O arquivo é um snapshot único e limitado: não cria um relatório novo a cada ciclo. O status da varredura, erros, corridas, contagens, categorias, identidades e limitações ficam explícitos.
+
+A observação não envia sinais, não encerra processos, não altera prioridades e não modifica serviços. Falha de leitura de `/proc` é registrada e não interrompe a coleta de RAM/CPU nem o ciclo do monitor. Em configurações de teste ou ambientes que não habilitam a chave, a observação permanece desativada. A visibilidade de processos no Android depende de SELinux/hidepid e das permissões do UID Termux.
+
 Implementação publicada: inventário `/proc`, identidade `(pid, starttime_jiffies)`, classificação conservadora, schemas separados para políticas protegidas e gerenciadas, bloqueio fail-closed, revalidação após `pidfd_open`, auditoria e executor SIGTERM dry-run. A validação da revisão atual no Redmi ainda está pendente. Android/SELinux pode ocultar dados; ausência de evidência bloqueia ação.
 Validação da revisão atual no Redmi ainda pendente; não considerar o gerenciamento ativo aprovado.
 
