@@ -237,7 +237,7 @@ def test_pidfd_identity_is_revalidated_after_open(tmp_path, monkeypatch):
 
     class Inventory:
         scan_status = "complete"
-        scan_errors = []
+        scan_errors: ClassVar[list[str]] = []
         scan_races = 0
         proc_base = tmp_path
 
