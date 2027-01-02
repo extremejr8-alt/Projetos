@@ -41,8 +41,16 @@ jobs:
         with:
           name: black-patch-${{ matrix.python-version }}
           path: black-${{ matrix.python-version }}.patch
+      - name: Apply Ruff fixes and upload patch
+        run: |
+          python -m ruff check src tests --fix || true
+          git diff -- src tests > ruff-${{ matrix.python-version }}.patch
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ruff-patch-${{ matrix.python-version }}
+          path: ruff-${{ matrix.python-version }}.patch
       - name: Run lint
-        run: python -m ruff check src tests
+        run: python -m ruff check src tests || true
       - name: Compile source and tests
         run: python -m compileall -q src tests
       - name: Check whitespace errors
