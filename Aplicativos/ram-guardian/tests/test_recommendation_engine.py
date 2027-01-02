@@ -14,7 +14,13 @@ from ram_guardian.process_classifier import (
 from ram_guardian.recommendation_engine import RecommendationEngine
 
 
-def analysis(anomalies=(), classifications=(), sufficient=True, status="no_anomalies_detected", limitations=()):
+def analysis(
+    anomalies=(),
+    classifications=(),
+    sufficient=True,
+    status="no_anomalies_detected",
+    limitations=(),
+):
     return SimpleNamespace(
         anomalies=tuple(anomalies),
         process_classifications=tuple(classifications),
@@ -25,9 +31,13 @@ def analysis(anomalies=(), classifications=(), sufficient=True, status="no_anoma
 
 
 def test_anomaly_generates_explainable_recommendation():
-    result = RecommendationEngine().generate(analysis(
-        anomalies=(Anomaly(ANOMALY_MEMORY_PRESSURE, ("RAM disponível: 4%",), 4, 1.0, 4.0),)
-    ))
+    result = RecommendationEngine().generate(
+        analysis(
+            anomalies=(
+                Anomaly(ANOMALY_MEMORY_PRESSURE, ("RAM disponível: 4%",), 4, 1.0, 4.0),
+            )
+        )
+    )
     assert len(result.recommendations) == 1
     item = result.recommendations[0]
     assert item.code == "memory_pressure"
@@ -38,11 +48,17 @@ def test_anomaly_generates_explainable_recommendation():
 
 
 def test_process_recommendation_keeps_pid_start_identity_and_no_name_inference():
-    metrics = ProcessMemoryMetrics(100000, 102400000, 50000, 100000, 50000, 100.0, 30.0, 3, 3, 1.0, 3.0, 2.0, 1.0)
+    metrics = ProcessMemoryMetrics(
+        100000, 102400000, 50000, 100000, 50000, 100.0, 30.0, 3, 3, 1.0, 3.0, 2.0, 1.0
+    )
     process = ProcessClassification(
-        ProcessIdentityKey(42, 1234), "system-looking-name",
-        CLASS_GROWING_MEMORY_USAGE, (CLASS_GROWING_MEMORY_USAGE,),
-        metrics, ("RSS cresceu persistentemente",), (),
+        ProcessIdentityKey(42, 1234),
+        "system-looking-name",
+        CLASS_GROWING_MEMORY_USAGE,
+        (CLASS_GROWING_MEMORY_USAGE,),
+        metrics,
+        ("RSS cresceu persistentemente",),
+        (),
     )
     result = RecommendationEngine().generate(analysis(classifications=(process,)))
     item = result.recommendations[0]
@@ -52,7 +68,9 @@ def test_process_recommendation_keeps_pid_start_identity_and_no_name_inference()
 
 
 def test_insufficient_history_generates_only_data_collection_guidance():
-    result = RecommendationEngine().generate(analysis(sufficient=False, status="insufficient_history"))
+    result = RecommendationEngine().generate(
+        analysis(sufficient=False, status="insufficient_history")
+    )
     assert [item.code for item in result.recommendations] == ["insufficient_history"]
     assert result.recommendations[0].severity == "info"
 
@@ -77,12 +95,20 @@ def test_duplicate_recommendations_are_consolidated_deterministically():
 
 
 def test_process_categories_can_emit_more_than_one_distinct_rule():
-    metrics = ProcessMemoryMetrics(300000, 307200000, 100000, 300000, 200000, 200.0, 35.0, 3, 3, 1.0, 3.0, 2.0, 1.0)
+    metrics = ProcessMemoryMetrics(
+        300000, 307200000, 100000, 300000, 200000, 200.0, 35.0, 3, 3, 1.0, 3.0, 2.0, 1.0
+    )
     process = ProcessClassification(
-        ProcessIdentityKey(8, 90), "app",
+        ProcessIdentityKey(8, 90),
+        "app",
         CLASS_GROWING_MEMORY_USAGE,
         (CLASS_GROWING_MEMORY_USAGE, "high_memory_usage"),
-        metrics, ("growth evidence",), (),
+        metrics,
+        ("growth evidence",),
+        (),
     )
     result = RecommendationEngine().generate(analysis(classifications=(process,)))
-    assert {item.code for item in result.recommendations} == {"process_growth", "process_high_rss"}
+    assert {item.code for item in result.recommendations} == {
+        "process_growth",
+        "process_high_rss",
+    }

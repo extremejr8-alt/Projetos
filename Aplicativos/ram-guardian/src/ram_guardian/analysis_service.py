@@ -42,11 +42,15 @@ class AnalysisResult:
         """
         requested_duration = self.requested_end - self.requested_start
         if requested_duration <= 0:
-            return 100.0 if (
-                self.observed_start is not None
-                and self.observed_end is not None
-                and self.observed_start <= self.requested_start <= self.observed_end
-            ) else 0.0
+            return (
+                100.0
+                if (
+                    self.observed_start is not None
+                    and self.observed_end is not None
+                    and self.observed_start <= self.requested_start <= self.observed_end
+                )
+                else 0.0
+            )
         if self.observed_start is None or self.observed_end is None:
             return 0.0
         observed_duration = max(
@@ -66,23 +70,31 @@ class AnalysisService:
         self.classifier = ProcessClassifier(self.config)
         self.detector = AnomalyDetector(self.config)
 
-    def analyze(self, start: float, end: float, limit: int = ReadRepository.DEFAULT_LIMIT) -> AnalysisResult:
+    def analyze(
+        self, start: float, end: float, limit: int = ReadRepository.DEFAULT_LIMIT
+    ) -> AnalysisResult:
         self._validate_window(start, end, limit)
         with self.repository_factory(self.config) as repository:
             memory_rows = repository.get_memory_samples(start, end, limit)
             process_rows = repository.get_process_samples(start, end, limit=limit)
             identities = repository.get_process_identities(start, end, limit=limit)
 
-        process_observations, invalid_processes, duplicate_processes = self._process_observations(process_rows)
+        process_observations, invalid_processes, duplicate_processes = (
+            self._process_observations(process_rows)
+        )
         classifications = tuple(self.classifier.classify(process_observations))
         anomaly_result = self.detector.detect(memory_rows, classifications)
         memory_latest = self._latest_memory(memory_rows)
 
         limitations = list(anomaly_result.limitations)
         if invalid_processes:
-            limitations.append(f"{invalid_processes} amostra(s) de processo inválida(s) ignorada(s)")
+            limitations.append(
+                f"{invalid_processes} amostra(s) de processo inválida(s) ignorada(s)"
+            )
         if duplicate_processes:
-            limitations.append(f"{duplicate_processes} amostra(s) de processo duplicada(s) consolidada(s)")
+            limitations.append(
+                f"{duplicate_processes} amostra(s) de processo duplicada(s) consolidada(s)"
+            )
         for item in classifications:
             limitations.extend(
                 f"processo {item.identity}: {limitation}"
@@ -100,7 +112,8 @@ class AnalysisService:
             status = "no_anomalies_detected"
 
         return AnalysisResult(
-            requested_start=float(start), requested_end=float(end),
+            requested_start=float(start),
+            requested_end=float(end),
             observed_start=anomaly_result.window_start,
             observed_end=anomaly_result.window_end,
             memory_sample_count=anomaly_result.sample_count,
@@ -124,7 +137,9 @@ class AnalysisService:
             raise ValueError("limit deve ser >= 1")
 
     @staticmethod
-    def _process_observations(rows: Iterable[Any]) -> tuple[list[ProcessObservation], int, int]:
+    def _process_observations(
+        rows: Iterable[Any],
+    ) -> tuple[list[ProcessObservation], int, int]:
         valid: dict[tuple[int, int, float], ProcessObservation] = {}
         invalid = 0
         duplicates = 0
@@ -134,17 +149,29 @@ class AnalysisService:
                 pid = int(row.pid)
                 starttime = int(row.starttime_jiffies)
                 rss_pages = None if row.rss_pages is None else int(row.rss_pages)
-                if not math.isfinite(timestamp) or pid < 0 or starttime < 0 or (rss_pages is not None and rss_pages < 0):
+                if (
+                    not math.isfinite(timestamp)
+                    or pid < 0
+                    or starttime < 0
+                    or (rss_pages is not None and rss_pages < 0)
+                ):
                     raise ValueError
                 observation = ProcessObservation(
-                    id=int(row.id), timestamp=timestamp, pid=pid,
-                    name=str(row.name), starttime_jiffies=starttime,
+                    id=int(row.id),
+                    timestamp=timestamp,
+                    pid=pid,
+                    name=str(row.name),
+                    starttime_jiffies=starttime,
                     rss_pages=rss_pages,
                 )
             except (AttributeError, TypeError, ValueError, OverflowError):
                 invalid += 1
                 continue
-            key = (observation.pid, observation.starttime_jiffies, observation.timestamp)
+            key = (
+                observation.pid,
+                observation.starttime_jiffies,
+                observation.timestamp,
+            )
             previous = valid.get(key)
             if previous is not None:
                 duplicates += 1
@@ -152,7 +179,11 @@ class AnalysisService:
                     valid[key] = observation
             else:
                 valid[key] = observation
-        return sorted(valid.values(), key=lambda item: (item.timestamp, item.id)), invalid, duplicates
+        return (
+            sorted(valid.values(), key=lambda item: (item.timestamp, item.id)),
+            invalid,
+            duplicates,
+        )
 
     @staticmethod
     def _latest_memory(rows: Iterable[MemoryRecord]) -> MemoryRecord | None:
@@ -160,12 +191,24 @@ class AnalysisService:
         for row in rows:
             try:
                 timestamp = float(row.timestamp)
-                if not math.isfinite(timestamp) or row.total_kb <= 0 or row.available_kb < 0 or row.available_kb > row.total_kb:
+                if (
+                    not math.isfinite(timestamp)
+                    or row.total_kb <= 0
+                    or row.available_kb < 0
+                    or row.available_kb > row.total_kb
+                ):
                     continue
-                if row.swap_total_kb < 0 or row.swap_free_kb < 0 or row.swap_free_kb > row.swap_total_kb:
+                if (
+                    row.swap_total_kb < 0
+                    or row.swap_free_kb < 0
+                    or row.swap_free_kb > row.swap_total_kb
+                ):
                     continue
             except (AttributeError, TypeError, ValueError, OverflowError):
                 continue
-            if latest is None or (row.timestamp, row.id) > (latest.timestamp, latest.id):
+            if latest is None or (row.timestamp, row.id) > (
+                latest.timestamp,
+                latest.id,
+            ):
                 latest = row
         return latest

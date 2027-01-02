@@ -102,20 +102,48 @@ class ReadRepository:
 
     REQUIRED_COLUMNS = {
         "memory_samples": {
-            "id", "timestamp", "total_kb", "free_kb", "available_kb",
-            "buffers_kb", "cached_kb", "swap_total_kb", "swap_free_kb",
-            "ram_used_percent", "swap_used_percent",
+            "id",
+            "timestamp",
+            "total_kb",
+            "free_kb",
+            "available_kb",
+            "buffers_kb",
+            "cached_kb",
+            "swap_total_kb",
+            "swap_free_kb",
+            "ram_used_percent",
+            "swap_used_percent",
         },
         "cpu_global_samples": {
-            "id", "timestamp", "user_jiffies", "nice_jiffies", "system_jiffies",
-            "idle_jiffies", "iowait_jiffies", "irq_jiffies", "softirq_jiffies",
-            "steal_jiffies", "guest_jiffies", "guest_nice_jiffies",
-            "usage_percent", "num_cpus", "source",
+            "id",
+            "timestamp",
+            "user_jiffies",
+            "nice_jiffies",
+            "system_jiffies",
+            "idle_jiffies",
+            "iowait_jiffies",
+            "irq_jiffies",
+            "softirq_jiffies",
+            "steal_jiffies",
+            "guest_jiffies",
+            "guest_nice_jiffies",
+            "usage_percent",
+            "num_cpus",
+            "source",
         },
         "process_samples": {
-            "id", "timestamp", "pid", "name", "utime_jiffies", "stime_jiffies",
-            "cutime_jiffies", "cstime_jiffies", "starttime_jiffies", "num_threads",
-            "rss_pages", "cpu_percent",
+            "id",
+            "timestamp",
+            "pid",
+            "name",
+            "utime_jiffies",
+            "stime_jiffies",
+            "cutime_jiffies",
+            "cstime_jiffies",
+            "starttime_jiffies",
+            "num_threads",
+            "rss_pages",
+            "cpu_percent",
         },
     }
 
@@ -159,13 +187,9 @@ class ReadRepository:
                 raise SchemaCompatibilityError(
                     "Banco sem schema_info compatível com RAM Guardian"
                 ) from exc
-            raise DatabaseInvalidError(
-                f"Banco SQLite inválido: {self.path}"
-            ) from exc
+            raise DatabaseInvalidError(f"Banco SQLite inválido: {self.path}") from exc
         except sqlite3.DatabaseError as exc:
-            raise DatabaseInvalidError(
-                f"Banco SQLite inválido: {self.path}"
-            ) from exc
+            raise DatabaseInvalidError(f"Banco SQLite inválido: {self.path}") from exc
         except sqlite3.Error as exc:
             raise SchemaCompatibilityError(
                 "Banco sem schema_info compatÃ­vel com RAM Guardian"
@@ -205,57 +229,92 @@ class ReadRepository:
         try:
             return list(self._conn.execute(sql, params))
         except sqlite3.Error as exc:
-            raise ReadRepositoryError("Falha na consulta SQLite somente leitura") from exc
+            raise ReadRepositoryError(
+                "Falha na consulta SQLite somente leitura"
+            ) from exc
 
     @staticmethod
-    def _bounded_sql(select_sql: str, descending: str, ascending: str, limit: int | None) -> str:
+    def _bounded_sql(
+        select_sql: str, descending: str, ascending: str, limit: int | None
+    ) -> str:
         if limit is None:
             return f"{select_sql} ORDER BY {ascending}"
-        return (f"SELECT * FROM ({select_sql} ORDER BY {descending} LIMIT ?) AS bounded "
-                f"ORDER BY {ascending}")
+        return (
+            f"SELECT * FROM ({select_sql} ORDER BY {descending} LIMIT ?) AS bounded "
+            f"ORDER BY {ascending}"
+        )
 
-    def get_memory_samples(self, start: float, end: float, limit: int | None = DEFAULT_LIMIT) -> list[MemoryRecord]:
+    def get_memory_samples(
+        self, start: float, end: float, limit: int | None = DEFAULT_LIMIT
+    ) -> list[MemoryRecord]:
         self._validate_interval(start, end, limit)
         select = """SELECT id, timestamp, total_kb, free_kb, available_kb, buffers_kb, cached_kb, swap_total_kb, swap_free_kb, ram_used_percent, swap_used_percent FROM memory_samples WHERE timestamp >= ? AND timestamp <= ?"""
-        sql = self._bounded_sql(select, "timestamp DESC, id DESC", "timestamp ASC, id ASC", limit)
+        sql = self._bounded_sql(
+            select, "timestamp DESC, id DESC", "timestamp ASC, id ASC", limit
+        )
         params: tuple[Any, ...] = (start, end) + ((limit,) if limit is not None else ())
         return [MemoryRecord(**dict(row)) for row in self._query(sql, params)]
 
-    def get_swap_samples(self, start: float, end: float, limit: int | None = DEFAULT_LIMIT) -> list[SwapRecord]:
+    def get_swap_samples(
+        self, start: float, end: float, limit: int | None = DEFAULT_LIMIT
+    ) -> list[SwapRecord]:
         self._validate_interval(start, end, limit)
         select = """SELECT id, timestamp, swap_total_kb AS total_kb, swap_free_kb AS free_kb, swap_used_percent AS used_percent FROM memory_samples WHERE timestamp >= ? AND timestamp <= ?"""
-        sql = self._bounded_sql(select, "timestamp DESC, id DESC", "timestamp ASC, id ASC", limit)
+        sql = self._bounded_sql(
+            select, "timestamp DESC, id DESC", "timestamp ASC, id ASC", limit
+        )
         params: tuple[Any, ...] = (start, end) + ((limit,) if limit is not None else ())
         return [SwapRecord(**dict(row)) for row in self._query(sql, params)]
 
-    def get_cpu_samples(self, start: float, end: float, limit: int | None = DEFAULT_LIMIT) -> list[CPURecord]:
+    def get_cpu_samples(
+        self, start: float, end: float, limit: int | None = DEFAULT_LIMIT
+    ) -> list[CPURecord]:
         self._validate_interval(start, end, limit)
         select = """SELECT id, timestamp, user_jiffies, nice_jiffies, system_jiffies, idle_jiffies, iowait_jiffies, irq_jiffies, softirq_jiffies, steal_jiffies, guest_jiffies, guest_nice_jiffies, usage_percent, num_cpus, source FROM cpu_global_samples WHERE timestamp >= ? AND timestamp <= ?"""
-        sql = self._bounded_sql(select, "timestamp DESC, id DESC", "timestamp ASC, id ASC", limit)
+        sql = self._bounded_sql(
+            select, "timestamp DESC, id DESC", "timestamp ASC, id ASC", limit
+        )
         params: tuple[Any, ...] = (start, end) + ((limit,) if limit is not None else ())
         return [CPURecord(**dict(row)) for row in self._query(sql, params)]
 
-    def get_process_samples(self, start: float, end: float, pid: int | None = None, limit: int | None = DEFAULT_LIMIT) -> list[ProcessRecord]:
+    def get_process_samples(
+        self,
+        start: float,
+        end: float,
+        pid: int | None = None,
+        limit: int | None = DEFAULT_LIMIT,
+    ) -> list[ProcessRecord]:
         self._validate_interval(start, end, limit)
         where = "timestamp >= ? AND timestamp <= ?"
         params: tuple[Any, ...] = (start, end)
         if pid is not None:
             where += " AND pid = ?"
             params += (pid,)
-        select = "SELECT id, timestamp, pid, name, utime_jiffies, stime_jiffies, cutime_jiffies, cstime_jiffies, starttime_jiffies, num_threads, rss_pages, cpu_percent FROM process_samples WHERE " + where
-        sql = self._bounded_sql(select, "timestamp DESC, id DESC", "timestamp ASC, id ASC", limit)
+        select = (
+            "SELECT id, timestamp, pid, name, utime_jiffies, stime_jiffies, cutime_jiffies, cstime_jiffies, starttime_jiffies, num_threads, rss_pages, cpu_percent FROM process_samples WHERE "
+            + where
+        )
+        sql = self._bounded_sql(
+            select, "timestamp DESC, id DESC", "timestamp ASC, id ASC", limit
+        )
         if limit is not None:
             params += (limit,)
         return [ProcessRecord(**dict(row)) for row in self._query(sql, params)]
 
-    def get_process_identities(self, start: float, end: float, limit: int | None = DEFAULT_LIMIT) -> list[ProcessIdentity]:
+    def get_process_identities(
+        self, start: float, end: float, limit: int | None = DEFAULT_LIMIT
+    ) -> list[ProcessIdentity]:
         self._validate_interval(start, end, limit)
         select = "SELECT pid, starttime_jiffies, MIN(timestamp) AS first_seen, MAX(timestamp) AS last_seen FROM process_samples WHERE timestamp >= ? AND timestamp <= ? GROUP BY pid, starttime_jiffies"
         if limit is None:
             sql = select + " ORDER BY first_seen ASC, pid ASC, starttime_jiffies ASC"
         else:
-            sql = ("SELECT * FROM (" + select + " ORDER BY last_seen DESC, pid DESC, starttime_jiffies DESC LIMIT ?) AS bounded "
-                   "ORDER BY first_seen ASC, pid ASC, starttime_jiffies ASC")
+            sql = (
+                "SELECT * FROM ("
+                + select
+                + " ORDER BY last_seen DESC, pid DESC, starttime_jiffies DESC LIMIT ?) AS bounded "
+                "ORDER BY first_seen ASC, pid ASC, starttime_jiffies ASC"
+            )
         params: tuple[Any, ...] = (start, end) + ((limit,) if limit is not None else ())
         return [ProcessIdentity(**dict(row)) for row in self._query(sql, params)]
 

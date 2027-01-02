@@ -14,6 +14,7 @@ CLASS_STABLE_MEMORY_USAGE = "stable_memory_usage"
 CLASS_INSUFFICIENT_DATA = "insufficient_data"
 CLASS_UNCLASSIFIED = "unclassified"
 
+
 @dataclass(frozen=True)
 class ClassificationConfig:
     high_memory_kb: int = 262144
@@ -52,10 +53,12 @@ class ClassificationConfig:
             page_size_bytes=config.classification_page_size_bytes,
         )
 
+
 @dataclass(frozen=True, order=True)
 class ProcessIdentityKey:
     pid: int
     starttime_jiffies: int
+
 
 @dataclass(frozen=True)
 class ProcessObservation:
@@ -65,6 +68,7 @@ class ProcessObservation:
     name: str
     starttime_jiffies: int
     rss_pages: int | None
+
 
 @dataclass(frozen=True)
 class ProcessMemoryMetrics:
@@ -82,6 +86,7 @@ class ProcessMemoryMetrics:
     window_duration_seconds: float
     persistence_ratio: float | None
 
+
 @dataclass(frozen=True)
 class ProcessClassification:
     identity: ProcessIdentityKey
@@ -91,6 +96,7 @@ class ProcessClassification:
     metrics: ProcessMemoryMetrics
     evidence: tuple[str, ...]
     limitations: tuple[str, ...]
+
 
 class ProcessClassifier:
     """Classifies observed RSS behavior without opening SQLite."""
@@ -103,39 +109,68 @@ class ProcessClassifier:
         else:
             self.config = ClassificationConfig.from_config(config)
 
-    def classify(self, observations: Iterable[ProcessObservation | Any]) -> list[ProcessClassification]:
+    def classify(
+        self, observations: Iterable[ProcessObservation | Any]
+    ) -> list[ProcessClassification]:
         normalized = [self._normalize(item) for item in observations]
         groups: dict[ProcessIdentityKey, list[ProcessObservation]] = defaultdict(list)
         for item in normalized:
             groups[ProcessIdentityKey(item.pid, item.starttime_jiffies)].append(item)
         shares = self._shares_by_observation(normalized)
-        result = [self._classify_group(key, sorted(items, key=lambda x: (x.timestamp, x.id)), shares)
-                  for key, items in groups.items()]
-        return sorted(result, key=lambda item: (item.identity.pid, item.identity.starttime_jiffies))
+        result = [
+            self._classify_group(
+                key, sorted(items, key=lambda x: (x.timestamp, x.id)), shares
+            )
+            for key, items in groups.items()
+        ]
+        return sorted(
+            result,
+            key=lambda item: (item.identity.pid, item.identity.starttime_jiffies),
+        )
 
     @staticmethod
     def _normalize(item: ProcessObservation | Any) -> ProcessObservation:
         if isinstance(item, ProcessObservation):
             return item
         return ProcessObservation(
-            id=int(item.id), timestamp=float(item.timestamp),
-            pid=int(item.pid), name=str(item.name),
+            id=int(item.id),
+            timestamp=float(item.timestamp),
+            pid=int(item.pid),
+            name=str(item.name),
             starttime_jiffies=int(item.starttime_jiffies),
-            rss_pages=None if getattr(item, "rss_pages", None) is None else int(item.rss_pages),
+            rss_pages=(
+                None
+                if getattr(item, "rss_pages", None) is None
+                else int(item.rss_pages)
+            ),
         )
 
-    def _shares_by_observation(self, observations: list[ProcessObservation]) -> dict[int, float]:
+    def _shares_by_observation(
+        self, observations: list[ProcessObservation]
+    ) -> dict[int, float]:
         totals: dict[float, int] = defaultdict(int)
         for item in observations:
             if item.rss_pages is not None and item.rss_pages >= 0:
                 totals[item.timestamp] += item.rss_pages
-        return {item.id: (item.rss_pages / totals[item.timestamp] * 100.0)
-                for item in observations
-                if item.rss_pages is not None and item.rss_pages >= 0 and totals[item.timestamp] > 0}
+        return {
+            item.id: (item.rss_pages / totals[item.timestamp] * 100.0)
+            for item in observations
+            if item.rss_pages is not None
+            and item.rss_pages >= 0
+            and totals[item.timestamp] > 0
+        }
 
-    def _classify_group(self, key: ProcessIdentityKey, items: list[ProcessObservation], shares: dict[int, float]) -> ProcessClassification:
-        valid = [(item, item.rss_pages * self.config.page_size_bytes / 1024.0)
-                 for item in items if item.rss_pages is not None and item.rss_pages >= 0]
+    def _classify_group(
+        self,
+        key: ProcessIdentityKey,
+        items: list[ProcessObservation],
+        shares: dict[int, float],
+    ) -> ProcessClassification:
+        valid = [
+            (item, item.rss_pages * self.config.page_size_bytes / 1024.0)
+            for item in items
+            if item.rss_pages is not None and item.rss_pages >= 0
+        ]
         values = [rss for _, rss in valid]
         current = values[-1] if valid else None
         minimum = min(values) if values else None
@@ -146,10 +181,15 @@ class ProcessClassifier:
         duration = max(0.0, items[-1].timestamp - items[0].timestamp) if items else 0.0
         persistence = self._persistence(valid)
         metrics = ProcessMemoryMetrics(
-            current_rss_kb=current, current_rss_bytes=None if current is None else round(current * 1024),
-            minimum_rss_kb=minimum, maximum_rss_kb=maximum, absolute_variation_kb=variation,
-            percentage_variation=percentage, relative_share_percent=current_share,
-            sample_count=len(items), valid_rss_samples=len(valid),
+            current_rss_kb=current,
+            current_rss_bytes=None if current is None else round(current * 1024),
+            minimum_rss_kb=minimum,
+            maximum_rss_kb=maximum,
+            absolute_variation_kb=variation,
+            percentage_variation=percentage,
+            relative_share_percent=current_share,
+            sample_count=len(items),
+            valid_rss_samples=len(valid),
             window_start=items[0].timestamp if items else None,
             window_end=items[-1].timestamp if items else None,
             window_duration_seconds=duration,
@@ -159,20 +199,39 @@ class ProcessClassifier:
         if len(valid) < len(items):
             limitations.append("RSS ausente ou inacessível não foi tratado como zero")
         if len(valid) < self.config.min_samples or current is None:
-            limitations.append(f"dados insuficientes: mínimo de {self.config.min_samples} amostras RSS válidas")
-            return self._result(key, items, CLASS_INSUFFICIENT_DATA, metrics, ("não há evidência suficiente para classificar",), limitations)
+            limitations.append(
+                f"dados insuficientes: mínimo de {self.config.min_samples} amostras RSS válidas"
+            )
+            return self._result(
+                key,
+                items,
+                CLASS_INSUFFICIENT_DATA,
+                metrics,
+                ("não há evidência suficiente para classificar",),
+                limitations,
+            )
         matching: list[str] = []
         if current >= self.config.high_memory_kb:
             matching.append(CLASS_HIGH_MEMORY_USAGE)
-        if current_share is not None and current_share >= self.config.significant_share_percent:
+        if (
+            current_share is not None
+            and current_share >= self.config.significant_share_percent
+        ):
             matching.append(CLASS_SIGNIFICANT_MEMORY_SHARE)
-        growing = (variation is not None and percentage is not None and
-                   variation >= self.config.growth_absolute_kb and
-                   percentage >= self.config.growth_percent and
-                   persistence is not None and persistence >= self.config.persistence_ratio)
+        growing = (
+            variation is not None
+            and percentage is not None
+            and variation >= self.config.growth_absolute_kb
+            and percentage >= self.config.growth_percent
+            and persistence is not None
+            and persistence >= self.config.persistence_ratio
+        )
         if growing:
             matching.append(CLASS_GROWING_MEMORY_USAGE)
-        if percentage is not None and percentage <= self.config.stable_variation_percent:
+        if (
+            percentage is not None
+            and percentage <= self.config.stable_variation_percent
+        ):
             matching.append(CLASS_STABLE_MEMORY_USAGE)
         if CLASS_HIGH_MEMORY_USAGE in matching:
             category = CLASS_HIGH_MEMORY_USAGE
@@ -184,10 +243,23 @@ class ProcessClassifier:
             category = CLASS_SIGNIFICANT_MEMORY_SHARE
         else:
             category = CLASS_UNCLASSIFIED
-        evidence = (f"RSS atual: {current:.1f} kB", f"variação absoluta: {variation:.1f} kB",
-                    f"variação percentual: {percentage:.1f}%" if percentage is not None else "variação percentual indefinida",
-                    f"participação no snapshot atual: {current_share:.1f}%" if current_share is not None else "participação indisponível")
-        return self._result(key, items, category, metrics, evidence, limitations, tuple(matching))
+        evidence = (
+            f"RSS atual: {current:.1f} kB",
+            f"variação absoluta: {variation:.1f} kB",
+            (
+                f"variação percentual: {percentage:.1f}%"
+                if percentage is not None
+                else "variação percentual indefinida"
+            ),
+            (
+                f"participação no snapshot atual: {current_share:.1f}%"
+                if current_share is not None
+                else "participação indisponível"
+            ),
+        )
+        return self._result(
+            key, items, category, metrics, evidence, limitations, tuple(matching)
+        )
 
     @staticmethod
     def _persistence(valid: list[tuple[ProcessObservation, float]]) -> float | None:
@@ -198,4 +270,12 @@ class ProcessClassifier:
 
     @staticmethod
     def _result(key, items, category, metrics, evidence, limitations, categories=None):
-        return ProcessClassification(key, items[-1].name if items else "", category, tuple(categories or (category,)), metrics, tuple(evidence), tuple(limitations))
+        return ProcessClassification(
+            key,
+            items[-1].name if items else "",
+            category,
+            tuple(categories or (category,)),
+            metrics,
+            tuple(evidence),
+            tuple(limitations),
+        )

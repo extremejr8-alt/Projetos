@@ -17,7 +17,7 @@ class ConfigError(Exception):
 
 class Config:
     """Configuração validada do RAM Guardian."""
-    
+
     # Valores padrão seguros
     DEFAULTS = {
         "read_only": True,
@@ -81,14 +81,18 @@ class Config:
             "process_min_rss_kb": 65536,
         },
     }
-    
+
     # Validações de tipo e range
     VALIDATORS = {
         "monitoring.interval_seconds": (int, lambda v: v >= 1, "deve ser >= 1"),
         "monitoring.max_processes": (int, lambda v: v >= 1, "deve ser >= 1"),
         "storage.max_age_days": (int, lambda v: v >= 0, "deve ser >= 0"),
         "storage.connection_timeout": (int, lambda v: v >= 1, "deve ser >= 1"),
-        "logging.level": (str, lambda v: v.upper() in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"), "nível inválido"),
+        "logging.level": (
+            str,
+            lambda v: v.upper() in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"),
+            "nível inválido",
+        ),
         "logging.max_size_mb": (int, lambda v: v >= 1, "deve ser >= 1"),
         "logging.backup_count": (int, lambda v: v >= 0, "deve ser >= 0"),
         "logging.format": (str, lambda v: v in ("simple", "json"), "formato inválido"),
@@ -96,43 +100,127 @@ class Config:
         "advanced.db_retry_attempts": (int, lambda v: v >= 0, "deve ser >= 0"),
         "advanced.db_retry_backoff": (float, lambda v: v >= 0, "deve ser >= 0"),
         "classification.high_memory_kb": (int, lambda v: v > 0, "deve ser > 0"),
-        "classification.significant_share_percent": (float, lambda v: 0 < v <= 100, "deve estar entre 0 e 100"),
+        "classification.significant_share_percent": (
+            float,
+            lambda v: 0 < v <= 100,
+            "deve estar entre 0 e 100",
+        ),
         "classification.growth_absolute_kb": (int, lambda v: v > 0, "deve ser > 0"),
         "classification.growth_percent": (float, lambda v: v > 0, "deve ser > 0"),
-        "classification.stable_variation_percent": (float, lambda v: v >= 0, "deve ser >= 0"),
+        "classification.stable_variation_percent": (
+            float,
+            lambda v: v >= 0,
+            "deve ser >= 0",
+        ),
         "classification.min_samples": (int, lambda v: v >= 2, "deve ser >= 2"),
-        "classification.persistence_ratio": (float, lambda v: 0 < v <= 1, "deve estar entre 0 e 1"),
+        "classification.persistence_ratio": (
+            float,
+            lambda v: 0 < v <= 1,
+            "deve estar entre 0 e 1",
+        ),
         "classification.page_size_bytes": (int, lambda v: v > 0, "deve ser > 0"),
         "anomaly_detection.min_samples": (int, lambda v: v >= 2, "deve ser >= 2"),
-        "anomaly_detection.high_ram_used_percent": (float, lambda v: 0 < v <= 100, "deve estar entre 0 e 100"),
-        "anomaly_detection.high_ram_available_percent": (float, lambda v: 0 <= v <= 100, "deve estar entre 0 e 100"),
-        "anomaly_detection.pressure_available_percent": (float, lambda v: 0 <= v <= 100, "deve estar entre 0 e 100"),
-        "anomaly_detection.pressure_ram_used_percent": (float, lambda v: 0 < v <= 100, "deve estar entre 0 e 100"),
-        "anomaly_detection.pressure_swap_used_percent": (float, lambda v: 0 <= v <= 100, "deve estar entre 0 e 100"),
+        "anomaly_detection.high_ram_used_percent": (
+            float,
+            lambda v: 0 < v <= 100,
+            "deve estar entre 0 e 100",
+        ),
+        "anomaly_detection.high_ram_available_percent": (
+            float,
+            lambda v: 0 <= v <= 100,
+            "deve estar entre 0 e 100",
+        ),
+        "anomaly_detection.pressure_available_percent": (
+            float,
+            lambda v: 0 <= v <= 100,
+            "deve estar entre 0 e 100",
+        ),
+        "anomaly_detection.pressure_ram_used_percent": (
+            float,
+            lambda v: 0 < v <= 100,
+            "deve estar entre 0 e 100",
+        ),
+        "anomaly_detection.pressure_swap_used_percent": (
+            float,
+            lambda v: 0 <= v <= 100,
+            "deve estar entre 0 e 100",
+        ),
         "anomaly_detection.growth_absolute_kb": (int, lambda v: v > 0, "deve ser > 0"),
         "anomaly_detection.growth_percent": (float, lambda v: v > 0, "deve ser > 0"),
-        "anomaly_detection.growth_persistence_ratio": (float, lambda v: 0 < v <= 1, "deve estar entre 0 e 1"),
-        "anomaly_detection.growth_current_used_percent": (float, lambda v: 0 <= v <= 100, "deve estar entre 0 e 100"),
-        "anomaly_detection.high_swap_used_percent": (float, lambda v: 0 <= v <= 100, "deve estar entre 0 e 100"),
-        "anomaly_detection.high_swap_absolute_kb": (int, lambda v: v > 0, "deve ser > 0"),
-        "anomaly_detection.swap_growth_absolute_kb": (int, lambda v: v > 0, "deve ser > 0"),
-        "anomaly_detection.swap_growth_percent": (float, lambda v: v > 0, "deve ser > 0"),
-        "anomaly_detection.swap_growth_persistence_ratio": (float, lambda v: 0 < v <= 1, "deve estar entre 0 e 1"),
-        "anomaly_detection.swap_growth_current_used_percent": (float, lambda v: 0 <= v <= 100, "deve estar entre 0 e 100"),
-        "anomaly_detection.degradation_available_drop_kb": (int, lambda v: v > 0, "deve ser > 0"),
-        "anomaly_detection.degradation_available_drop_percent": (float, lambda v: v > 0, "deve ser > 0"),
-        "anomaly_detection.degradation_persistence_ratio": (float, lambda v: 0 < v <= 1, "deve estar entre 0 e 1"),
-        "anomaly_detection.degradation_current_available_percent": (float, lambda v: 0 <= v <= 100, "deve estar entre 0 e 100"),
-        "anomaly_detection.process_rss_share_percent": (float, lambda v: 0 < v <= 100, "deve estar entre 0 e 100"),
+        "anomaly_detection.growth_persistence_ratio": (
+            float,
+            lambda v: 0 < v <= 1,
+            "deve estar entre 0 e 1",
+        ),
+        "anomaly_detection.growth_current_used_percent": (
+            float,
+            lambda v: 0 <= v <= 100,
+            "deve estar entre 0 e 100",
+        ),
+        "anomaly_detection.high_swap_used_percent": (
+            float,
+            lambda v: 0 <= v <= 100,
+            "deve estar entre 0 e 100",
+        ),
+        "anomaly_detection.high_swap_absolute_kb": (
+            int,
+            lambda v: v > 0,
+            "deve ser > 0",
+        ),
+        "anomaly_detection.swap_growth_absolute_kb": (
+            int,
+            lambda v: v > 0,
+            "deve ser > 0",
+        ),
+        "anomaly_detection.swap_growth_percent": (
+            float,
+            lambda v: v > 0,
+            "deve ser > 0",
+        ),
+        "anomaly_detection.swap_growth_persistence_ratio": (
+            float,
+            lambda v: 0 < v <= 1,
+            "deve estar entre 0 e 1",
+        ),
+        "anomaly_detection.swap_growth_current_used_percent": (
+            float,
+            lambda v: 0 <= v <= 100,
+            "deve estar entre 0 e 100",
+        ),
+        "anomaly_detection.degradation_available_drop_kb": (
+            int,
+            lambda v: v > 0,
+            "deve ser > 0",
+        ),
+        "anomaly_detection.degradation_available_drop_percent": (
+            float,
+            lambda v: v > 0,
+            "deve ser > 0",
+        ),
+        "anomaly_detection.degradation_persistence_ratio": (
+            float,
+            lambda v: 0 < v <= 1,
+            "deve estar entre 0 e 1",
+        ),
+        "anomaly_detection.degradation_current_available_percent": (
+            float,
+            lambda v: 0 <= v <= 100,
+            "deve estar entre 0 e 100",
+        ),
+        "anomaly_detection.process_rss_share_percent": (
+            float,
+            lambda v: 0 < v <= 100,
+            "deve estar entre 0 e 100",
+        ),
         "anomaly_detection.process_min_rss_kb": (int, lambda v: v > 0, "deve ser > 0"),
     }
-    
+
     def __init__(self, config_path: str | Path | None = None):
         self._config_path = Path(config_path) if config_path else self._find_config()
         self._raw: dict[str, Any] = {}
         self._validated: dict[str, Any] = {}
         self._load()
-    
+
     def _find_config(self) -> Path:
         """Localiza guardian.yaml no diretório do projeto."""
         # Tenta diretório do arquivo atual
@@ -147,67 +235,75 @@ class Config:
                 return c
         # Retorna padrão mesmo se não existir (erro será em _load)
         return base / "config" / "guardian.yaml"
-    
+
     def _load(self) -> None:
         """Carrega e valida YAML."""
         if not self._config_path.exists():
-            raise ConfigError(f"Arquivo de configuração não encontrado: {self._config_path}")
-        
+            raise ConfigError(
+                f"Arquivo de configuração não encontrado: {self._config_path}"
+            )
+
         with open(self._config_path, "r", encoding="utf-8") as f:
             self._raw = yaml.safe_load(f) or {}
-        
+
         if not isinstance(self._raw, dict):
             raise ConfigError("Configuração YAML deve ser um objeto/dicionário")
-        
+
         # Mescla com defaults
         self._validated = self._deep_merge(self.DEFAULTS.copy(), self._raw)
-        
+
         # Validações
         self._validate()
-        
+
         # Verifica read_only: deve ser true no YAML original
         raw_read_only = self._raw.get("read_only")
         if raw_read_only is not True:
             raise ConfigError("Configuração deve ter 'read_only: true'")
-    
+
     def _deep_merge(self, base: dict, override: dict) -> dict:
         """Merge recursivo de dicionários."""
         result = base.copy()
         for key, value in override.items():
-            if key in result and isinstance(result[key], dict) and isinstance(value, dict):
+            if (
+                key in result
+                and isinstance(result[key], dict)
+                and isinstance(value, dict)
+            ):
                 result[key] = self._deep_merge(result[key], value)
             else:
                 result[key] = value
         return result
-    
+
     def _validate(self) -> None:
         """Valida tipos, ranges e caminhos."""
         for path, (expected_type, validator, msg) in self.VALIDATORS.items():
             value = self._get_nested(self._validated, path)
             if not isinstance(value, expected_type):
-                raise ConfigError(f"{path}: tipo inválido, esperado {expected_type.__name__}, got {type(value).__name__}")
+                raise ConfigError(
+                    f"{path}: tipo inválido, esperado {expected_type.__name__}, got {type(value).__name__}"
+                )
             if not validator(value):
                 raise ConfigError(f"{path}: {msg} (valor: {value})")
-        
+
         # Valida caminhos (resolve relativos ao diretório do arquivo de config)
         config_dir = self._config_path.parent
         storage_path = Path(self._validated["storage"]["path"])
         if not storage_path.is_absolute():
             storage_path = config_dir / storage_path
         self._validated["storage"]["_resolved_path"] = storage_path.resolve()
-        
+
         log_path = Path(self._validated["logging"]["path"])
         if not log_path.is_absolute():
             log_path = config_dir / log_path
         self._validated["logging"]["_resolved_path"] = log_path.resolve()
-    
+
     def _get_nested(self, d: dict, path: str) -> Any:
         """Acessa chave aninhada com notação de ponto."""
         keys = path.split(".")
         for k in keys:
             d = d[k]
         return d
-    
+
     def _clean_dict(self, d: dict) -> dict:
         """Remove chaves internas (prefixo _) recursivamente."""
         result = {}
@@ -219,77 +315,77 @@ class Config:
             else:
                 result[k] = v
         return result
-    
+
     # Propriedades tipadas para acesso conveniente
-    
+
     @property
     def read_only(self) -> bool:
         return self._validated["read_only"]
-    
+
     @property
     def monitoring_interval(self) -> int:
         return self._validated["monitoring"]["interval_seconds"]
-    
+
     @property
     def collect_processes(self) -> bool:
         return self._validated["monitoring"]["collect_processes"]
-    
+
     @property
     def max_processes(self) -> int:
         return self._validated["monitoring"]["max_processes"]
-    
+
     @property
     def include_threads(self) -> bool:
         return self._validated["monitoring"]["include_threads"]
-    
+
     @property
     def storage_path(self) -> Path:
         return self._validated["storage"]["_resolved_path"]
-    
+
     @property
     def max_age_days(self) -> int:
         return self._validated["storage"]["max_age_days"]
-    
+
     @property
     def wal_mode(self) -> bool:
         return self._validated["storage"]["wal_mode"]
-    
+
     @property
     def connection_timeout(self) -> int:
         return self._validated["storage"]["connection_timeout"]
-    
+
     @property
     def log_level(self) -> str:
         return self._validated["logging"]["level"].upper()
-    
+
     @property
     def log_path(self) -> Path:
         return self._validated["logging"]["_resolved_path"]
-    
+
     @property
     def log_max_size_mb(self) -> int:
         return self._validated["logging"]["max_size_mb"]
-    
+
     @property
     def log_backup_count(self) -> int:
         return self._validated["logging"]["backup_count"]
-    
+
     @property
     def log_format(self) -> str:
         return self._validated["logging"]["format"]
-    
+
     @property
     def log_iso_timestamps(self) -> bool:
         return self._validated["logging"]["iso_timestamps"]
-    
+
     @property
     def collection_timeout(self) -> int:
         return self._validated["advanced"]["collection_timeout"]
-    
+
     @property
     def db_retry_attempts(self) -> int:
         return self._validated["advanced"]["db_retry_attempts"]
-    
+
     @property
     def db_retry_backoff(self) -> float:
         return self._validated["advanced"]["db_retry_backoff"]
@@ -329,7 +425,7 @@ class Config:
     @property
     def anomaly_detection(self) -> dict[str, Any]:
         return dict(self._validated["anomaly_detection"])
-    
+
     def to_dict(self) -> dict[str, Any]:
         """Retorna configuração validada (sem chaves internas)."""
         return self._clean_dict(self._validated)

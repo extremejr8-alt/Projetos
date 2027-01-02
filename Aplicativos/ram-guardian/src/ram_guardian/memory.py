@@ -13,6 +13,7 @@ from .config import get_config
 @dataclass(frozen=True)
 class MemorySample:
     """Amostra de memória com valores brutos (kB) e percentuais calculados."""
+
     # Valores originais em kB (direto do /proc/meminfo)
     total_kb: int
     free_kb: int
@@ -21,20 +22,20 @@ class MemorySample:
     cached_kb: int
     swap_total_kb: int
     swap_free_kb: int
-    
+
     # Percentuais calculados
     ram_used_percent: float
     swap_used_percent: float | None
-    
+
     # Timestamp Unix (segundos)
     timestamp: float
 
 
 class MemoryCollector:
     """Coletor de métricas de memória."""
-    
+
     MEMINFO_PATH = Path("/proc/meminfo")
-    
+
     # Mapeamento de campos do /proc/meminfo para atributos
     FIELD_MAP = {
         "MemTotal": "total_kb",
@@ -47,24 +48,24 @@ class MemoryCollector:
         # SReclaimable é parte do cache reclamável
         "SReclaimable": "sreclaimable_kb",
     }
-    
+
     def __init__(self, config=None):
         self.config = config or get_config()
-    
+
     def collect(self) -> MemorySample:
         """
         Coleta uma amostra de memória.
-        
+
         Returns:
             MemorySample com valores brutos e percentuais.
-            
+
         Raises:
             OSError: Se /proc/meminfo não puder ser lido.
             ValueError: Se valores essenciais estiverem ausentes ou inválidos.
         """
         raw = self._parse_meminfo()
         return self._compute_sample(raw)
-    
+
     def _parse_meminfo(self) -> dict[str, int]:
         """Parseia /proc/meminfo e retorna dicionário com campos conhecidos."""
         raw = {}
@@ -88,9 +89,9 @@ class MemoryCollector:
                             pass
         except OSError as e:
             raise OSError(f"Falha ao ler {self.MEMINFO_PATH}: {e}") from e
-        
+
         return raw
-    
+
     def _compute_sample(self, raw: dict[str, int]) -> MemorySample:
         """Calcula amostra a partir de valores brutos."""
         # Valida campos obrigatórios
@@ -99,12 +100,14 @@ class MemoryCollector:
             if field not in raw:
                 raise ValueError(f"Campo obrigatório ausente em /proc/meminfo: {field}")
             if raw[field] < 0:
-                raise ValueError(f"Valor inválido (negativo) para {field}: {raw[field]}")
-        
+                raise ValueError(
+                    f"Valor inválido (negativo) para {field}: {raw[field]}"
+                )
+
         total = raw["total_kb"]
         if total <= 0:
             raise ValueError(f"MemTotal inválido (<= 0): {total}")
-        
+
         # MemAvailable: usa do kernel se disponível, senão fallback
         available = raw.get("available_kb")
         if available is None or available < 0:
@@ -113,26 +116,27 @@ class MemoryCollector:
             for f in ("buffers_kb", "cached_kb", "sreclaimable_kb"):
                 if f in raw and raw[f] > 0:
                     available += raw[f]
-        
+
         # Garante que available não exceda total
         available = min(available, total)
-        
+
         # Swap
         swap_total = raw["swap_total_kb"]
         swap_free = raw["swap_free_kb"]
-        
+
         # Percentuais
         ram_used_percent = ((total - available) / total) * 100.0
-        
+
         swap_used_percent = None
         if swap_total > 0:
             swap_used = swap_total - swap_free
             swap_used_percent = (swap_used / swap_total) * 100.0
-        
+
         # Timestamp
         import time
+
         timestamp = time.time()
-        
+
         return MemorySample(
             total_kb=total,
             free_kb=raw["free_kb"],

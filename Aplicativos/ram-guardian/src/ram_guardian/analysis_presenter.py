@@ -10,7 +10,9 @@ from .recommendation_engine import RecommendationEngine
 
 def _plain(value: Any) -> Any:
     if is_dataclass(value):
-        return {field.name: _plain(getattr(value, field.name)) for field in fields(value)}
+        return {
+            field.name: _plain(getattr(value, field.name)) for field in fields(value)
+        }
     if isinstance(value, tuple):
         return [_plain(item) for item in value]
     if isinstance(value, list):
@@ -108,13 +110,17 @@ def render_terminal(result: AnalysisResult) -> str:
     if latest is None:
         lines.append("Memória: sem amostra válida")
     else:
-        lines.append(f"Memória: total={latest['total_kb']:,} kB, disponível={latest['available_kb']:,} kB, usada={latest['ram_used_percent']:.1f}%")
+        lines.append(
+            f"Memória: total={latest['total_kb']:,} kB, disponível={latest['available_kb']:,} kB, usada={latest['ram_used_percent']:.1f}%"
+        )
     swap = data["swap"]
     if not swap["configured"]:
         lines.append("Swap: não configurada ou sem amostra válida")
     else:
         current = swap["latest"]
-        lines.append(f"Swap: usada={current['used_kb']:,} kB ({current['used_percent']:.1f}%)")
+        lines.append(
+            f"Swap: usada={current['used_kb']:,} kB ({current['used_percent']:.1f}%)"
+        )
 
     lines.append("Processos:")
     if not data["process_classifications"]:
@@ -122,7 +128,9 @@ def render_terminal(result: AnalysisResult) -> str:
     else:
         for item in data["process_classifications"]:
             identity = item["identity"]
-            lines.append(f"  {identity['pid']}/{identity['starttime_jiffies']}: {item['category']} — {item['observed_name']}")
+            lines.append(
+                f"  {identity['pid']}/{identity['starttime_jiffies']}: {item['category']} — {item['observed_name']}"
+            )
 
     lines.append("Anomalias:")
     if not data["anomalies"]:
@@ -142,7 +150,9 @@ def render_terminal(result: AnalysisResult) -> str:
             lines.append(f"    Justificativa: {item['rationale']}")
             for step in item["suggested_steps"]:
                 lines.append(f"    - {step}")
-    all_limitations = list(dict.fromkeys(data["limitations"] + data["recommendation_limitations"]))
+    all_limitations = list(
+        dict.fromkeys(data["limitations"] + data["recommendation_limitations"])
+    )
     if all_limitations:
         lines.append("Limitações:")
         lines.extend(f"  - {item}" for item in all_limitations)

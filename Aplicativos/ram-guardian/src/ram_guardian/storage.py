@@ -111,30 +111,30 @@ class StorageError(Exception):
 
 class Storage:
     """Gerenciador de persistência SQLite."""
-    
+
     def __init__(self, config=None):
         self.config = config or get_config()
         self._db_path = self.config.storage_path
         self._conn: sqlite3.Connection | None = None
         self._init_db()
-    
+
     def _init_db(self) -> None:
         """Inicializa banco e aplica migrações."""
         # Garante diretório
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
-        
+
         self._conn = sqlite3.connect(
             self._db_path,
             timeout=self.config.connection_timeout,
             isolation_level=None,  # Autocommit mode - usamos transações explícitas
         )
         self._conn.execute("PRAGMA foreign_keys = ON")
-        
+
         if self.config.wal_mode:
             self._conn.execute("PRAGMA journal_mode = WAL")
-        
+
         self._apply_migrations()
-    
+
     def _apply_migrations(self) -> None:
         """Aplica schema e migrações."""
         with self._transaction() as cur:
@@ -145,28 +145,38 @@ class Storage:
                     applied_at REAL NOT NULL
                 )
             """)
-            
+
             # Verifica versão atual
             cur.execute("SELECT version FROM schema_info ORDER BY version DESC LIMIT 1")
             row = cur.fetchone()
             current_version = row[0] if row else 0
-            
+
             if current_version < SCHEMA_VERSION:
                 # Aplica schema completo (idempotente com IF NOT EXISTS)
                 for stmt in SCHEMA_SQL.strip().split(";"):
                     stmt = stmt.strip()
                     if stmt:
                         cur.execute(stmt)
-                
-                columns = {row[1]: row for row in cur.execute("PRAGMA table_info(cpu_global_samples)")}
+
+                columns = {
+                    row[1]: row
+                    for row in cur.execute("PRAGMA table_info(cpu_global_samples)")
+                }
                 counter_columns = (
-                    "user_jiffies", "nice_jiffies", "system_jiffies", "idle_jiffies",
-                    "iowait_jiffies", "irq_jiffies", "softirq_jiffies", "steal_jiffies",
-                    "guest_jiffies", "guest_nice_jiffies",
+                    "user_jiffies",
+                    "nice_jiffies",
+                    "system_jiffies",
+                    "idle_jiffies",
+                    "iowait_jiffies",
+                    "irq_jiffies",
+                    "softirq_jiffies",
+                    "steal_jiffies",
+                    "guest_jiffies",
+                    "guest_nice_jiffies",
                 )
-                needs_rebuild = (
-                    "source" not in columns
-                    or any(columns.get(name, (None, None, None, 1))[3] for name in counter_columns)
+                needs_rebuild = "source" not in columns or any(
+                    columns.get(name, (None, None, None, 1))[3]
+                    for name in counter_columns
                 )
                 if needs_rebuild:
                     cur.execute("""
@@ -196,21 +206,25 @@ class Storage:
                         FROM cpu_global_samples
                     """)
                     cur.execute("DROP TABLE cpu_global_samples")
-                    cur.execute("ALTER TABLE cpu_global_samples_v2 RENAME TO cpu_global_samples")
-                    cur.execute("CREATE INDEX IF NOT EXISTS idx_cpu_global_timestamp ON cpu_global_samples(timestamp)")
+                    cur.execute(
+                        "ALTER TABLE cpu_global_samples_v2 RENAME TO cpu_global_samples"
+                    )
+                    cur.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_cpu_global_timestamp ON cpu_global_samples(timestamp)"
+                    )
 
                 # Registra versão
                 cur.execute(
                     "INSERT OR REPLACE INTO schema_info (version, applied_at) VALUES (?, ?)",
-                    (SCHEMA_VERSION, time.time())
+                    (SCHEMA_VERSION, time.time()),
                 )
-    
+
     @contextmanager
     def _transaction(self) -> Generator[sqlite3.Cursor, None, None]:
         """Context manager para transação com retry."""
         attempts = self.config.db_retry_attempts
         backoff = self.config.db_retry_backoff
-        
+
         for attempt in range(attempts + 1):
             try:
                 cur = self._conn.cursor()
@@ -222,109 +236,168 @@ class Storage:
                     time.sleep(backoff * (attempt + 1))
                     continue
                 self._conn.rollback()
-                raise StorageError(f"Falha na transação após {attempts} tentativas: {e}") from e
+                raise StorageError(
+                    f"Falha na transação após {attempts} tentativas: {e}"
+                ) from e
             except Exception:
                 self._conn.rollback()
                 raise
-    
+
     def save_memory(self, sample: MemorySample) -> int:
         """Salva amostra de memória. Retorna rowid."""
         with self._transaction() as cur:
-            cur.execute(INSERT_MEMORY, (
-                sample.timestamp,
-                sample.total_kb,
-                sample.free_kb,
-                sample.available_kb,
-                sample.buffers_kb,
-                sample.cached_kb,
-                sample.swap_total_kb,
-                sample.swap_free_kb,
-                sample.ram_used_percent,
-                sample.swap_used_percent,
-            ))
+            cur.execute(
+                INSERT_MEMORY,
+                (
+                    sample.timestamp,
+                    sample.total_kb,
+                    sample.free_kb,
+                    sample.available_kb,
+                    sample.buffers_kb,
+                    sample.cached_kb,
+                    sample.swap_total_kb,
+                    sample.swap_free_kb,
+                    sample.ram_used_percent,
+                    sample.swap_used_percent,
+                ),
+            )
             return cur.lastrowid
-    
+
     def save_cpu_global(self, sample: CPUSample) -> int | None:
         """Salva CPU disponível; ausência explícita não gera linha falsa."""
         if sample.source == CPU_SOURCE_UNAVAILABLE:
             return None
         with self._transaction() as cur:
-            cur.execute(INSERT_CPU_GLOBAL, (
-                sample.timestamp,
-                sample.user,
-                sample.nice,
-                sample.system,
-                sample.idle,
-                sample.iowait,
-                sample.irq,
-                sample.softirq,
-                sample.steal,
-                sample.guest,
-                sample.guest_nice,
-                sample.usage_percent,
-                sample.num_cpus,
-                sample.source,
-            ))
+            cur.execute(
+                INSERT_CPU_GLOBAL,
+                (
+                    sample.timestamp,
+                    sample.user,
+                    sample.nice,
+                    sample.system,
+                    sample.idle,
+                    sample.iowait,
+                    sample.irq,
+                    sample.softirq,
+                    sample.steal,
+                    sample.guest,
+                    sample.guest_nice,
+                    sample.usage_percent,
+                    sample.num_cpus,
+                    sample.source,
+                ),
+            )
             return cur.lastrowid
-    
+
     def save_processes(self, samples: list[ProcessCPUSample]) -> int:
         """Salva amostras de processos em lote. Retorna count."""
         if not samples:
             return 0
-        
+
         with self._transaction() as cur:
-            data = [(
-                s.timestamp, s.pid, s.name, s.utime, s.stime,
-                s.cutime, s.cstime, s.starttime, s.num_threads,
-                s.rss_pages, s.cpu_percent
-            ) for s in samples]
+            data = [
+                (
+                    s.timestamp,
+                    s.pid,
+                    s.name,
+                    s.utime,
+                    s.stime,
+                    s.cutime,
+                    s.cstime,
+                    s.starttime,
+                    s.num_threads,
+                    s.rss_pages,
+                    s.cpu_percent,
+                )
+                for s in samples
+            ]
             cur.executemany(INSERT_PROCESS, data)
             return cur.rowcount
-    
-    def save_all(self, memory: MemorySample, cpu_global: CPUSample, 
-                 processes: list[ProcessCPUSample]) -> tuple[int, int | None, int]:
+
+    def save_all(
+        self,
+        memory: MemorySample,
+        cpu_global: CPUSample,
+        processes: list[ProcessCPUSample],
+    ) -> tuple[int, int | None, int]:
         """Salva tudo em uma transação atômica."""
         with self._transaction() as cur:
             # Memória
-            cur.execute(INSERT_MEMORY, (
-                memory.timestamp, memory.total_kb, memory.free_kb,
-                memory.available_kb, memory.buffers_kb, memory.cached_kb,
-                memory.swap_total_kb, memory.swap_free_kb,
-                memory.ram_used_percent, memory.swap_used_percent
-            ))
+            cur.execute(
+                INSERT_MEMORY,
+                (
+                    memory.timestamp,
+                    memory.total_kb,
+                    memory.free_kb,
+                    memory.available_kb,
+                    memory.buffers_kb,
+                    memory.cached_kb,
+                    memory.swap_total_kb,
+                    memory.swap_free_kb,
+                    memory.ram_used_percent,
+                    memory.swap_used_percent,
+                ),
+            )
             mem_id = cur.lastrowid
-            
+
             # CPU Global; ausência não vira linha preenchida com zeros
             cpu_id = None
             if cpu_global.source != CPU_SOURCE_UNAVAILABLE:
-                cur.execute(INSERT_CPU_GLOBAL, (
-                    cpu_global.timestamp, cpu_global.user, cpu_global.nice,
-                    cpu_global.system, cpu_global.idle, cpu_global.iowait,
-                    cpu_global.irq, cpu_global.softirq, cpu_global.steal,
-                    cpu_global.guest, cpu_global.guest_nice,
-                    cpu_global.usage_percent, cpu_global.num_cpus,
-                    cpu_global.source,
-                ))
+                cur.execute(
+                    INSERT_CPU_GLOBAL,
+                    (
+                        cpu_global.timestamp,
+                        cpu_global.user,
+                        cpu_global.nice,
+                        cpu_global.system,
+                        cpu_global.idle,
+                        cpu_global.iowait,
+                        cpu_global.irq,
+                        cpu_global.softirq,
+                        cpu_global.steal,
+                        cpu_global.guest,
+                        cpu_global.guest_nice,
+                        cpu_global.usage_percent,
+                        cpu_global.num_cpus,
+                        cpu_global.source,
+                    ),
+                )
                 cpu_id = cur.lastrowid
 
             # Processos
             proc_count = 0
             if processes:
-                data = [(
-                    p.timestamp, p.pid, p.name, p.utime, p.stime,
-                    p.cutime, p.cstime, p.starttime, p.num_threads,
-                    p.rss_pages, p.cpu_percent
-                ) for p in processes]
+                data = [
+                    (
+                        p.timestamp,
+                        p.pid,
+                        p.name,
+                        p.utime,
+                        p.stime,
+                        p.cutime,
+                        p.cstime,
+                        p.starttime,
+                        p.num_threads,
+                        p.rss_pages,
+                        p.cpu_percent,
+                    )
+                    for p in processes
+                ]
                 cur.executemany(INSERT_PROCESS, data)
                 proc_count = cur.rowcount
-            
+
             return mem_id, cpu_id, proc_count
-    
+
     # Consultas de histórico
 
     @staticmethod
     def _validate_history_query(hours: float, limit: int) -> None:
-        if isinstance(hours, bool) or not isinstance(hours, (int, float)) or not math.isfinite(hours) or hours <= 0:
+        if (
+            isinstance(hours, bool)
+            or not isinstance(hours, (int, float))
+            or not math.isfinite(hours)
+            or hours <= 0
+        ):
             raise ValueError("hours deve ser um número finito maior que zero")
         if type(limit) is not int or limit < 1:
             raise ValueError("limit deve ser um inteiro maior que zero")
@@ -334,63 +407,79 @@ class Storage:
         self._validate_history_query(hours, limit)
         since = time.time() - (hours * 3600)
         with self._transaction() as cur:
-            cur.execute("""
+            cur.execute(
+                """
                 SELECT * FROM memory_samples 
                 WHERE timestamp >= ? 
                 ORDER BY timestamp DESC LIMIT ?
-            """, (since, limit))
+            """,
+                (since, limit),
+            )
             cols = [d[0] for d in cur.description]
             return [dict(zip(cols, row)) for row in cur.fetchall()]
-    
-    def get_cpu_global_history(self, hours: float = 24, limit: int = 1000) -> list[dict]:
+
+    def get_cpu_global_history(
+        self, hours: float = 24, limit: int = 1000
+    ) -> list[dict]:
         """Retorna histórico de CPU global."""
         self._validate_history_query(hours, limit)
         since = time.time() - (hours * 3600)
         with self._transaction() as cur:
-            cur.execute("""
+            cur.execute(
+                """
                 SELECT * FROM cpu_global_samples 
                 WHERE timestamp >= ? 
                 ORDER BY timestamp DESC LIMIT ?
-            """, (since, limit))
+            """,
+                (since, limit),
+            )
             cols = [d[0] for d in cur.description]
             return [dict(zip(cols, row)) for row in cur.fetchall()]
-    
-    def get_process_history(self, pid: int, hours: float = 24, limit: int = 1000) -> list[dict]:
+
+    def get_process_history(
+        self, pid: int, hours: float = 24, limit: int = 1000
+    ) -> list[dict]:
         """Retorna histórico de um processo específico."""
         self._validate_history_query(hours, limit)
         since = time.time() - (hours * 3600)
         with self._transaction() as cur:
-            cur.execute("""
+            cur.execute(
+                """
                 SELECT * FROM process_samples 
                 WHERE pid = ? AND timestamp >= ? 
                 ORDER BY timestamp DESC LIMIT ?
-            """, (pid, since, limit))
+            """,
+                (pid, since, limit),
+            )
             cols = [d[0] for d in cur.description]
             return [dict(zip(cols, row)) for row in cur.fetchall()]
-    
+
     def get_top_processes(self, hours: float = 1, limit: int = 20) -> list[dict]:
         """Retorna processos com maior %CPU médio no período."""
         self._validate_history_query(hours, limit)
         since = time.time() - (hours * 3600)
         with self._transaction() as cur:
-            cur.execute("""
+            cur.execute(
+                """
                 SELECT pid, name, AVG(cpu_percent) as avg_cpu, MAX(cpu_percent) as max_cpu,
                        COUNT(*) as samples, MAX(timestamp) as last_seen
                 FROM process_samples
                 WHERE timestamp >= ? AND cpu_percent IS NOT NULL
                 GROUP BY pid, name
                 ORDER BY avg_cpu DESC LIMIT ?
-            """, (since, limit))
+            """,
+                (since, limit),
+            )
             cols = [d[0] for d in cur.description]
             return [dict(zip(cols, row)) for row in cur.fetchall()]
-    
+
     def cleanup_old(self, days: int | None = None) -> int:
         """Remove registros mais antigos que N dias. Retorna count removidos."""
         if days is None:
             days = self.config.max_age_days
         if days <= 0:
             return 0
-        
+
         cutoff = time.time() - (days * 86400)
         with self._transaction() as cur:
             total = 0
@@ -398,28 +487,28 @@ class Storage:
                 cur.execute(f"DELETE FROM {table} WHERE timestamp < ?", (cutoff,))
                 total += cur.rowcount
             return total
-    
+
     def vacuum(self) -> None:
         """Executa VACUUM para recuperar espaço."""
         with self._transaction() as cur:
             cur.execute("VACUUM")
-    
+
     def integrity_check(self) -> bool:
         """Executa PRAGMA integrity_check."""
         with self._transaction() as cur:
             cur.execute("PRAGMA integrity_check")
             result = cur.fetchone()
             return result[0] == "ok"
-    
+
     def close(self) -> None:
         """Fecha conexão."""
         if self._conn:
             self._conn.close()
             self._conn = None
-    
+
     def __enter__(self) -> Storage:
         return self
-    
+
     def __exit__(self, exc_type, exc_val, exc_tb) -> None:
         self.close()
 

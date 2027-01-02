@@ -92,6 +92,7 @@ def reset_singletons():
     """Reseta singletons entre testes."""
     from ram_guardian.config import reset_config
     from ram_guardian.storage import reset_storage
+
     reset_config()
     reset_storage()
     yield
@@ -103,7 +104,7 @@ def reset_singletons():
 def test_config(temp_dir):
     """Configuração válida para testes de CPU/Memory."""
     from ram_guardian.config import Config
-    
+
     yaml_content = f"""
 read_only: true
 monitoring:
@@ -130,5 +131,5 @@ advanced:
 """
     yaml_path = temp_dir / "test.yaml"
     yaml_path.write_text(yaml_content)
-    
+
     return Config(yaml_path)
