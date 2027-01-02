@@ -253,20 +253,22 @@ class Monitor:
 
         # Process inventory is observational and fail-soft: a /proc restriction
         # must not stop memory/CPU collection or the monitor loop.
-        if self.process_observer is None:
-            self.process_observer = ProcessObserver(self.config._config_path.parent)
-        try:
-            snapshot = self.process_observer.observe()
-            self.logger.info(
-                "Inventário de processos atualizado",
-                extra={
-                    "scan_status": snapshot["scan_status"],
-                    "process_count": snapshot["process_count"],
-                    "inaccessible_count": snapshot["inaccessible_count"],
-                },
-            )
-        except Exception:
-            self.logger.exception("Falha na observação de processos")
+        observation = self.config._validated.get("process_observation", {})
+        if observation.get("enabled", False):
+            if self.process_observer is None:
+                self.process_observer = ProcessObserver(self.config._config_path.parent)
+            try:
+                snapshot = self.process_observer.observe()
+                self.logger.info(
+                    "Inventário de processos atualizado",
+                    extra={
+                        "scan_status": snapshot["scan_status"],
+                        "process_count": snapshot["process_count"],
+                        "inaccessible_count": snapshot["inaccessible_count"],
+                    },
+                )
+            except Exception:
+                self.logger.exception("Falha na observação de processos")
 
     def stop(self) -> None:
         """Solicita encerramento do loop (thread-safe)."""
