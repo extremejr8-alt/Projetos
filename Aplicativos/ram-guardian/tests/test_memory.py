@@ -4,6 +4,7 @@ Testes para coleta de memória (memory.py).
 
 from __future__ import annotations
 
+from dataclasses import FrozenInstanceError
 from unittest.mock import mock_open, patch
 
 import pytest
@@ -168,7 +169,7 @@ class TestMemorySample:
             swap_used_percent=None,
             timestamp=1234567890.0,
         )
-        with pytest.raises(Exception):  # FrozenInstanceError
+        with pytest.raises(FrozenInstanceError):
             sample.total_kb = 2000
 
     def test_percent_calculation(self):
