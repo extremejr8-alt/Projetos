@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from itertools import pairwise
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
@@ -265,7 +266,7 @@ class ProcessClassifier:
     def _persistence(valid: list[tuple[ProcessObservation, float]]) -> float | None:
         if len(valid) < 2:
             return None
-        positive = sum(new > old for (_, old), (_, new) in zip(valid, valid[1:]))
+        positive = sum(new > old for (_, old), (_, new) in pairwise(valid))
         return positive / (len(valid) - 1)
 
     @staticmethod
