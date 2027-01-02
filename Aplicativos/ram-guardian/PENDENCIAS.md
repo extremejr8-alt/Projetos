@@ -1,6 +1,15 @@
 # PENDENCIAS
 
 ## Fase 1.4 — validação final pendente
+
+## Integração contínua de processos — validação pendente
+- [ ] Executar testes novos de ProcessObserver e integração com Monitor no Redmi.
+- [ ] Confirmar criação/substituição atômica de `config/reports/process_inventory_latest.json`.
+- [ ] Verificar `scan_status`, processos inacessíveis e corridas reais de /proc no Android 13.
+- [ ] Medir CPU, RAM, tamanho do snapshot e estabilidade durante observação prolongada.
+- [ ] Confirmar que falhas de inventário não interrompem ciclos nem afetam WAHA, n8n, Headroom, 9Router ou Luiggi Cloud.
+- [ ] Não habilitar encerramento automático; nenhuma autorização SIGTERM foi adicionada.
+
 - [ ] Executar PYTHONPATH=src pytest -q no Redmi Note 11.
 - [ ] Executar python -m compileall -q src tests.
 - [ ] Executar git diff --check.
