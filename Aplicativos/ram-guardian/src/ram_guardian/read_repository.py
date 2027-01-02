@@ -6,7 +6,8 @@ import math
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from types import TracebackType
+from typing import Any, ClassVar, Self
 from urllib.parse import quote
 
 from .config import Config, get_config
@@ -100,7 +101,7 @@ class ReadRepository:
 
     DEFAULT_LIMIT = 1000
 
-    REQUIRED_COLUMNS = {
+    REQUIRED_COLUMNS: ClassVar[dict[str, set[str]]] = {
         "memory_samples": {
             "id",
             "timestamp",
@@ -323,8 +324,13 @@ class ReadRepository:
             self._conn.close()
             self._conn = None
 
-    def __enter__(self) -> ReadRepository:
+    def __enter__(self) -> Self:
         return self
 
-    def __exit__(self, exc_type: Any, exc_value: Any, traceback: Any) -> None:
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
         self.close()
